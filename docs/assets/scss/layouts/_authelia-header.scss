@@ -1,0 +1,237 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Navy navbar band with the logo mark, white section links and the funding strip above it.
+
+.au-navbar {
+  background-color: var(--au-nav);
+  border-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+
+  > div {
+    min-height: 3.75rem;
+  }
+
+  > div > .btn-link,
+  > div > .nav-link {
+    color: rgba(255, 255, 255, 0.85);
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+    }
+  }
+}
+
+.au-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin-right: auto;
+  padding: 0.75rem 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    text-decoration: none;
+  }
+}
+
+.au-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff;
+
+  img {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+// Scoped under .au-navbar to outrank Doks' dark mode `a` color rule.
+.au-navbar .au-nav-link {
+  display: block;
+  padding: 0.5rem 0;
+  font-size: 0.9375rem;
+  color: var(--au-ink);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--au-link);
+    text-decoration: none;
+  }
+
+  &.active {
+    color: var(--au-link);
+    font-weight: 600;
+  }
+}
+
+.au-search {
+  align-items: center;
+  gap: 0.5rem;
+  width: 230px;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.875rem;
+  color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.5rem;
+
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  kbd {
+    margin-left: auto;
+    padding: 1px 6px;
+    font-family: inherit;
+    font-size: 0.6875rem;
+    color: inherit;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+    box-shadow: none;
+  }
+}
+
+// The canvas accent #e8335f gives white text 4.14:1; #e51f50 is the same hue at 4.52:1 (AA).
+.btn-accent {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: #e51f50;
+  --bs-btn-border-color: #e51f50;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #cc1b47;
+  --bs-btn-hover-border-color: #cc1b47;
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #b3183e;
+  --bs-btn-active-border-color: #b3183e;
+  --bs-btn-font-weight: 600;
+  --bs-btn-border-radius: 0.5rem;
+}
+
+@include media-breakpoint-up(xl) {
+  .au-brand {
+    margin-right: 1.75rem;
+  }
+
+  .au-navbar .navbar-nav {
+    gap: 0 1.375rem;
+
+    .nav-item {
+      margin-left: 0;
+    }
+  }
+
+  .au-navbar .au-nav-link {
+    padding: 1.25rem 0;
+    color: rgba(255, 255, 255, 0.8);
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+    }
+
+    &.active {
+      color: #fff;
+      font-weight: 400;
+      box-shadow: inset 0 -3px 0 #fff;
+    }
+  }
+
+  .au-navbar .offcanvas-body > .btn-link,
+  .au-navbar .offcanvas-body .nav-link {
+    color: rgba(255, 255, 255, 0.85);
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+    }
+  }
+}
+
+.au-navbar .au-brand,
+.au-navbar .au-brand:hover {
+  color: #fff;
+}
+
+// Doks' dark mode `a` color rule outranks .btn; restate the button colors.
+.btn.btn-accent {
+  color: var(--bs-btn-color);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--bs-btn-hover-color);
+  }
+}
+
+.au-navbar .au-search {
+  align-self: center;
+}
+
+.alert.au-alert {
+  margin: 0;
+  font-family: $font-family-sans-serif;
+  padding: 0.5rem 1rem;
+  font-size: 0.84375rem;
+  color: #dfe6ff;
+  background: linear-gradient(90deg, #3f51b4, #113155);
+  border: 0;
+  border-radius: 0;
+
+  a,
+  .alert-link {
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
+}
+
+// Desktop navbar: center the search, theme toggle and social icons on one row (Doks stretches them, which left the
+// toggle icon 9px below the social icons), and keep everything on one line between the xl and xxl breakpoints.
+@include media-breakpoint-up(xl) {
+  .au-navbar .offcanvas-body {
+    align-items: center;
+  }
+
+  .au-navbar #socialMenu {
+    flex-wrap: nowrap;
+  }
+
+  .au-navbar .btn-accent {
+    white-space: nowrap;
+  }
+}
+
+// The project's xxl breakpoint is 2380px, so this targets the 1200-1399px squeeze directly.
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .au-navbar .navbar-nav {
+    gap: 0 1rem;
+  }
+
+  .au-search {
+    width: auto;
+
+    kbd {
+      display: none;
+    }
+  }
+}

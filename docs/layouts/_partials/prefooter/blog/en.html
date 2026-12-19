@@ -1,22 +1,23 @@
-<section class="section section-md">
-  <div class="container">
-    <div class="row justify-content-center">
-      <div class="col-md-12 col-xl-10">
-        <h2 class="h3 mt-3 text-center">Latest from the Authelia blog</h2>
-        <div class="card-list">
-          {{- range first 3 (where (where (where .Site.RegularPages.ByDate.Reverse "Section" "blog") "Params.draft" "ne" true) "Params.homepage" "ne" false) }}
-          <div class="card">
-            <div class="card-body">
-              <article>
-                <h3><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Params.title }}</a></h3>
-                <p>{{ .Params.summary | safeHTML }}</p>
-                {{ partial "main/blog-meta.html" . -}}
-              </article>
-            </div>
-          </div>
-          {{ end -}}
-        </div>
-      </div>
+<section class="au-home-blog">
+  <div class="container-xl">
+    <h2>Latest from the Authelia blog</h2>
+    <div class="au-card-grid">
+      {{- range first 3 (where (where (where .Site.RegularPages.ByDate.Reverse "Section" "blog") "Params.draft" "ne" true) "Params.homepage" "ne" false) }}
+      {{- $post := . }}
+      {{- $contributors := .Params.contributors | default (slice) }}
+      {{- $last := sub (len $contributors) 1 }}
+      <article class="au-card">
+        <h3><a class="stretched-link" href="{{ .RelPermalink }}">{{ .Params.title }}</a></h3>
+        <p>{{ .Params.summary | safeHTML }}</p>
+        {{- if or .Params.categories $contributors }}
+        <p class="au-card-byline">
+          {{- with .Params.categories }}{{ i18n "in" | strings.FirstUpper }} {{ range $i, $c := . }}{{ if $i }}, {{ end }}<a class="position-relative" href="{{ "/categories/" | relLangURL }}{{ $c | urlize }}/">{{ $c }}</a>{{ end }}{{ end }}
+          {{- with $contributors }}{{ if $post.Params.categories }} {{ end }}{{ i18n "by" }} {{ range $i, $c := . }}{{ if $i }}{{ if eq $i $last }} and {{ else }}, {{ end }}{{ end }}<a class="position-relative" href="{{ "/contributors/" | relLangURL }}{{ $c | urlize }}/">{{ $c }}</a>{{ end }}{{ end -}}
+        </p>
+        {{- end }}
+        <div class="au-card-foot"><span class="au-card-date">{{ time.Format (default ":date_long" site.Params.dateFormat) .PublishDate }}</span><span class="au-card-time" title="{{ i18n "reading_time" }}">{{ partial "inline-svg" (dict "src" "outline/clock" "width" "16" "height" "16" "aria-hidden" "true") }}{{ .ReadingTime }}&nbsp;{{ i18n "minute" .ReadingTime }}</span></div>
+      </article>
+      {{ end -}}
     </div>
   </div>
 </section>

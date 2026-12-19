@@ -1,0 +1,260 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Status pills, configuration option chips, callouts and content tabs in the Authelia palette.
+
+.au-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  border-radius: 999px;
+}
+
+a:has(> .au-pill) {
+  text-decoration: none;
+}
+
+.au-pill-ok {
+  color: var(--au-ok-ink);
+  background: var(--au-ok-bg);
+}
+
+.au-pill-no {
+  color: var(--au-no-ink);
+  background: var(--au-no-bg);
+}
+
+.au-pill-partial,
+.au-pill-legacy {
+  color: var(--au-partial-ink);
+  background: var(--au-partial-bg);
+}
+
+.au-pill-unknown {
+  color: var(--au-muted);
+  background: var(--au-code-inline-bg);
+}
+
+// Configuration option chips. The old confkey-* classes stay on the markup; these rules restyle them.
+.au-confkey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+
+  .badge {
+    padding: 2px 9px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.5;
+    text-align: start;
+    white-space: normal;
+    border-radius: 999px;
+  }
+
+  .au-chip-type,
+  .au-chip-syntax {
+    color: var(--au-chip-ink) !important;
+    background-color: var(--au-chip-bg);
+  }
+
+  a.au-chip-syntax:hover {
+    background-color: var(--au-chip-border);
+  }
+
+  .au-chip-syntax::before {
+    content: "syntax: ";
+    font-weight: 500;
+  }
+
+  .au-chip-default {
+    font-family: $font-family-monospace;
+    font-weight: 500;
+    color: var(--au-muted);
+    background-color: var(--au-code-inline-bg);
+    overflow-wrap: anywhere;
+  }
+
+  .au-chip-default::before {
+    content: "default: ";
+  }
+
+  .au-chip-required {
+    color: var(--au-no-ink);
+    background-color: var(--au-no-bg);
+  }
+
+  .au-chip-optional {
+    color: var(--au-ok-ink);
+    background-color: var(--au-ok-bg);
+  }
+
+  .au-chip-situational {
+    color: var(--au-partial-ink);
+    background-color: var(--au-partial-bg);
+  }
+}
+
+// Callouts: tinted card with a full border, colored icon and title. Prefixed with :root[data-bs-theme] to outrank
+// Doks' `[data-bs-theme="dark"] .callout.callout-*` colors.
+:root[data-bs-theme] .callout.callout-note,
+:root[data-bs-theme] .callout.callout-tip,
+:root[data-bs-theme] .callout.callout-caution,
+:root[data-bs-theme] .callout.callout-danger {
+  margin: 18px 0;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--au-ink);
+  border: 1px solid;
+  border-radius: 8px;
+
+  .callout-body,
+  .callout-body a:hover,
+  .callout-body a:active {
+    color: var(--au-ink);
+  }
+
+  .callout-body a {
+    color: var(--au-link);
+  }
+}
+
+:root[data-bs-theme] .callout.callout-note {
+  background-color: var(--au-note-bg);
+  border-color: var(--au-note-border);
+
+  .callout-icon,
+  .callout-title {
+    color: var(--au-link);
+  }
+}
+
+:root[data-bs-theme] .callout.callout-tip {
+  background-color: var(--au-ok-bg);
+  border-color: var(--au-border);
+
+  .callout-icon,
+  .callout-title {
+    color: var(--au-ok-ink);
+  }
+}
+
+:root[data-bs-theme] .callout.callout-caution {
+  background-color: var(--au-warn-bg);
+  border-color: var(--au-warn-border);
+
+  .callout-icon {
+    color: var(--au-warn-icon);
+  }
+
+  .callout-title {
+    color: var(--au-warn-ink);
+  }
+}
+
+:root[data-bs-theme] .callout.callout-danger {
+  background-color: var(--au-no-bg);
+  border-color: var(--au-no-bg);
+
+  .callout-icon,
+  .callout-title {
+    color: var(--au-no-ink);
+  }
+}
+
+// Content tabs: dark strip with an accent edge on the active tab, sitting on the code block below it.
+.docs-content .nav-tabs {
+  gap: 4px;
+  margin-top: 16px;
+  margin-bottom: 0;
+  padding: 8px 10px 0;
+  background: var(--au-code-bar);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px 10px 0 0;
+
+  .nav-link {
+    padding: 8px 12px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #a3b2cc;
+    background: transparent;
+    border: 0;
+    border-radius: 6px 6px 0 0;
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+    }
+
+    &.active {
+      color: #fff;
+      background: var(--au-code-bg);
+      box-shadow: inset 0 2px 0 #e8335f;
+    }
+  }
+}
+
+.docs-content .tab-content > .tab-pane > .au-code:first-child {
+  margin-top: 0;
+
+  .frame {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+}
+
+// Tables: rounded outline, tinted header row. Also replaces Doks' dark `--bs-table-bg: $body-bg-dark`, which compiles
+// to the literal text and is invalid.
+.docs-content table {
+  --bs-table-bg: transparent;
+  --bs-table-color: inherit;
+
+  margin: 16px 0;
+  border-spacing: 0;
+  border-collapse: separate;
+  background: var(--au-card);
+  border: 1px solid var(--au-border);
+  border-radius: 10px;
+
+  th,
+  td {
+    padding: 9px 12px;
+    color: var(--au-ink);
+    background: transparent;
+    border-bottom: 1px solid var(--au-border);
+  }
+
+  thead th {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--au-muted);
+    background: var(--au-bg2);
+  }
+
+  thead tr:first-child th:first-child {
+    border-top-left-radius: 9px;
+  }
+
+  thead tr:first-child th:last-child {
+    border-top-right-radius: 9px;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+}
+
+// Inline code chips.
+.docs-content :not(pre) > code {
+  padding: 1px 6px;
+  font-size: 0.84375em;
+  color: var(--au-heading);
+  background-color: var(--au-code-inline-bg);
+  border: 1px solid var(--au-code-inline-border);
+  border-radius: 5px;
+}

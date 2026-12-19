@@ -1,0 +1,25 @@
+{{- $terminalLanguages := slice "bash" "sh" "shell" "powershell" }}
+{{- $terminalClass := "" }}
+{{- $frame := .Attributes.frame }}
+{{- if and (ne $frame "none") (in $terminalLanguages .Type) }}
+  {{- $terminalClass = " is-terminal" }}
+{{- end }}
+
+{{- $title := .Attributes.title }}
+{{- $titleClass := "" }}
+{{ with $title}}
+  {{- $titleClass = " has-title" }}
+{{- end }}
+
+{{- $result := transform.HighlightCodeBlock . }}
+
+<div class="expressive-code au-code">
+  <figure class="frame{{ $terminalClass }}{{ $titleClass }} not-content">
+  <figcaption class="header">
+    <span class="title">
+      {{- with $title -}}{{ . }}{{- end -}}
+    </span>
+  </figcaption>
+  {{ $result.Wrapped }}
+  </figure>
+</div>

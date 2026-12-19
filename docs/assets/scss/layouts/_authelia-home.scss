@@ -1,0 +1,573 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Home page: full-width hero with a sign in illustration, proxy strip, feature cards, certified banner.
+
+.home .wrap {
+  max-width: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.home .content {
+  padding: 0;
+}
+
+.au-hero {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(900px 420px at 85% 20%, var(--au-hero) 0%, transparent 70%), linear-gradient(180deg, var(--au-hero2), var(--au-bg));
+}
+
+.au-hero-ring {
+  position: absolute;
+  top: -120px;
+  right: -140px;
+  width: 560px;
+  height: 560px;
+  border: 70px solid var(--au-ring);
+  border-radius: 50%;
+}
+
+.au-hero-inner {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 56px;
+  padding-top: 72px;
+  padding-bottom: 80px;
+}
+
+.au-hero-text {
+  flex: 999 1 520px;
+  min-width: 0;
+
+  h1 {
+    margin: 18px 0;
+    font-size: clamp(2.25rem, 5vw, 3.25rem);
+    font-weight: 800;
+    line-height: 1.06;
+    letter-spacing: -0.025em;
+    color: var(--au-heading);
+  }
+}
+
+.au-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--au-chip-ink);
+  background: var(--au-chip-bg);
+  border: 1px solid var(--au-chip-border);
+  border-radius: 999px;
+}
+
+.au-eyebrow-version {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  color: #fff;
+  background: #3f51b4;
+  border-radius: 999px;
+}
+
+.au-hero-lead {
+  max-width: 600px;
+  margin: 0 0 28px;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: var(--au-muted);
+}
+
+.au-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    border-radius: 0.5rem;
+  }
+
+  .btn-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #2a73cc;
+    --bs-btn-border-color: #2a73cc;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #2464b3;
+    --bs-btn-hover-border-color: #2464b3;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #1f579b;
+    --bs-btn-active-border-color: #1f579b;
+
+    color: var(--bs-btn-color);
+    background-color: var(--bs-btn-bg);
+    border-color: var(--bs-btn-border-color);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--bs-btn-hover-color);
+      background-color: var(--bs-btn-hover-bg);
+      border-color: var(--bs-btn-hover-border-color);
+    }
+  }
+}
+
+// Doks gives `.content .svg-inline` a bottom margin meant for page icons.
+.content .au-hero-actions .svg-inline {
+  flex: none;
+  margin: 0;
+}
+
+.btn.au-btn-ghost {
+  color: var(--au-heading);
+  background: var(--au-card);
+  border: 1px solid var(--au-ghost-border);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--au-heading);
+    background: var(--au-hover);
+    border-color: var(--au-ghost-border);
+  }
+}
+
+.au-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 22px;
+  font-size: 0.875rem;
+  color: var(--au-muted);
+
+  b {
+    color: var(--au-ink);
+  }
+}
+
+.au-hero-visual {
+  display: flex;
+  flex: 1 1 360px;
+  justify-content: center;
+  padding: 0 24px 40px 0;
+}
+
+.au-hero-stage {
+  position: relative;
+  width: 360px;
+  max-width: calc(100% - 24px);
+}
+
+.au-hero-shadow {
+  position: absolute;
+  inset: 24px -24px -24px 24px;
+  background: linear-gradient(135deg, #3f51b4, #113155);
+  border-radius: 14px;
+}
+
+.au-hero-card {
+  position: relative;
+  width: 100%;
+  padding: 30px 30px 22px;
+  text-align: center;
+  background: var(--au-card);
+  border: 1px solid var(--au-border);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px var(--au-shadow);
+}
+
+.au-hero-card-title {
+  margin: 10px 0 20px;
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--au-heading);
+}
+
+.au-field {
+  margin-bottom: 12px;
+  padding: 11px 12px;
+  font-size: 0.9375rem;
+  text-align: left;
+  color: var(--au-muted);
+  border: 1px solid var(--au-field-border);
+  border-radius: 8px;
+}
+
+.au-field-focus {
+  color: var(--au-ink);
+  border-color: #2a73cc;
+  box-shadow: 0 0 0 3px rgba(42, 115, 204, 0.2);
+}
+
+.au-hero-card-row {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 16px;
+  font-size: 0.84375rem;
+}
+
+.au-check {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  vertical-align: -3px;
+  border: 1.5px solid var(--au-muted);
+  border-radius: 4px;
+}
+
+.au-fake-link {
+  color: var(--au-link);
+}
+
+.au-fake-button {
+  padding: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #fff;
+  background: #2a73cc;
+  border-radius: 8px;
+}
+
+.au-hero-card-foot {
+  margin-top: 16px;
+  font-size: 0.78125rem;
+  color: var(--au-muted);
+}
+
+.au-hero-chip {
+  position: absolute;
+  bottom: -30px;
+  left: -70px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  font-size: 0.84375rem;
+  line-height: 1.35;
+  background: var(--au-card);
+  border: 1px solid var(--au-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 24px var(--au-shadow);
+
+  b {
+    color: var(--au-heading);
+  }
+
+  span span {
+    color: var(--au-muted);
+  }
+}
+
+.au-hero-chip-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  font-weight: 700;
+  color: var(--au-ok-ink);
+  background: var(--au-ok-bg);
+  border-radius: 8px;
+}
+
+@include media-breakpoint-down(md) {
+  .au-hero-inner {
+    padding-top: 40px;
+    padding-bottom: 56px;
+  }
+
+  .au-hero-visual {
+    padding: 0 24px 40px 0;
+  }
+
+  .au-hero-visual {
+    justify-content: flex-start;
+  }
+
+  .au-hero-chip {
+    left: -8px;
+  }
+
+  .au-proxy-strip .au-proxy-list {
+    flex-basis: 100%;
+    gap: 14px 24px;
+  }
+}
+
+.au-proxy-strip {
+  background: var(--au-bg2);
+  border-top: 1px solid var(--au-border);
+  border-bottom: 1px solid var(--au-border);
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 36px;
+    padding-top: 20px;
+    padding-bottom: 20px;
+  }
+}
+
+.au-proxy-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--au-muted);
+}
+
+.au-proxy-list {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--au-ink);
+  }
+
+  img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+  }
+}
+
+.au-proxy-all {
+  font-size: 0.90625rem;
+  font-weight: 600;
+}
+
+.au-features,
+.au-home-blog {
+  padding: 64px 0 48px;
+
+  h2 {
+    margin: 0 0 6px;
+    font-size: 2rem;
+    letter-spacing: -0.02em;
+    color: var(--au-heading);
+  }
+}
+
+.au-section-lead {
+  margin: 0 0 32px;
+  font-size: 1.0625rem;
+  color: var(--au-muted);
+}
+
+.au-feature-grid,
+.au-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+}
+
+.au-feature,
+.au-card {
+  position: relative;
+  padding: 22px;
+  background: var(--au-card);
+  border: 1px solid var(--au-border);
+  border-radius: 12px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+
+  &:hover {
+    border-color: var(--au-chip-border);
+    box-shadow: 0 8px 22px rgba(63, 81, 180, 0.1);
+  }
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 1.0625rem;
+    color: var(--au-heading);
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--au-muted);
+  }
+}
+
+.au-card h3 a {
+  color: var(--au-heading);
+}
+
+// Blog cards: the byline sits above a footer row pinned to the card bottom, so the date and reading time line up
+// across cards whatever the summary, category or author lengths.
+.au-home-blog .au-card {
+  display: flex;
+  flex-direction: column;
+
+  .au-card-byline {
+    margin-top: 12px;
+    font-size: 0.8125rem;
+  }
+
+  .au-card-byline a {
+    color: var(--au-link);
+  }
+}
+
+.au-card-foot {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  margin-top: auto;
+  font-size: 0.8125rem;
+  color: var(--au-muted);
+
+  .au-card-time {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .svg-inline {
+    margin: 0;
+  }
+}
+
+.au-card-grid {
+  margin-top: 24px;
+}
+
+.au-feature-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 14px;
+  color: var(--au-chip-ink);
+  background: var(--au-chip-bg);
+  border-radius: 10px;
+}
+
+.au-certified-wrap {
+  padding-bottom: 16px;
+}
+
+.au-features + .au-certified-wrap ~ .au-home-blog,
+.au-home-blog {
+  padding-top: 40px;
+}
+
+.au-certified {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 24px 30px;
+  padding: 30px 36px;
+  overflow: hidden;
+  color: #fff;
+  background: linear-gradient(120deg, #113155, #1c3f78);
+  border: 1px solid var(--au-border);
+  border-radius: 14px;
+
+  img {
+    height: 72px;
+    width: auto;
+    padding: 6px;
+    background: #fff;
+    border-radius: 8px;
+  }
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 1.375rem;
+    color: #fff;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.96875rem;
+    color: rgba(255, 255, 255, 0.82);
+  }
+}
+
+.au-certified-ring {
+  position: absolute;
+  top: -80px;
+  right: -60px;
+  width: 260px;
+  height: 260px;
+  border: 40px solid rgba(255, 255, 255, 0.06);
+  border-radius: 50%;
+}
+
+.au-certified-text {
+  flex: 1 1 320px;
+}
+
+.au-certified .au-certified-link {
+  position: relative;
+  padding: 12px 18px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #113155;
+  text-decoration: none;
+  background: #fff;
+  border-radius: 8px;
+
+  &:hover,
+  &:focus-visible {
+    color: #113155;
+    background: #e9eefb;
+  }
+}
+
+.au-support-wrap {
+  padding: 16px 0 64px;
+}
+
+.au-support {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 30px;
+  padding: 26px 32px;
+  background: var(--au-bg2);
+  border: 1px solid var(--au-border);
+  border-radius: 14px;
+
+  h2 {
+    margin: 0 0 4px;
+    font-size: 1.375rem;
+    color: var(--au-heading);
+  }
+
+  p {
+    max-width: 720px;
+    margin: 0;
+    color: var(--au-muted);
+  }
+}

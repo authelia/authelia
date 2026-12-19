@@ -112,5 +112,15 @@
   target = "static/fonts"
 
 [[mounts]]
+  files = ['*-latin-wght-normal.woff2']
+  source = "node_modules/@fontsource-variable/inter/files"
+  target = "static/fonts/inter"
+
+[[mounts]]
+  files = ['*-latin-wght-normal.woff2']
+  source = "node_modules/@fontsource-variable/jetbrains-mono/files"
+  target = "static/fonts/jetbrains-mono"
+
+[[mounts]]
   source = "static"
   target = "static"
