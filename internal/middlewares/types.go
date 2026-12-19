@@ -17,6 +17,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/duo"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/metrics"
@@ -59,6 +60,7 @@ type Providers struct {
 	UserProvider          authentication.UserProvider
 	StorageProvider       storage.Provider
 	Notifier              notification.Notifier
+	Events                events.Emitter
 	Templates             *templates.Provider
 	TOTP                  totp.Provider
 	PasswordPolicy        PasswordPolicyProvider
@@ -135,6 +137,9 @@ type IdentityVerificationStartArgs struct {
 
 	// The action claim that will be stored in the JWT token.
 	ActionClaim string
+
+	// The administrator starting the verification on behalf of the user. Nil when the user started it themselves.
+	Actor *events.Actor
 
 	// The function retrieving the identity to who the email will be sent.
 	IdentityRetrieverFunc func(ctx *AutheliaCtx) (*session.Identity, error)
