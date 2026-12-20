@@ -25,7 +25,7 @@
     "qrcode.react": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-i18next": "18.0.3",
+    "react-i18next": "18.0.4",
     "zxcvbn": "4.4.2"
   },
   "scripts": {
