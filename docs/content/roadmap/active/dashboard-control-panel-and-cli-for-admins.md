@@ -55,7 +55,7 @@ it is or is not enabled, and even make it possible that it can be configured in 
 admin account will not know they are an admin or that any admin UI exists. This can realistically be achieved by
 configuration similar to the example below.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   address: 'tcp://:{{< sitevar name="port" nojs="9091" >}}'
 

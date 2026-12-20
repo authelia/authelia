@@ -48,7 +48,7 @@ The following are the assumptions we make:
 The following YAML configuration is an example **Authelia** [authentication backend configuration] for use with
 [lldap] which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     implementation: 'lldap'

@@ -36,7 +36,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   default_policy: 'deny'
   rules:
@@ -150,7 +150,7 @@ implementation, and it is not currently a priority.
 _Single domain of `*.{{< sitevar name="domain" nojs="example.com" >}}` matched. All rules in this list are effectively the same rule just expressed in
 different ways._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: '*.{{< sitevar name="domain" nojs="example.com" >}}'
@@ -163,7 +163,7 @@ access_control:
 _Multiple domains matched. These rules will match either `apple.{{< sitevar name="domain" nojs="example.com" >}}` or `banana.{{< sitevar name="domain" nojs="example.com" >}}`. All rules in this
 list are effectively the same rule just expressed in different ways._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: ['apple.{{< sitevar name="domain" nojs="example.com" >}}', 'banana.{{< sitevar name="domain" nojs="example.com" >}}']
@@ -177,7 +177,7 @@ access_control:
 _Multiple domains matched either via a static domain or via a [domain_regex]. This rule will match
 either `apple.{{< sitevar name="domain" nojs="example.com" >}}`, `pub-data.{{< sitevar name="domain" nojs="example.com" >}}`, or `img-data.{{< sitevar name="domain" nojs="example.com" >}}`._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: 'apple.{{< sitevar name="domain" nojs="example.com" >}}'
@@ -215,7 +215,7 @@ _An advanced multiple domain regex example with user/group matching. This will m
 `group-example.{{< sitevar name="domain" nojs="example.com" >}}`, or `group-example1.{{< sitevar name="domain" nojs="example.com" >}}`, it would not match when the
 request is made to `user-fred.{{< sitevar name="domain" nojs="example.com" >}}` or `group-admin.{{< sitevar name="domain" nojs="example.com" >}}`._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain_regex:
@@ -227,7 +227,7 @@ access_control:
 _Multiple domains example, one with a static domain and one with a regex domain. This will match requests to
 `protected.{{< sitevar name="domain" nojs="example.com" >}}`, `img-private.{{< sitevar name="domain" nojs="example.com" >}}`, or `data-private.{{< sitevar name="domain" nojs="example.com" >}}`._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: 'protected.{{< sitevar name="domain" nojs="example.com" >}}'
@@ -284,7 +284,7 @@ _Matches when the user has the username `john`, **or** the user is in the groups
 user is in the group `super-admin`. All rules in this list are effectively the same rule just expressed in different
 ways._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
@@ -304,7 +304,7 @@ access_control:
 _Matches when the user is in the `super-admin` group. All rules in this list are effectively the same rule just
 expressed in different ways._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
@@ -360,7 +360,7 @@ the reserved `*` method. The RFCs and the relevant methods are listed in this ta
 
 _Bypass `OPTIONS` requests to the `{{< sitevar name="domain" nojs="example.com" >}}` domain._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
@@ -398,7 +398,7 @@ for administrators to tune the security to their specific needs if desired.
 _Require [two_factor](#two_factor) for all clients other than internal clients and `112.134.145.167`. The first two
 rules in this list are effectively the same rule just expressed in different ways._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   network:
     internal:
@@ -457,7 +457,7 @@ _Applies the [bypass](#bypass) policy when the domain is `app.{{< sitevar name="
 URL is `/api`, or starts with either `/api/` or `/api?`, we recommend using the `([/?].*)?$` suffix to match the
 trailing slash as well as the query string rather than just using `.*` as this can allow unintended paths to match._
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: 'app.{{< sitevar name="domain" nojs="example.com" >}}'
@@ -502,7 +502,7 @@ defaults to `present`.
 
 ##### Examples
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: 'app.{{< sitevar name="domain" nojs="example.com" >}}'
@@ -579,7 +579,7 @@ For example the following rule will consider requests for either `{{< sitevar na
 the second rule for `app.{{< sitevar name="domain" nojs="example.com" >}}` will not be considered if the request is to
 `https://app.{{< sitevar name="domain" nojs="example.com" >}}/api` because the first rule is a match for that request.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 - domain:
     - '{{< sitevar name="domain" nojs="example.com" >}}'
     - '*.{{< sitevar name="domain" nojs="example.com" >}}'
@@ -670,7 +670,7 @@ backend does not return a valid when you request a resource with a capitalized p
 
 Example configuration for testing (not to be used in production):
 
-```yaml
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: 'app.example.com'
@@ -754,7 +754,7 @@ alphanumeric (including spaces).
 
 Here is a detailed example of an example access control section:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   network:
     internal:

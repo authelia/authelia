@@ -58,7 +58,7 @@ To register Authelia with [GitLab]:
 The following YAML configuration is an example **Authelia** [external identity configuration] for use with [GitLab],
 where the `client_id` is the _Application ID_ and the `client_secret` is the _Secret_ copied from GitLab:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -108,7 +108,7 @@ not include an `amr` claim in its ID Tokens at the time of writing.
 To have a sign in with GitLab treated as a password sign in with Authelia, configure the
 [default](../../configuration/first-factor/external-identity.md#default) values:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:

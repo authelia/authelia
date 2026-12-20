@@ -156,7 +156,7 @@ This template function takes a single input and is a string which should be a pa
 
 Example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 example: |
   {{- fileContent "/absolute/path/to/file" | nindent 2 }}
 ```
@@ -167,7 +167,7 @@ Overload for [fileContent](#filecontent) except that tailing newlines will be re
 
 ##### secret example
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 example: '{{ secret "/absolute/path/to/file" }}'
 ```
 
@@ -180,20 +180,20 @@ formatting string provided. Input is in the format of `(int, string, string)`.
 
 Input:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 example: {{ secret "/absolute/path/to/file" | mindent 2 "|" | msquote }}
 ```
 
 Output (with multiple lines):
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 example: |
   <content of "/absolute/path/to/file">
 ```
 
 Output (without multiple lines):
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 example: '<content of "/absolute/path/to/file">'
 ```
 

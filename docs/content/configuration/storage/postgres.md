@@ -35,7 +35,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   encryption_key: 'a_very_important_secret'
   postgres:
@@ -81,19 +81,19 @@ the `unix` scheme or one of the `tcp` schemes.
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   postgres:
     address: 'tcp://127.0.0.1:5432'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   postgres:
     address: 'tcp://[fd00:1111:2222:3333::1]:5432'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   postgres:
     address: 'unix:///var/run/postgres.sock'
@@ -113,7 +113,7 @@ primary instance, and they must be fully replicated.
 
 Example configuration:
 
-```yaml
+```yaml {title="configuration.yaml"}
 storage:
   postgres:
     address: 'tcp://postgres1:5432'

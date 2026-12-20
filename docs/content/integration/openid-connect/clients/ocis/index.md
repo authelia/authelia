@@ -66,7 +66,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with
 [ownCloud Infinite Scale] which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     # Extend the access and refresh token lifespan from the default 30m to work around ownCloud client re-authentication prompts every few hours.

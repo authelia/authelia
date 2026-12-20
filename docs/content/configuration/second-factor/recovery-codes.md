@@ -24,7 +24,7 @@ of them at sign-in if they have lost access to their primary 2FA device (TOTP au
 
 ## Configuration
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 recovery_codes:
   disable: false
 ```

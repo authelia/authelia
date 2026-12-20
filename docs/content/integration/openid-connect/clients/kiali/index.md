@@ -66,7 +66,7 @@ configuration will likely require configuration of an escape hatch to work aroun
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Kiali] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.

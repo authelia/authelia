@@ -25,7 +25,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 certificates_directory: '/config/certs/'
 default_redirection_url: 'https://home.{{< sitevar name="domain" nojs="example.com" >}}:8080/'
 theme: 'light'
@@ -80,7 +80,7 @@ Options are:
 - webauthn
 - mobile_push
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 default_2fa_method: totp
 ```
 

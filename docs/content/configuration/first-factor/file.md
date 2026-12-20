@@ -25,7 +25,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   file:
     path: '/config/users.yml'
@@ -143,7 +143,7 @@ configuration.
 In the example below, we load the directory server attribute `example_file_attribute` into the _Authelia_ attribute
 `example_file_attribute`, treat it as a single valued attribute which has an underlying type of `integer`.
 
-```yaml
+```yaml {title="configuration.yaml"}
 authentication_backend:
   file:
     extra_attributes:
@@ -185,7 +185,7 @@ The valid values are the user attribute names `username`, `password`, `display_n
 [extra attribute](#extra_attributes) prefixed with `extra.`, i.e. `extra.example_file_attribute`. Any other value is a
 startup error.
 
-```yaml
+```yaml {title="configuration.yaml"}
 authentication_backend:
   file:
     user_management:

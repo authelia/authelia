@@ -73,7 +73,7 @@ To install the [OAuth login Extension] for [Plesk] via the Web GUI:
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Plesk] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.

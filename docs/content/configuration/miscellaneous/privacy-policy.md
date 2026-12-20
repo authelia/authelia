@@ -22,7 +22,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 privacy_policy:
   enabled: false
   require_user_acceptance: false
@@ -75,7 +75,7 @@ This option is required if the [enabled](#enabled) option is true.
 
 _**Example:**_
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 privacy_policy:
   enabled: true
   policy_url: 'https://www.{{< sitevar name="domain" nojs="example.com" >}}/privacy-policy'

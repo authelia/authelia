@@ -1,3 +1,6 @@
+{{- /* A yaml block titled configuration.yaml (or configuration.yml) also gets a TOML tab, converted here at build time
+(see assets/js/tabs.js for the tab group). Blocks that don't convert, that hold Go template syntax, or that set
+formats="yaml", render as a single block. */ -}}
 {{- $terminalLanguages := slice "bash" "sh" "shell" "powershell" }}
 {{- $terminalClass := "" }}
 {{- $frame := .Attributes.frame }}
@@ -6,20 +9,57 @@
 {{- end }}
 
 {{- $title := .Attributes.title }}
-{{- $titleClass := "" }}
-{{ with $title}}
-  {{- $titleClass = " has-title" }}
-{{- end }}
 
 {{- $result := transform.HighlightCodeBlock . }}
+{{- $code := partial "inline/au-code-frame.html" (dict "class" $terminalClass "title" $title "code" $result.Wrapped) }}
 
+{{- $toml := "" }}
+{{- if and (eq .Type "yaml") (eq $title "configuration.yaml") (ne .Attributes.formats "yaml") (not (strings.Contains .Inner "{{")) }}
+  {{- with try (transform.Unmarshal (dict "format" "yaml") .Inner) }}
+    {{- if and (not .Err) .Value }}
+      {{- with try (transform.Remarshal "toml" .Value) }}
+        {{- if not .Err }}
+          {{- $toml = .Value }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- if $toml }}
+  {{- .Page.Store.Add "configTabs" 1 }}
+  {{- $id := printf "config-%d" (.Page.Store.Get "configTabs") }}
+  {{- $panes := slice
+    (dict "value" "yaml" "label" "YAML" "code" $code)
+    (dict "value" "toml" "label" "TOML" "code" (partial "inline/au-code-frame.html" (dict "class" "" "title" "configuration.toml" "code" (transform.Highlight $toml "toml" .Options))))
+  }}
+<nav>
+  <div class="nav nav-tabs" role="tablist">
+  {{- range $i, $p := $panes }}
+    <button data-toggle-config-tab="{{ $p.value }}" class="nav-link{{ if not $i }} active{{ end }}" id="{{ $id }}-{{ $p.value }}-tab" data-bs-toggle="tab" data-bs-target="#{{ $id }}-{{ $p.value }}" type="button" role="tab" aria-controls="{{ $id }}-{{ $p.value }}" aria-selected="{{ if not $i }}true{{ else }}false{{ end }}">{{ $p.label }}</button>
+  {{- end }}
+  </div>
+</nav>
+<div class="tab-content">
+  {{- range $i, $p := $panes }}
+  <div data-config-pane="{{ $p.value }}" class="tab-pane fade{{ if not $i }} show active{{ end }}" id="{{ $id }}-{{ $p.value }}" role="tabpanel" aria-labelledby="{{ $id }}-{{ $p.value }}-tab" tabindex="0">
+  {{ $p.code }}
+  </div>
+  {{- end }}
+</div>
+{{- else }}
+{{ $code }}
+{{- end }}
+
+{{- define "_partials/inline/au-code-frame.html" }}
 <div class="expressive-code au-code">
-  <figure class="frame{{ $terminalClass }}{{ $titleClass }} not-content">
+  <figure class="frame{{ .class }}{{ with .title }} has-title{{ end }} not-content">
   <figcaption class="header">
     <span class="title">
-      {{- with $title -}}{{ . }}{{- end -}}
+      {{- with .title -}}{{ . }}{{- end -}}
     </span>
   </figcaption>
-  {{ $result.Wrapped }}
+  {{ .code }}
   </figure>
 </div>
+{{- end }}

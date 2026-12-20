@@ -67,7 +67,7 @@ include this scope will result in an error as [Outline](https://www.getoutline.c
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Outline] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.

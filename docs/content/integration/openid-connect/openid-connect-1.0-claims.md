@@ -169,7 +169,7 @@ included in the [ID Token] by using the [Access Token] to obtain them from the [
 considered significantly more stable and forms the basis for the future guarantee. This option only exists as a
 break-glass measure and is only offered on a best-effort basis.
 
-```yaml
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     claims_policies:

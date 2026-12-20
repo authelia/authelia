@@ -16,6 +16,7 @@ on:
       - 'docs/assets/js/clients-filter.js'
       - 'docs/assets/js/get-started/**'
       - 'docs/assets/js/site-variables.js'
+      - 'docs/assets/js/tabs.js'
       - 'docs/content/integration/openid-connect/clients/**'
       - 'docs/data/configkeys.json'
       - 'docs/data/getstarted.yaml'
@@ -24,6 +25,7 @@ on:
       - 'docs/pnpm-lock.yaml'
       - 'docs/scripts/getstarted-clients.mjs'
       - 'docs/tests/get-started/**'
+      - 'docs/tests/tabs/**'
 
 permissions: {}
 
@@ -67,4 +69,8 @@ jobs:
       - name: Test
         working-directory: 'docs'
         run: pnpm test:get-started
+
+      - name: Test Tabs
+        working-directory: 'docs'
+        run: pnpm test:tabs
 ...

@@ -87,7 +87,7 @@ See more information about the server authz endpoints section in the
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Uptime Kuma] which will
 operate with the above example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:

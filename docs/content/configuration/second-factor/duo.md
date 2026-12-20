@@ -35,7 +35,7 @@ section of the configuration.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 duo_api:
   disable: false
   hostname: 'api-123456789.{{< sitevar name="domain" nojs="example.com" >}}'

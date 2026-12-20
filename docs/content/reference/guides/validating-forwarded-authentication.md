@@ -66,7 +66,7 @@ your proxies do not arbitrarily trust the `X-Forwarded-For` header as described 
 
 #### Example Configuration
 
-```yaml
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: 'app.example.com'

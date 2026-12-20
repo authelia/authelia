@@ -31,7 +31,7 @@ consuming too many resources or using brute-force to potentially compromise secu
 
 {{< config-alert-example >}}
 
-```yaml {title=configuration.yml}
+```yaml {title=configuration.yaml}
 server:
   endpoints:
     rate_limits:

@@ -64,7 +64,7 @@ may also use the associated libraries so the configurations may be adaptable to 
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Express.js] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.

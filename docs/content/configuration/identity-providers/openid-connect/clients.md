@@ -37,7 +37,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -592,7 +592,7 @@ must be one this client can be granted by its [audience](#audience) or [resource
 doesn't itself need the grant type and may be a [public](#public) client. These requirements are enforced at
 configuration load.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -619,7 +619,7 @@ client as the `actor_token`. This option has exactly the same format and validat
 to present this client's tokens as a `subject_token` does not permit it to present them as an `actor_token`. An empty
 (or omitted) list means no other client may present tokens issued to this client as the `actor_token`.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -714,7 +714,7 @@ Configures a single actor which is issued as the [RFC8693 Section 4.4](https://d
 `may_act` claim on every user token issued to this client, including its ID Tokens, authorizing that actor to perform
 delegation using those tokens as a `subject_token`. At least one of the `client_id` and `subject` members is required.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -761,7 +761,7 @@ Conversely the `urn:ietf:params:oauth:token-type:id-jag` type requires at least 
 `id_token` or `refresh_token` type in [subject_token_types_supported](#subject_token_types_supported). Any other
 combination is rejected at startup.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -890,7 +890,7 @@ a default policy of `two_factor` for everyone else. This policy is applied to th
 `client_with_policy_name`. You should refer to the [authorization_policies](./provider.md#authorization_policies)
 section for more in depth information.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     authorization_policies:
@@ -1920,7 +1920,7 @@ to only the explicit `client-authentication+jwt` type described by
 This is an escape hatch for clients which send another value. Most notably many JWT libraries default to the generic
 `JWT` type, which requires the following configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -2029,7 +2029,7 @@ Required when the following options are configured to specific values:
 
 The following is a contextual example (see below for information regarding each option):
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -2186,7 +2186,7 @@ security controls which are not specific to cross-client exchange apply, except 
 - The `acr_values` of the draft are not supported as Authelia does not issue the `acr` claim.
 - A client credentials token has no user and cannot be exchanged for a grant.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     token_exchange:
@@ -2284,7 +2284,7 @@ the external identity provider; the `preferred_username` claim is neither guaran
 redeemed grants.
 {{< /callout >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     identity_assertion_authorization_grant:

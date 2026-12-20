@@ -30,7 +30,7 @@ replicas.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis_cluster:
     addresses:
@@ -101,7 +101,7 @@ the initial discovery.
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis_cluster:
     addresses:

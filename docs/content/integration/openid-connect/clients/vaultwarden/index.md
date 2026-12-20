@@ -65,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Vaultwarden] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -148,7 +148,7 @@ You can adjust this to your preference to assign a role to the appropriate user 
 To map roles with [OIDCWarden], add the following to the **Authelia** configuration above, then add
 `claims_policy: 'vaultwarden'` and the `vaultwarden` scope to the client:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     vaultwarden_roles:

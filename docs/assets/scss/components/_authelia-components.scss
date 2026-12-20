@@ -196,7 +196,8 @@ a:has(> .au-pill) {
 .docs-content .tab-content > .tab-pane > .au-code:first-child {
   margin-top: 0;
 
-  .frame {
+  .frame,
+  .frame .header {
     border-top-left-radius: 0;
     border-top-right-radius: 0;
   }

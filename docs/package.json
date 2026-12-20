@@ -12,6 +12,7 @@
     "build": "hugo --minify --gc",
     "preview": "vite preview --outDir public",
     "test:get-started": "node --test tests/get-started/",
+    "test:tabs": "node --test tests/tabs/",
     "e2e:get-started": "node --no-warnings tests/get-started/e2e.mjs"
   },
   "dependencies": {

@@ -34,7 +34,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   secret: 'insecure_session_secret'
   storage: 'internal'
@@ -228,7 +228,7 @@ Sessions are not anchored by default. They're only anchored when this section is
 options within it which are absent use their default value. For example the following anchors sessions using the default
 value for both options:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
     - domain: '{{< sitevar name="domain" nojs="example.com" >}}'

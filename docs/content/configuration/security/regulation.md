@@ -27,7 +27,7 @@ endpoint. This helps prevent brute-force attacks.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 regulation:
   modes:
     - 'user'

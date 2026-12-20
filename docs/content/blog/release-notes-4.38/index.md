@@ -254,7 +254,7 @@ template filter example. To use this example you'll need to enable the `template
 
 {{< details "Before" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     issuer_private_key: |
@@ -271,7 +271,7 @@ identity_providers:
 
 {{< details "After" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     jwks:
@@ -289,7 +289,7 @@ identity_providers:
 
 {{< details "After (template filter)" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     jwks:
@@ -383,7 +383,7 @@ environment variable i.e. `X_AUTHELIA_CONFIG_FILTERS=template`. See [Templating]
 
 {{< details "Before" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 default_redirection_url: 'https://www.example.com'
 session:
   name: 'authelia_session'
@@ -399,7 +399,7 @@ session:
 
 {{< details "After" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   secret: 'insecure_session_secret'
   name: 'authelia_session'
@@ -417,7 +417,7 @@ session:
 
 {{< details "After (template filter)" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   secret: 'insecure_session_secret'
   name: 'authelia_session'
@@ -584,7 +584,7 @@ following shows how to properly map the old values to he new. For more informati
 
 {{< details "Before" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   host: '0.0.0.0'
   port: {{</* sitevar name="port" nojs="9091" */>}}
@@ -595,7 +595,7 @@ server:
 
 {{< details "After" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   address: 'tcp://0.0.0.0:{{</* sitevar name="port" nojs="9091" */>}}/authelia'
 ```

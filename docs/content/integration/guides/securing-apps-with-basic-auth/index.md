@@ -201,11 +201,11 @@ access_control:
   rules:
     - domain:
         - myapp.example.com
-    policy: one_factor
-    resources:
-      - '^/api/push([/?].*)?$'
-    subject:
-      - ['group:myapp', 'group:service']
+      policy: one_factor
+      resources:
+        - '^/api/push([/?].*)?$'
+      subject:
+        - ['group:myapp', 'group:service']
 ```
 
 ### Network-Based Access Control

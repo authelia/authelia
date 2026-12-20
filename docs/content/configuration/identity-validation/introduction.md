@@ -22,7 +22,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_validation:
   elevated_session: {}
   reset_password: {}

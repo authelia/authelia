@@ -99,7 +99,7 @@ The examples below assume you are using the default
 [Authz Endpoints Configuration](../../configuration/miscellaneous/server-endpoints-authz.md) or one similar to the
 following minimal configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:
@@ -115,7 +115,7 @@ configuration as well as the legacy configuration for context.
 {{< sessionTabs "Generate Random Password" >}}
 {{< sessionTab "Modern" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
     - domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
@@ -126,7 +126,7 @@ session:
 {{< /sessionTab >}}
 {{< sessionTab "Legacy" >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
 session:
   domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
@@ -581,7 +581,7 @@ code and the `WWW-Authenticate` header when the [Authorization] header is absent
 endpoint replaces the default endpoints, so the default `forward-auth` endpoint must also be configured if it's used by
 other middlewares. For example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:

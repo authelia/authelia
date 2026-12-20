@@ -24,7 +24,7 @@ The network section configures named network lists.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   network:
     network_name:

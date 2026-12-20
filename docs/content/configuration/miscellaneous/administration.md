@@ -22,7 +22,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 administration:
   enabled: false
   admin_group: 'authelia-admin'

@@ -63,7 +63,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [ZTNET] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -102,7 +102,7 @@ Access to ZTNET can optionally be limited to members of a specific group by usin
 [authorization policy](https://www.authelia.com/configuration/identity-providers/openid-connect/provider/#authorization_policies)
 and referencing it from the client configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     authorization_policies:

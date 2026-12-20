@@ -68,7 +68,7 @@ to your preference to assign a role to the appropriate user groups.
 The following YAML configuration is an example **Authelia** [client configuration] for use with [SFTPGo] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     sftpgo_role:

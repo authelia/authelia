@@ -38,7 +38,7 @@ The following extensions are enabled by default:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     # Boolean attribute example

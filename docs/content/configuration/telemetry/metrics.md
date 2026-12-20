@@ -19,7 +19,7 @@ _Authelia_ allows administrators to configure a [Prometheus] Metrics Exporter.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 telemetry:
   metrics:
     enabled: false

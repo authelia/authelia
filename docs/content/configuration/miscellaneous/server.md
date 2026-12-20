@@ -25,7 +25,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   address: 'tcp://:{{< sitevar name="port" nojs="9091" >}}/'
   disable_healthcheck: false
@@ -87,22 +87,22 @@ path.
 
 <div class="au-columns">
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   address: 'tcp://127.0.0.1:{{< sitevar name="port" nojs="9091" >}}/'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   address: 'tcp://127.0.0.1:{{< sitevar name="port" nojs="9091" >}}/subpath'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   address: 'unix:///var/run/authelia.sock'
 ```
 
-```yaml
+```yaml {title="configuration.yaml"}
 # When running "systemd-socket-activate -l 9091 go run ./cmd/authelia", the connections to port 9091 will be forwarded to file descriptor 3.
 server:
   address: fd://3
