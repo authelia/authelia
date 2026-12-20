@@ -33,6 +33,7 @@ func testAppDevice(deviceID, username string) model.MobileCredential {
 		DeviceTransportKey:        []byte{4, 5, 6},
 		ServerPrivateKey:          bytes.Repeat([]byte{0x5a}, 32),
 		ServerKeyID:               "kid-" + deviceID,
+		KeyAlgorithm:              "ES256",
 		AttestationFormat:         "apple-appattest",
 		AttestationIdentity:       sql.NullString{String: "TEAM.bundle", Valid: true},
 		AttestationDetail:         sql.NullString{String: "production", Valid: true},
@@ -44,8 +45,11 @@ func testAppDevice(deviceID, username string) model.MobileCredential {
 }
 
 func testAppSigned(r model.MobileCredentialRegistration) model.MobileCredentialRegistration {
+	r.KeyAlgorithm = sql.NullString{String: "ES256", Valid: true}
 	r.ServerPrivateKey = bytes.Repeat([]byte{0x5a}, 32)
 	r.ServerKeyID = sql.NullString{String: "kid-" + hex.EncodeToString(r.Code), Valid: true}
+	r.RegistrationPrivateKey = bytes.Repeat([]byte{0x6b}, 32)
+	r.RegistrationKeyID = sql.NullString{String: "rkid-" + hex.EncodeToString(r.Code), Valid: true}
 
 	return r
 }
@@ -224,6 +228,7 @@ func TestStorageMobileCredentialRegistrationShouldRoundTripAndUpdate(t *testing.
 	assert.True(t, registration.ExpiresAt.Equal(actual.ExpiresAt))
 
 	registration.CreatedAt, registration.ExpiresAt = actual.CreatedAt, actual.ExpiresAt
+	registration.KeyAlgorithm, registration.ServerPrivateKey, registration.ServerKeyID = sql.NullString{}, nil, sql.NullString{}
 	assert.Equal(t, registration, *actual)
 	assert.Empty(t, actual.ConfirmationID)
 	assert.False(t, actual.Challenge.Valid)
@@ -238,6 +243,9 @@ func TestStorageMobileCredentialRegistrationShouldRoundTripAndUpdate(t *testing.
 	actual.DeviceModel = sql.NullString{String: "iPhone", Valid: true}
 	actual.DeviceName = sql.NullString{String: "Jane", Valid: true}
 	actual.DeviceID = sql.NullString{String: "device-1", Valid: true}
+	actual.KeyAlgorithm = sql.NullString{String: "ML-DSA-65", Valid: true}
+	actual.ServerPrivateKey = bytes.Repeat([]byte{0x5a}, 32)
+	actual.ServerKeyID = sql.NullString{String: "kid-0101", Valid: true}
 
 	updated, err := provider.UpdateMobileCredentialRegistration(ctx, *actual, model.MobileCredentialRegistrationStateBegun)
 	require.NoError(t, err)
@@ -839,19 +847,19 @@ func TestStorageMobileCredentialShouldRequireUniqueServerKeyID(t *testing.T) {
 	assert.Error(t, provider.SaveMobileCredential(ctx, duplicate))
 }
 
-func TestStorageMobileCredentialRegistrationShouldHoldServerPrivateKeyOnlyWhileOpen(t *testing.T) {
+func TestStorageMobileCredentialRegistrationShouldHoldEachKeyOnlyInItsState(t *testing.T) {
 	ctx, provider := newTestSessionProvider(t)
 
 	now := time.Now().UTC().Truncate(time.Second)
 
-	serverPrivateKey := func(code byte) ([]byte, sql.NullString) {
+	stored := func(code byte, column string) ([]byte, sql.NullString) {
 		var (
 			raw []byte
 			kid sql.NullString
 		)
 
-		require.NoError(t, provider.db.GetContext(ctx, &raw, "SELECT server_private_key FROM mobile_credential_registrations WHERE code = ?", []byte{code}))
-		require.NoError(t, provider.db.GetContext(ctx, &kid, "SELECT server_key_id FROM mobile_credential_registrations WHERE code = ?", []byte{code}))
+		require.NoError(t, provider.db.GetContext(ctx, &raw, "SELECT "+column+"_private_key FROM mobile_credential_registrations WHERE code = ?", []byte{code}))
+		require.NoError(t, provider.db.GetContext(ctx, &kid, "SELECT "+column+"_key_id FROM mobile_credential_registrations WHERE code = ?", []byte{code}))
 
 		return raw, kid
 	}
@@ -862,25 +870,45 @@ func TestStorageMobileCredentialRegistrationShouldHoldServerPrivateKeyOnlyWhileO
 
 	require.NoError(t, provider.SaveMobileCredentialRegistration(ctx, issued))
 
-	raw, kid := serverPrivateKey(1)
+	raw, kid := stored(1, "registration")
 	assert.NotEmpty(t, raw)
-	assert.False(t, bytes.Contains(raw, issued.ServerPrivateKey))
-	assert.Equal(t, issued.ServerKeyID, kid)
+	assert.False(t, bytes.Contains(raw, issued.RegistrationPrivateKey))
+	assert.Equal(t, issued.RegistrationKeyID, kid)
+
+	raw, kid = stored(1, "server")
+	assert.Nil(t, raw)
+	assert.False(t, kid.Valid)
 
 	loaded, err := provider.LoadMobileCredentialRegistrationByCode(ctx, []byte{1})
 	require.NoError(t, err)
-	assert.Equal(t, issued.ServerPrivateKey, loaded.ServerPrivateKey)
+	assert.Equal(t, issued.RegistrationPrivateKey, loaded.RegistrationPrivateKey)
+	assert.Nil(t, loaded.ServerPrivateKey)
+	assert.False(t, loaded.KeyAlgorithm.Valid)
 
 	begun := *loaded
 	begun.State = model.MobileCredentialRegistrationStateBegun
+	begun.KeyAlgorithm = sql.NullString{String: "ML-DSA-87", Valid: true}
+	begun.ServerPrivateKey = issued.ServerPrivateKey
+	begun.ServerKeyID = issued.ServerKeyID
 
 	updated, err := provider.UpdateMobileCredentialRegistration(ctx, begun, model.MobileCredentialRegistrationStateIssued)
 	require.NoError(t, err)
 	require.True(t, updated)
 
+	raw, kid = stored(1, "server")
+	assert.NotEmpty(t, raw)
+	assert.False(t, bytes.Contains(raw, issued.ServerPrivateKey))
+	assert.Equal(t, issued.ServerKeyID, kid)
+
+	raw, kid = stored(1, "registration")
+	assert.Nil(t, raw)
+	assert.False(t, kid.Valid)
+
 	loaded, err = provider.LoadMobileCredentialRegistrationByCode(ctx, []byte{1})
 	require.NoError(t, err)
 	assert.Equal(t, issued.ServerPrivateKey, loaded.ServerPrivateKey)
+	assert.Nil(t, loaded.RegistrationPrivateKey)
+	assert.Equal(t, sql.NullString{String: "ML-DSA-87", Valid: true}, loaded.KeyAlgorithm)
 
 	for code, state := range map[byte]string{10: model.MobileCredentialRegistrationStateCompleted, 11: model.MobileCredentialRegistrationStateVoided, 12: model.MobileCredentialRegistrationStateExpired} {
 		t.Run(state, func(t *testing.T) {
@@ -900,21 +928,52 @@ func TestStorageMobileCredentialRegistrationShouldHoldServerPrivateKeyOnlyWhileO
 			require.NoError(t, err)
 			require.True(t, updated)
 
-			raw, kid := serverPrivateKey(code)
-			assert.Nil(t, raw)
-			assert.False(t, kid.Valid)
+			for _, column := range []string{"server", "registration"} {
+				raw, kid := stored(code, column)
+				assert.Nil(t, raw, column)
+				assert.False(t, kid.Valid, column)
+			}
 
 			loaded, err := provider.LoadMobileCredentialRegistrationByCode(ctx, []byte{code})
 			require.NoError(t, err)
 			assert.Nil(t, loaded.ServerPrivateKey)
+			assert.Nil(t, loaded.RegistrationPrivateKey)
 		})
 	}
 
-	require.NoError(t, provider.CancelMobileCredentialRegistrations(ctx, []byte{1}))
+	expired := testAppSigned(model.MobileCredentialRegistration{
+		CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{20}, Username: "john", PortalBinding: []byte{3}, BaseURL: "x", State: model.MobileCredentialRegistrationStateIssued,
+	})
 
-	raw, kid = serverPrivateKey(1)
+	require.NoError(t, provider.SaveMobileCredentialRegistration(ctx, expired))
+
+	current, err := provider.LoadMobileCredentialRegistrationByCode(ctx, []byte{20})
+	require.NoError(t, err)
+
+	current.State = model.MobileCredentialRegistrationStateExpired
+
+	updated, err = provider.UpdateMobileCredentialRegistration(ctx, *current, model.MobileCredentialRegistrationStateIssued)
+	require.NoError(t, err)
+	require.True(t, updated)
+
+	raw, kid = stored(20, "registration")
 	assert.Nil(t, raw)
 	assert.False(t, kid.Valid)
+
+	require.NoError(t, provider.SaveMobileCredentialRegistration(ctx, testAppSigned(model.MobileCredentialRegistration{
+		CreatedAt: now, ExpiresAt: now.Add(time.Minute), Code: []byte{21}, Username: "john", PortalBinding: []byte{4}, BaseURL: "x", State: model.MobileCredentialRegistrationStateIssued,
+	})))
+
+	require.NoError(t, provider.CancelMobileCredentialRegistrations(ctx, []byte{1}))
+	require.NoError(t, provider.CancelMobileCredentialRegistrations(ctx, []byte{4}))
+
+	for _, code := range []byte{1, 21} {
+		for _, column := range []string{"server", "registration"} {
+			raw, kid = stored(code, column)
+			assert.Nil(t, raw, column)
+			assert.False(t, kid.Valid, column)
+		}
+	}
 }
 
 func TestStorageMobileCredentialRegistrationShouldRequireServerPrivateKeyWhileOpen(t *testing.T) {
@@ -926,7 +985,14 @@ func TestStorageMobileCredentialRegistrationShouldRequireServerPrivateKeyWhileOp
 		CreatedAt: now, ExpiresAt: now, Code: []byte{1}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", State: model.MobileCredentialRegistrationStateIssued,
 	})
 
-	assert.EqualError(t, err, "error encrypting mobile credential registration server private key for user 'john': the server private key is empty")
+	assert.EqualError(t, err, "error encrypting mobile credential registration keys for user 'john': the registration private key is empty")
+
+	err = provider.SaveMobileCredentialRegistration(ctx, model.MobileCredentialRegistration{
+		CreatedAt: now, ExpiresAt: now, Code: []byte{2}, Username: "john", PortalBinding: []byte{1}, BaseURL: "x", State: model.MobileCredentialRegistrationStateBegun,
+		ServerPrivateKey: []byte{1}, ServerKeyID: sql.NullString{String: "kid", Valid: true},
+	})
+
+	assert.EqualError(t, err, "error encrypting mobile credential registration keys for user 'john': the server private key is empty")
 }
 
 func TestStorageMobileCredentialPruneShouldClearExpiredServerPrivateKeys(t *testing.T) {
@@ -955,12 +1021,18 @@ func TestStorageMobileCredentialPruneShouldClearExpiredServerPrivateKeys(t *test
 		r, err := provider.LoadMobileCredentialRegistrationByCode(ctx, []byte{code})
 		require.NoError(t, err)
 
+		key, kid := r.ServerPrivateKey, r.ServerKeyID
+
+		if r.State == model.MobileCredentialRegistrationStateIssued {
+			key, kid = r.RegistrationPrivateKey, r.RegistrationKeyID
+		}
+
 		if kept {
-			assert.NotEmpty(t, r.ServerPrivateKey, code)
-			assert.True(t, r.ServerKeyID.Valid, code)
+			assert.NotEmpty(t, key, code)
+			assert.True(t, kid.Valid, code)
 		} else {
-			assert.Empty(t, r.ServerPrivateKey, code)
-			assert.False(t, r.ServerKeyID.Valid, code)
+			assert.Empty(t, key, code)
+			assert.False(t, kid.Valid, code)
 		}
 	}
 }
@@ -995,7 +1067,7 @@ func TestStorageMobileCredentialShouldUpdateNonceMode(t *testing.T) {
 func TestStorageMobileCredentialShouldDefaultNonceModeToNumber(t *testing.T) {
 	ctx, provider := newTestSessionProvider(t)
 
-	_, err := provider.db.ExecContext(ctx, `INSERT INTO mobile_credentials (device_id, username, base_url, name, model, platform, device_key, device_transport_key, server_private_key, server_key_id, attestation_format, pull_id_current) VALUES ('device-1', 'john', 'https://auth.example.com', 'name', 'model', 'ios', X'01', X'02', X'03', 'kid', 'none', X'04');`)
+	_, err := provider.db.ExecContext(ctx, `INSERT INTO mobile_credentials (device_id, username, base_url, name, model, platform, device_key, device_transport_key, server_private_key, server_key_id, key_algorithm, attestation_format, pull_id_current) VALUES ('device-1', 'john', 'https://auth.example.com', 'name', 'model', 'ios', X'01', X'02', X'03', 'kid', 'ES256', 'none', X'04');`)
 	require.NoError(t, err)
 
 	devices, err := provider.LoadMobileCredentialsByUsername(ctx, "john")

@@ -41,6 +41,47 @@ func TestShouldSetDefaultServerValues(t *testing.T) {
 	assert.Equal(t, schema.DefaultServerConfiguration.Endpoints.Authz, config.Server.Endpoints.Authz)
 }
 
+func TestShouldDefaultServerReadBufferTo16KB(t *testing.T) {
+	assert.Equal(t, 16384, schema.DefaultServerConfiguration.Buffers.Read)
+	assert.Equal(t, 4096, schema.DefaultServerConfiguration.Buffers.Write)
+	assert.Equal(t, 4096, schema.DefaultTelemetryConfig.Metrics.Buffers.Read)
+}
+
+func TestShouldWarnOnSmallServerReadBuffer(t *testing.T) {
+	testCases := []struct {
+		name     string
+		read     int
+		expected int
+		warning  string
+	}{
+		{"ShouldDefaultUnset", 0, 16384, ""},
+		{"ShouldDefaultNegative", -1, 16384, ""},
+		{"ShouldNotWarnAtMinimum", 8192, 8192, ""},
+		{"ShouldNotWarnAboveMinimum", 65536, 65536, ""},
+		{"ShouldWarnBelowMinimum", 4096, 4096, "server: buffers: option 'read' is configured as '4096' which is less than the recommended minimum of 8192 bytes, so requests with large headers such as those from mobile credentials using post-quantum keys will be rejected"},
+		{"ShouldWarnJustBelowMinimum", 8191, 8191, "server: buffers: option 'read' is configured as '8191' which is less than the recommended minimum of 8192 bytes, so requests with large headers such as those from mobile credentials using post-quantum keys will be rejected"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := &schema.Configuration{Server: schema.Server{Buffers: schema.ServerBuffers{Read: tc.read}}}
+
+			ValidateServer(config, validator)
+
+			assert.Len(t, validator.Errors(), 0)
+			assert.Equal(t, tc.expected, config.Server.Buffers.Read)
+
+			if tc.warning == "" {
+				assert.Len(t, validator.Warnings(), 0)
+			} else {
+				require.Len(t, validator.Warnings(), 1)
+				assert.EqualError(t, validator.Warnings()[0], tc.warning)
+			}
+		})
+	}
+}
+
 func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 	testCases := []struct {
 		name     string

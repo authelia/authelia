@@ -29,7 +29,7 @@ type ServerTimeouts struct {
 
 // ServerBuffers represents server buffer configurations.
 type ServerBuffers struct {
-	Read  int `koanf:"read" yaml:"read" toml:"read" json:"read" jsonschema:"default=4096,title=Read" jsonschema_description:"The read buffer size."`
+	Read  int `koanf:"read" yaml:"read" toml:"read" json:"read" jsonschema:"title=Read" jsonschema_description:"The read buffer size, which is also the maximum size of the request headers. The default is 16384 for the server and 4096 for the metrics server."`
 	Write int `koanf:"write" yaml:"write" toml:"write" json:"write" jsonschema:"default=4096,title=Write" jsonschema_description:"The write buffer size."`
 }
 

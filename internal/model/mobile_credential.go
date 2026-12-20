@@ -63,6 +63,7 @@ type MobileCredential struct {
 	DeviceTransportKey        []byte         `db:"device_transport_key"`
 	ServerPrivateKey          []byte         `db:"server_private_key"`
 	ServerKeyID               string         `db:"server_key_id"`
+	KeyAlgorithm              string         `db:"key_algorithm"`
 	AttestationFormat         string         `db:"attestation_format"`
 	AttestationIdentity       sql.NullString `db:"attestation_identity"`
 	AttestationDetail         sql.NullString `db:"attestation_detail"`
@@ -159,8 +160,12 @@ type MobileCredentialRegistration struct {
 	DeviceModel      sql.NullString `db:"device_model"`
 	DeviceName       sql.NullString `db:"device_name"`
 	DeviceID         sql.NullString `db:"device_id"`
+	KeyAlgorithm     sql.NullString `db:"key_algorithm"`
 	ServerPrivateKey []byte         `db:"server_private_key"`
 	ServerKeyID      sql.NullString `db:"server_key_id"`
+
+	RegistrationPrivateKey []byte         `db:"registration_private_key"`
+	RegistrationKeyID      sql.NullString `db:"registration_key_id"`
 }
 
 // MobileCredentialChallenge represents an Authelia app second factor challenge.

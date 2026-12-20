@@ -9,16 +9,13 @@ package appdevice
 import (
 	"bytes"
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"mime"
 	"net/http"
 	"net/url"
@@ -34,6 +31,9 @@ const (
 	schemeQR     = "authelia-mobile://"
 	schemeQRHTTP = "authelia-mobile+http://"
 	separator    = "::"
+
+	// TypeBegin is the typ of the signed registration begin response.
+	TypeBegin = "authelia-mobile-begin-v1+jwt"
 
 	// TypeRegistration is the typ of the signed registration confirm response.
 	TypeRegistration = "authelia-mobile-registration-v1+jwt"
@@ -100,7 +100,8 @@ var (
 	// ErrStaleTimestamp is returned when the server rejects the timestamp twice.
 	ErrStaleTimestamp = errors.New("stale_timestamp")
 
-	// ErrKeyMismatch is returned when the server key of the begin response does not match the QR code thumbprint.
+	// ErrKeyMismatch is returned when the registration key of the begin response does not match the QR code
+	// thumbprint.
 	ErrKeyMismatch = errors.New("key_mismatch")
 
 	// ErrUnverified is returned when a response is not a JWS the device can verify with the pinned server key.
@@ -123,8 +124,9 @@ func (e *HTTPError) Error() string {
 // BeginResult is the outcome of beginning a registration.
 type BeginResult struct {
 	BaseURL         string
+	KeyAlgorithm    string
 	ServerKeyID     string
-	ServerKey       *ecdsa.PublicKey
+	ServerKey       *PublicKey
 	Challenge       string
 	ConfirmationURL string
 	ExpiresAt       int64
@@ -213,6 +215,22 @@ func WithNoncePreference(modes ...string) Option {
 	}
 }
 
+// WithKeyPreference sets the key algorithms the device prefers at registration, most preferred first, which defaults
+// to ES256. The list is sent as it is, so negative tests can send an invalid one.
+func WithKeyPreference(algs ...string) Option {
+	return func(d *Device) {
+		d.keyPreference = algs
+	}
+}
+
+// WithDeviceKeyAlgorithm makes the device create its keys in the given algorithm whatever the key algorithm Authelia
+// chose, for negative tests.
+func WithDeviceKeyAlgorithm(alg string) Option {
+	return func(d *Device) {
+		d.deviceKeyAlgorithm = alg
+	}
+}
+
 // WithApprovalKeys sets the approval check levels the device creates an approval key for at registration, which
 // defaults to all three.
 func WithApprovalKeys(levels ...string) Option {
@@ -238,22 +256,25 @@ type Device struct {
 	info      Info
 	attest    func(registrationString string) map[string]any
 
-	noncePreference []string
-	approvalKeys    []string
-	approvalCheck   string
+	noncePreference    []string
+	keyPreference      []string
+	deviceKeyAlgorithm string
+	approvalKeys       []string
+	approvalCheck      string
 
 	pending  *BeginResult
 	verifier string
 
 	// DevicePrivateKey, DeviceReauthenticationPrivateKey and DevicePresencePrivateKey are the approval keys of the
 	// biometrics, reauthentication and none approval checks. Each is nil when the device did not create it.
-	DevicePrivateKey                 *ecdsa.PrivateKey
-	DeviceReauthenticationPrivateKey *ecdsa.PrivateKey
-	DevicePresencePrivateKey         *ecdsa.PrivateKey
-	DeviceTransportPrivateKey        *ecdsa.PrivateKey
+	DevicePrivateKey                 *PrivateKey
+	DeviceReauthenticationPrivateKey *PrivateKey
+	DevicePresencePrivateKey         *PrivateKey
+	DeviceTransportPrivateKey        *PrivateKey
 
-	ServerKeyID string
-	ServerKey   *ecdsa.PublicKey
+	KeyAlgorithm string
+	ServerKeyID  string
+	ServerKey    *PublicKey
 
 	BaseURL     string
 	DeviceID    string
@@ -285,6 +306,7 @@ func New(opts ...Option) *Device {
 		client:          http.DefaultClient,
 		now:             time.Now,
 		noncePreference: []string{NonceModeNumber},
+		keyPreference:   []string{KeyAlgorithmES256},
 		approvalKeys:    []string{ApprovalCheckNone, ApprovalCheckReauthentication, ApprovalCheckBiometrics},
 		approvalCheck:   ApprovalCheckReauthentication,
 		info:            Info{Platform: "node", Model: "fake-device", Name: "fake-device"},
@@ -360,7 +382,11 @@ func (d *Device) Register(qr string) error {
 	return d.RegisterConfirm()
 }
 
-// RegisterBegin begins a registration and creates the keys.
+// RegisterBegin begins a registration and creates the keys. The begin response is a JWS signed with the registration
+// key, whose JWK in the header must match the QR code thumbprint, and which carries the server key in the key
+// algorithm Authelia chose from the key preference.
+//
+//nolint:gocyclo
 func (d *Device) RegisterBegin(qr string) (*BeginResult, error) {
 	baseURL, registrationURL, pinned, err := d.parseQR(qr)
 	if err != nil {
@@ -372,35 +398,57 @@ func (d *Device) RegisterBegin(qr string) (*BeginResult, error) {
 		return nil, err
 	}
 
-	body, err := d.postUnsigned(registrationURL, map[string]any{
+	data, err := json.Marshal(map[string]any{
 		"code_challenge":        codeChallenge,
 		"code_challenge_method": "S256",
 		"device":                d.info,
+		"key_preference":        d.keyPreference,
 	})
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, registrationURL, bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+
+	status, header, raw, err := d.do(req)
+	if err != nil {
+		return nil, err
+	}
+
+	if status < 200 || status >= 300 {
+		return nil, httpError(status, decodeError(raw))
+	}
+
+	body, err := d.verifyBegin(pinned, status, header, raw)
 	if err != nil {
 		return nil, err
 	}
 
 	result := &BeginResult{BaseURL: baseURL}
 
-	var thumbprint string
-
-	if result.ServerKey, result.ServerKeyID, thumbprint, err = serverKey(body["server_key"]); err != nil {
+	if err = d.beginClaims(body, result, baseURL, registrationURL, codeChallenge); err != nil {
 		return nil, err
-	}
-
-	if thumbprint != pinned {
-		return nil, ErrKeyMismatch
 	}
 
 	if err = beginResult(body, result); err != nil {
 		return nil, err
 	}
 
+	alg := result.KeyAlgorithm
+
+	if d.deviceKeyAlgorithm != "" {
+		alg = d.deviceKeyAlgorithm
+	}
+
 	d.DevicePrivateKey, d.DeviceReauthenticationPrivateKey, d.DevicePresencePrivateKey = nil, nil, nil
 
 	for _, level := range d.approvalKeys {
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		key, err := GenerateKey(alg)
 		if err != nil {
 			return nil, err
 		}
@@ -415,13 +463,105 @@ func (d *Device) RegisterBegin(qr string) (*BeginResult, error) {
 		}
 	}
 
-	if d.DeviceTransportPrivateKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+	if d.DeviceTransportPrivateKey, err = GenerateKey(alg); err != nil {
 		return nil, err
 	}
 
 	d.pending, d.verifier = result, verifier
 
 	return result, nil
+}
+
+func (d *Device) verifyBegin(pinned string, status int, header http.Header, data []byte) (map[string]any, error) {
+	jose, decoded, parts, err := decodeResponse(TypeBegin, status, header, data)
+	if err != nil {
+		return nil, err
+	}
+
+	if jose["alg"] != KeyAlgorithmES256 || jose["typ"] != TypeBegin {
+		return nil, unverified("header")
+	}
+
+	key, kid, err := ParseJWK(KeyAlgorithmES256, jose["jwk"])
+	if err != nil {
+		return nil, unverified("jwk")
+	}
+
+	if key.Thumbprint() != pinned {
+		return nil, ErrKeyMismatch
+	}
+
+	if jose["kid"] != kid {
+		return nil, unverified("kid")
+	}
+
+	if !key.verify(parts[0]+"."+parts[1], decoded[2]) {
+		return nil, unverified("signature")
+	}
+
+	var claims map[string]any
+
+	if err = json.Unmarshal(decoded[1], &claims); err != nil || claims == nil {
+		return nil, unverified("payload")
+	}
+
+	return claims, nil
+}
+
+//nolint:gocyclo
+func (d *Device) beginClaims(claims map[string]any, result *BeginResult, baseURL, registrationURL, codeChallenge string) (err error) {
+	origin, err := responseOrigin(baseURL)
+	if err != nil {
+		return unverified("origin")
+	}
+
+	iat, okIAT := integer(claims["iat"])
+	exp, okEXP := integer(claims["exp"])
+	jti, _ := claims["jti"].(string)
+	unix := d.clock().Unix()
+
+	_, hasSub := claims["sub"]
+	_, hasAud := claims["aud"]
+
+	switch {
+	case claims["iss"] != origin:
+		return unverified("iss")
+	case hasSub || hasAud:
+		return unverified("sub")
+	case !okIAT || iat > unix+responseSkew:
+		return unverified("iat")
+	case !okEXP || exp <= iat || exp-iat > responseMaxLifespan || exp < unix-responseSkew:
+		return unverified("exp")
+	case !reID.MatchString(jti):
+		return unverified("jti")
+	case claims["htm"] != http.MethodPost:
+		return unverified("htm")
+	case claims["htu"] != registrationURL:
+		return unverified("htu")
+	case claims["code_challenge"] != codeChallenge:
+		return unverified("code_challenge")
+	}
+
+	echo, ok := claims["key_preference"].([]any)
+	if !ok || len(echo) != len(d.keyPreference) {
+		return unverified("key_preference")
+	}
+
+	for i, alg := range echo {
+		if alg != d.keyPreference[i] {
+			return unverified("key_preference")
+		}
+	}
+
+	if result.KeyAlgorithm, ok = claims["key_algorithm"].(string); !ok || !slices.Contains(d.keyPreference, result.KeyAlgorithm) || !slices.Contains(KeyAlgorithms, result.KeyAlgorithm) {
+		return unverified("key_algorithm")
+	}
+
+	if result.ServerKey, result.ServerKeyID, err = ParseJWK(result.KeyAlgorithm, claims["server_key"]); err != nil {
+		return fmt.Errorf("%w: server_key", ErrInvalidResponse)
+	}
+
+	return nil
 }
 
 func beginResult(body map[string]any, result *BeginResult) (err error) {
@@ -479,7 +619,7 @@ func (d *Device) RegisterConfirm() error {
 
 	p := d.pending
 
-	deviceTransportKey, err := x509.MarshalPKIXPublicKey(&d.DeviceTransportPrivateKey.PublicKey)
+	deviceTransportKey, err := d.DeviceTransportPrivateKey.SPKI()
 	if err != nil {
 		return err
 	}
@@ -489,9 +629,9 @@ func (d *Device) RegisterConfirm() error {
 		return err
 	}
 
-	message := strings.Join([]string{"authelia-mobile-v1:register", b64(p.BaseURL), p.Challenge, d.verifier, approvals[0].thumbprint(), thumbprint(deviceTransportKey), approvals[1].thumbprint(), approvals[2].thumbprint(), JWKThumbprint(p.ServerKey)}, separator)
+	message := strings.Join([]string{"authelia-mobile-v1:register", b64(p.BaseURL), p.Challenge, d.verifier, approvals[0].thumbprint(), thumbprint(deviceTransportKey), approvals[1].thumbprint(), approvals[2].thumbprint(), p.ServerKey.Thumbprint()}, separator)
 
-	deviceTransportSignature, err := sign(d.DeviceTransportPrivateKey, message)
+	deviceTransportSignature, err := d.DeviceTransportPrivateKey.Sign(message)
 	if err != nil {
 		return err
 	}
@@ -538,7 +678,7 @@ func (d *Device) RegisterConfirm() error {
 
 type approvalKey struct {
 	prefix string
-	key    *ecdsa.PrivateKey
+	key    *PrivateKey
 	spki   []byte
 }
 
@@ -562,7 +702,7 @@ func (d *Device) approvals() (approvals []approvalKey, err error) {
 			continue
 		}
 
-		if approvals[i].spki, err = x509.MarshalPKIXPublicKey(&approvals[i].key.PublicKey); err != nil {
+		if approvals[i].spki, err = approvals[i].key.SPKI(); err != nil {
 			return nil, err
 		}
 	}
@@ -576,7 +716,7 @@ func signApprovals(approvals []approvalKey, message string, payload map[string]a
 			continue
 		}
 
-		signature, err := sign(approval.key, message)
+		signature, err := approval.key.Sign(message)
 		if err != nil {
 			return err
 		}
@@ -648,7 +788,7 @@ func (d *Device) registerVerify(p *BeginResult, status int, header http.Header, 
 
 	d.NonceMode, d.NonceModes, d.SignInEnabled, d.ApprovalCheckMinimum = mode, modes, signInEnabled, minimum
 	d.DeviceID, d.PullID, d.Username, d.DisplayName = deviceID, pullID, username, displayName
-	d.ServerKeyID, d.ServerKey = p.ServerKeyID, p.ServerKey
+	d.KeyAlgorithm, d.ServerKeyID, d.ServerKey = p.KeyAlgorithm, p.ServerKeyID, p.ServerKey
 	d.BaseURL, d.pending, d.verifier = p.BaseURL, nil, ""
 
 	return nil
@@ -806,7 +946,7 @@ func (d *Device) Deny() (string, error) {
 }
 
 // ApprovalKey returns the approval key of the given approval check level, or nil if the device has none.
-func (d *Device) ApprovalKey(level string) *ecdsa.PrivateKey {
+func (d *Device) ApprovalKey(level string) *PrivateKey {
 	switch level {
 	case ApprovalCheckBiometrics:
 		return d.DevicePrivateKey
@@ -837,7 +977,7 @@ func (d *Device) ApprovalLevel() string {
 
 // Confirm sends a decision for the given challenge. An approval is signed with the given key, and names the
 // approval check of that key, or the approval check of ApprovalLevel for a key the device does not hold.
-func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.PrivateKey) (string, error) {
+func (d *Device) Confirm(c *Challenge, decision, number string, key *PrivateKey) (string, error) {
 	level := d.ApprovalLevel()
 
 	for _, candidate := range []string{ApprovalCheckBiometrics, ApprovalCheckReauthentication, ApprovalCheckNone} {
@@ -853,7 +993,7 @@ func (d *Device) Confirm(c *Challenge, decision, number string, key *ecdsa.Priva
 
 // ConfirmWithApprovalCheck sends a decision for the given challenge. An approval is signed with the given key and
 // names the given approval check, which is left out when empty.
-func (d *Device) ConfirmWithApprovalCheck(c *Challenge, decision, number, level string, key *ecdsa.PrivateKey) (string, error) {
+func (d *Device) ConfirmWithApprovalCheck(c *Challenge, decision, number, level string, key *PrivateKey) (string, error) {
 	payload := map[string]any{"decision": decision, "verifier": c.Verifier}
 
 	if decision == "approve" {
@@ -874,7 +1014,11 @@ func (d *Device) ConfirmWithApprovalCheck(c *Challenge, decision, number, level 
 			}
 		}
 
-		signature, err := sign(key, strings.Join([]string{"authelia-mobile-v1:approve", b64(d.BaseURL), d.DeviceID, c.Challenge, number, c.Verifier, c.JTI}, separator))
+		if key == nil {
+			return "", ErrRejected
+		}
+
+		signature, err := key.Sign(strings.Join([]string{"authelia-mobile-v1:approve", b64(d.BaseURL), d.DeviceID, c.Challenge, number, c.Verifier, c.JTI}, separator))
 		if err != nil {
 			return "", err
 		}
@@ -966,7 +1110,7 @@ func (d *Device) signRequest(method, url string, body []byte, now time.Time) (*h
 
 	signed := strings.Join([]string{"authelia-mobile-v1:request", b64(d.BaseURL), d.DeviceID, strings.ToUpper(method), b64(url), ts, requestNonce, base64.RawURLEncoding.EncodeToString(hash[:])}, separator)
 
-	sig, err := sign(d.DeviceTransportPrivateKey, signed)
+	sig, err := d.DeviceTransportPrivateKey.Sign(signed)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1002,7 +1146,7 @@ func (d *Device) Do(req *http.Request) (status int, body map[string]any, err err
 }
 
 func (d *Device) do(req *http.Request) (status int, header http.Header, data []byte, err error) {
-	res, err := d.client.Do(req)
+	res, err := d.client.Do(req) //nolint:gosec // The test device sends its requests to the server named by the QR code.
 	if err != nil {
 		return 0, nil, nil, err
 	}
@@ -1076,31 +1220,6 @@ func (d *Device) signedFetchVerified(typ, method, url string, payload any) (map[
 	return nil, ErrStaleTimestamp
 }
 
-func (d *Device) postUnsigned(url string, payload any) (map[string]any, error) {
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-
-	status, body, err := d.Do(req)
-	if err != nil {
-		return nil, err
-	}
-
-	if status < 200 || status >= 300 {
-		return nil, httpError(status, body)
-	}
-
-	return body, nil
-}
-
 // VerifyResponse verifies a response to a signed request the way the app does, returning its claims. The method, URL
 // and nonce are those of the request it answers, and now is the device time, corrected by any measured offset.
 func (d *Device) VerifyResponse(typ string, status int, header http.Header, data []byte, method, requestURL, nonce string, now time.Time) (map[string]any, error) {
@@ -1120,58 +1239,56 @@ func unverified(reason string) error {
 	return fmt.Errorf("%w: %s", ErrUnverified, reason)
 }
 
-//nolint:gocyclo
-func verifyResponse(key *ecdsa.PublicKey, kid, typ string, status int, header http.Header, data []byte) (map[string]any, error) {
+func decodeResponse(typ string, status int, header http.Header, data []byte) (jose map[string]any, decoded [][]byte, parts []string, err error) {
 	if status != http.StatusOK {
-		return nil, unverified("status")
+		return nil, nil, nil, unverified("status")
 	}
 
 	if mediaType, _, err := mime.ParseMediaType(header.Get("Content-Type")); err != nil || !strings.EqualFold(mediaType, "application/"+typ) {
-		return nil, unverified("content type")
+		return nil, nil, nil, unverified("content type")
 	}
 
-	parts := strings.Split(string(data), ".")
+	parts = strings.Split(string(data), ".")
 	if len(parts) != 3 {
-		return nil, unverified("token shape")
+		return nil, nil, nil, unverified("token shape")
 	}
 
-	decoded := make([][]byte, 3)
+	decoded = make([][]byte, 3)
 
 	for i, part := range parts {
-		var err error
-
 		if decoded[i], err = base64.RawURLEncoding.Strict().DecodeString(part); err != nil || part == "" {
-			return nil, unverified("token encoding")
+			return nil, nil, nil, unverified("token encoding")
 		}
 	}
 
-	var jose map[string]any
-
-	if err := json.Unmarshal(decoded[0], &jose); err != nil || jose == nil {
-		return nil, unverified("header")
+	if err = json.Unmarshal(decoded[0], &jose); err != nil || jose == nil {
+		return nil, nil, nil, unverified("header")
 	}
 
 	if _, ok := jose["crit"]; ok {
-		return nil, unverified("crit")
+		return nil, nil, nil, unverified("crit")
 	}
 
-	if jose["alg"] != "ES256" || jose["typ"] != typ || key == nil || jose["kid"] != kid {
+	return jose, decoded, parts, nil
+}
+
+func verifyResponse(key *PublicKey, kid, typ string, status int, header http.Header, data []byte) (map[string]any, error) {
+	jose, decoded, parts, err := decodeResponse(typ, status, header, data)
+	if err != nil {
+		return nil, err
+	}
+
+	if key == nil || jose["alg"] != key.Algorithm() || jose["typ"] != typ || jose["kid"] != kid {
 		return nil, unverified("header")
 	}
 
-	if len(decoded[2]) != 64 {
-		return nil, unverified("signature")
-	}
-
-	digest := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
-
-	if !ecdsa.Verify(key, digest[:], new(big.Int).SetBytes(decoded[2][:32]), new(big.Int).SetBytes(decoded[2][32:])) {
+	if !key.verify(parts[0]+"."+parts[1], decoded[2]) {
 		return nil, unverified("signature")
 	}
 
 	var claims map[string]any
 
-	if err := json.Unmarshal(decoded[1], &claims); err != nil || claims == nil {
+	if err = json.Unmarshal(decoded[1], &claims); err != nil || claims == nil {
 		return nil, unverified("payload")
 	}
 
@@ -1228,48 +1345,6 @@ func JWKThumbprint(key *ecdsa.PublicKey) string {
 	return base64.RawURLEncoding.EncodeToString(h[:])
 }
 
-func serverKey(raw any) (key *ecdsa.PublicKey, kid, thumbprint string, err error) {
-	jwk, ok := raw.(map[string]any)
-	if !ok {
-		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
-	}
-
-	if _, ok = jwk["d"]; ok || jwk["kty"] != "EC" || jwk["crv"] != "P-256" {
-		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
-	}
-
-	if kid, ok = jwk["kid"].(string); !ok || kid == "" {
-		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
-	}
-
-	coordinate := func(name string) ([]byte, bool) {
-		v, ok := jwk[name].(string)
-		if !ok {
-			return nil, false
-		}
-
-		b, err := base64.RawURLEncoding.Strict().DecodeString(v)
-		if err != nil || len(b) != 32 {
-			return nil, false
-		}
-
-		return b, true
-	}
-
-	x, okX := coordinate("x")
-	y, okY := coordinate("y")
-
-	if !okX || !okY {
-		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
-	}
-
-	if key, err = ecdsa.ParseUncompressedPublicKey(elliptic.P256(), append(append([]byte{4}, x...), y...)); err != nil {
-		return nil, "", "", fmt.Errorf("%w: server_key", ErrInvalidResponse)
-	}
-
-	return key, kid, JWKThumbprint(key), nil
-}
-
 func responseOrigin(baseURL string) (string, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil {
@@ -1317,17 +1392,6 @@ func newVerifier() (verifier, codeChallenge string, err error) {
 	h := sha256.Sum256([]byte(verifier))
 
 	return verifier, base64.RawURLEncoding.EncodeToString(h[:]), nil
-}
-
-func sign(key *ecdsa.PrivateKey, message string) (string, error) {
-	h := sha256.Sum256([]byte(message))
-
-	sig, err := ecdsa.SignASN1(rand.Reader, key, h[:])
-	if err != nil {
-		return "", err
-	}
-
-	return base64.RawURLEncoding.EncodeToString(sig), nil
 }
 
 func thumbprint(spki []byte) string {

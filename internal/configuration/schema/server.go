@@ -209,7 +209,7 @@ var DefaultServerConfiguration = Server{
 	},
 	Address: &AddressTCP{Address{true, false, -1, 9091, nil, &url.URL{Scheme: AddressSchemeTCP, Host: ":9091", Path: "/"}}},
 	Buffers: ServerBuffers{
-		Read:  4096,
+		Read:  16384,
 		Write: 4096,
 	},
 	Timeouts: ServerTimeouts{

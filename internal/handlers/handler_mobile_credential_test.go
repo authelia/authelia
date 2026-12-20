@@ -202,21 +202,21 @@ func (n *appTestNotifier) Sent() []appTestNotification {
 }
 
 type appTestEnv struct {
-	t                    *testing.T
-	lastServerPrivateKey *mobile.ServerPrivateKey
-	notifier             *appTestNotifier
-	config               *schema.Configuration
-	clock                *appTestClock
-	storage              storage.Provider
-	hooks                *appTestHookStore
-	logs                 *appTestLogStore
-	providers            middlewares.Providers
-	server               *fasthttp.Server
-	path                 string
-	addr                 string
-	origin               string
-	base                 string
-	client               *http.Client
+	t                   *testing.T
+	lastRegistrationKey *mobile.ServerPrivateKey
+	notifier            *appTestNotifier
+	config              *schema.Configuration
+	clock               *appTestClock
+	storage             storage.Provider
+	hooks               *appTestHookStore
+	logs                *appTestLogStore
+	providers           middlewares.Providers
+	server              *fasthttp.Server
+	path                string
+	addr                string
+	origin              string
+	base                string
+	client              *http.Client
 }
 
 type appTestEnvOptions struct {
@@ -235,6 +235,8 @@ type appTestEnvOptions struct {
 
 	enforceReauthentication bool
 	enforceBiometrics       bool
+
+	readBuffer int
 }
 
 type appTestEnvOption func(o *appTestEnvOptions)
@@ -289,6 +291,10 @@ func newAppTestEnv(t *testing.T, opts ...appTestEnvOption) *appTestEnv {
 	config.MobileCredential.DisableSignIn = o.disableSignIn
 	config.MobileCredential.EnforceReauthentication = o.enforceReauthentication || o.enforceBiometrics
 	config.MobileCredential.EnforceBiometrics = o.enforceBiometrics
+
+	if o.readBuffer != 0 {
+		config.Server.Buffers.Read = o.readBuffer
+	}
 
 	limits := &config.Server.Endpoints.RateLimits
 	limits.MobileCredentialRegistration.Enable = false
@@ -397,15 +403,21 @@ func (e *appTestEnv) qr(random, thumbprint string) string {
 	return "authelia-mobile+http://" + strings.TrimPrefix(e.base, "http://") + "/api/register/app/" + random + "?k=" + thumbprint
 }
 
-// serverPrivateKey returns the server key of the most recent registration made by the env.
-func (e *appTestEnv) serverPrivateKey() *ecdsa.PrivateKey {
-	require.NotNil(e.t, e.lastServerPrivateKey)
+// registrationKey returns the registration key of the most recent registration code made by the env.
+func (e *appTestEnv) registrationKey() *mobile.ServerPrivateKey {
+	require.NotNil(e.t, e.lastRegistrationKey)
 
-	return e.lastServerPrivateKey.Key
+	return e.lastRegistrationKey
 }
 
-func (e *appTestEnv) thumbprint() string {
-	return mobile.JWKThumbprint(&e.serverPrivateKey().PublicKey)
+// serverKey returns the server key of the credential of the device.
+func (e *appTestEnv) serverKey(d *appdevice.Device) *mobile.ServerPrivateKey {
+	stored := e.storedDevice(d)
+
+	key, err := mobile.ParseServerPrivateKey(stored.KeyAlgorithm, stored.ServerKeyID, stored.ServerPrivateKey)
+	require.NoError(e.t, err)
+
+	return key
 }
 
 func appTestBinding(t *testing.T) []byte {
@@ -421,26 +433,27 @@ func (e *appTestEnv) registration(username string) string {
 	random, err := mobile.NewID()
 	require.NoError(e.t, err)
 
-	key, err := mobile.GenerateServerPrivateKey()
+	key, err := mobile.GenerateRegistrationPrivateKey()
 	require.NoError(e.t, err)
 
 	raw, err := key.Bytes()
 	require.NoError(e.t, err)
 
-	e.lastServerPrivateKey = key
+	e.lastRegistrationKey = key
 
 	now := e.clock.Now()
 
 	require.NoError(e.t, e.storage.SaveMobileCredentialRegistration(e.t.Context(), model.MobileCredentialRegistration{
-		CreatedAt:        now,
-		ExpiresAt:        now.Add(5 * time.Minute),
-		Code:             mobile.HashID(random),
-		Username:         username,
-		PortalBinding:    appTestBinding(e.t),
-		BaseURL:          e.base,
-		State:            model.MobileCredentialRegistrationStateIssued,
-		ServerPrivateKey: raw,
-		ServerKeyID:      sql.NullString{String: key.KeyID, Valid: true},
+		CreatedAt:     now,
+		ExpiresAt:     now.Add(5 * time.Minute),
+		Code:          mobile.HashID(random),
+		Username:      username,
+		PortalBinding: appTestBinding(e.t),
+		BaseURL:       e.base,
+		State:         model.MobileCredentialRegistrationStateIssued,
+
+		RegistrationPrivateKey: raw,
+		RegistrationKeyID:      sql.NullString{String: key.KeyID, Valid: true},
 	}))
 
 	return e.qr(random, key.Thumbprint())
@@ -561,6 +574,20 @@ func (e *appTestEnv) do(req *http.Request) (int, http.Header, []byte) {
 	require.NoError(e.t, err)
 
 	return res.StatusCode, res.Header, data
+}
+
+func appTestClaims(t *testing.T, token []byte) map[string]any {
+	parts := strings.Split(string(token), ".")
+	require.Len(t, parts, 3)
+
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	require.NoError(t, err)
+
+	var claims map[string]any
+
+	require.NoError(t, json.Unmarshal(payload, &claims))
+
+	return claims
 }
 
 func (e *appTestEnv) post(url string, body []byte) (int, map[string]any) {
@@ -851,7 +878,7 @@ func TestMobileCredentialRegistrationShouldConfirmWithoutNumber(t *testing.T) {
 
 	expected := mobile.RegistrationString(env.base, begin.Challenge, verifier,
 		mobile.Thumbprint(stored.DeviceKey), mobile.Thumbprint(stored.DeviceTransportKey),
-		mobile.Thumbprint(stored.DeviceReauthenticationKey), mobile.Thumbprint(stored.DevicePresenceKey), env.thumbprint())
+		mobile.Thumbprint(stored.DeviceReauthenticationKey), mobile.Thumbprint(stored.DevicePresenceKey), env.serverKey(d).Thumbprint())
 
 	assert.Equal(t, expected, signed)
 	assert.Equal(t, "authelia-mobile-v1:register::"+mobile.EncodeURLField(env.base)+"::"+begin.Challenge+"::"+verifier+"::", signed[:strings.Index(signed, verifier)+len(verifier)+2])
@@ -867,14 +894,21 @@ func TestMobileCredentialRegistrationBeginShouldNotSendNonceLength(t *testing.T)
 		"code_challenge":        mobile.CodeChallengeS256("verifier"),
 		"code_challenge_method": "S256",
 		"device":                map[string]any{"platform": "ios", "model": "iPhone15,2", "name": "John's iPhone"},
+		"key_preference":        []string{"ES256"},
 	})
 	require.NoError(t, err)
 
 	registrationURL, _, ok := strings.Cut(qr, "?k=")
 	require.True(t, ok)
 
-	status, begin := env.post(strings.Replace(registrationURL, "authelia-mobile+http://", "http://", 1), body)
-	require.Equal(t, http.StatusOK, status, begin)
+	req, err := http.NewRequest(http.MethodPost, strings.Replace(registrationURL, "authelia-mobile+http://", "http://", 1), bytes.NewReader(body))
+	require.NoError(t, err)
+
+	status, header, data := env.do(req)
+	require.Equal(t, http.StatusOK, status, string(data))
+	assert.Equal(t, "application/authelia-mobile-begin-v1+jwt", header.Get("Content-Type"))
+
+	begin := appTestClaims(t, data)
 
 	assert.NotContains(t, begin, "nonce_length")
 	assert.Contains(t, begin, "challenge")
@@ -1062,8 +1096,8 @@ func TestMobileCredentialRegistrationShouldRejectMalformedRequests(t *testing.T)
 	require.NoError(t, d.RegisterConfirm())
 
 	status, body := env.post(registrationURL, []byte(`not json`))
-	assert.Equal(t, http.StatusBadRequest, status)
-	assert.Equal(t, "invalid_request", body["error"])
+	assert.Equal(t, http.StatusConflict, status)
+	assert.Equal(t, "already_used", body["error"])
 }
 
 func TestMobileCredentialRegistrationShouldNotConsumeCodeOnMalformedBody(t *testing.T) {
@@ -1112,33 +1146,92 @@ func TestMobileCredentialRegistrationShouldPinServerKey(t *testing.T) {
 		}),
 	}
 
-	d := env.device(appdevice.WithHTTPClient(client))
+	d := env.device(appdevice.WithHTTPClient(client), appdevice.WithKeyPreference("ES384", "ES256"))
 
 	begin, err := d.RegisterBegin(qr)
 	require.NoError(t, err)
 
-	assert.Equal(t, env.thumbprint(), begin.ServerKeyID)
-	assert.True(t, env.serverPrivateKey().PublicKey.Equal(begin.ServerKey))
+	assert.Equal(t, mobile.KeyAlgorithmES256, begin.KeyAlgorithm)
+	assert.Equal(t, begin.ServerKey.Thumbprint(), begin.ServerKeyID)
 
 	require.Len(t, bodies, 1)
 
-	var raw map[string]any
+	registrationKey := env.registrationKey()
 
-	require.NoError(t, json.Unmarshal(bodies[0], &raw))
+	assert.True(t, registrationKey.VerifyResponse(string(bodies[0])))
+	assert.True(t, strings.HasSuffix(qr, "?k="+registrationKey.Thumbprint()))
+	assert.NotEqual(t, registrationKey.Thumbprint(), begin.ServerKeyID)
+	assert.False(t, begin.ServerKey.Equal(registrationKey.Public()))
 
-	jwk, ok := raw["server_key"].(map[string]any)
+	beginParts := strings.Split(string(bodies[0]), ".")
+	require.Len(t, beginParts, 3)
+
+	signature, err := base64.RawURLEncoding.DecodeString(beginParts[2])
+	require.NoError(t, err)
+	assert.Len(t, signature, 64)
+
+	rawHeader, err := base64.RawURLEncoding.DecodeString(beginParts[0])
+	require.NoError(t, err)
+
+	var beginHeader map[string]any
+
+	require.NoError(t, json.Unmarshal(rawHeader, &beginHeader))
+
+	jwk := registrationKey.ServerKey()
+
+	assert.Equal(t, map[string]any{
+		"alg": "ES256",
+		"typ": "authelia-mobile-begin-v1+jwt",
+		"kid": registrationKey.KeyID,
+		"jwk": map[string]any{"kty": "EC", "crv": "P-256", "x": jwk.X, "y": jwk.Y, "alg": "ES256", "kid": registrationKey.KeyID, "use": "sig"},
+	}, beginHeader)
+	assert.Equal(t, registrationKey.Thumbprint(), registrationKey.KeyID)
+
+	rawClaims, err := base64.RawURLEncoding.DecodeString(beginParts[1])
+	require.NoError(t, err)
+
+	var beginClaims map[string]any
+
+	require.NoError(t, json.Unmarshal(rawClaims, &beginClaims))
+
+	random := qr[strings.Index(qr, "/api/register/app/")+len("/api/register/app/") : strings.Index(qr, "?k=")]
+	now := env.clock.Now().Unix()
+
+	assert.Equal(t, env.origin, beginClaims["iss"])
+	assert.Equal(t, float64(now), beginClaims["iat"])
+	assert.Equal(t, float64(now+60), beginClaims["exp"])
+	assert.Regexp(t, `^[A-Za-z0-9_-]{43}$`, beginClaims["jti"])
+	assert.Equal(t, "POST", beginClaims["htm"])
+	assert.Equal(t, env.base+"/api/register/app/"+random, beginClaims["htu"])
+	assert.Regexp(t, `^[A-Za-z0-9_-]{43}$`, beginClaims["code_challenge"])
+	assert.Equal(t, []any{"ES384", "ES256"}, beginClaims["key_preference"])
+	assert.Equal(t, "ES256", beginClaims["key_algorithm"])
+	assert.Equal(t, begin.Challenge, beginClaims["challenge"])
+	assert.Equal(t, begin.ConfirmationURL, beginClaims["confirmation_url"])
+	assert.Equal(t, float64(begin.ExpiresAt), beginClaims["expires_at"])
+	assert.Equal(t, "none", beginClaims["attestation"])
+	assert.Contains(t, beginClaims, "nonce_modes")
+	assert.Contains(t, beginClaims, "sign_in_enabled")
+	assert.Contains(t, beginClaims, "approval_check_minimum")
+	assert.NotContains(t, beginClaims, "sub")
+	assert.NotContains(t, beginClaims, "aud")
+	assert.NotContains(t, beginClaims, "server_time")
+	assert.NotContains(t, beginClaims, "request_nonce")
+
+	serverKey, ok := beginClaims["server_key"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, "EC", jwk["kty"])
-	assert.Equal(t, "P-256", jwk["crv"])
-	assert.Equal(t, env.thumbprint(), jwk["kid"])
-	assert.Equal(t, "ES256", jwk["alg"])
-	assert.Equal(t, "sig", jwk["use"])
-	assert.NotContains(t, jwk, "d")
+	assert.Equal(t, "EC", serverKey["kty"])
+	assert.Equal(t, "P-256", serverKey["crv"])
+	assert.Equal(t, begin.ServerKeyID, serverKey["kid"])
+	assert.Equal(t, "ES256", serverKey["alg"])
+	assert.Equal(t, "sig", serverKey["use"])
+	assert.NotContains(t, serverKey, "d")
 
 	require.NoError(t, d.RegisterConfirm())
 
-	assert.Equal(t, env.thumbprint(), d.ServerKeyID)
-	assert.True(t, env.serverPrivateKey().PublicKey.Equal(d.ServerKey))
+	assert.Equal(t, begin.ServerKeyID, d.ServerKeyID)
+	assert.True(t, d.ServerKey.Equal(env.serverKey(d).Public()))
+	assert.Equal(t, mobile.KeyAlgorithmES256, env.storedDevice(d).KeyAlgorithm)
 
 	require.Len(t, bodies, 2)
 
@@ -1147,7 +1240,7 @@ func TestMobileCredentialRegistrationShouldPinServerKey(t *testing.T) {
 
 	header, err := base64.RawURLEncoding.DecodeString(parts[0])
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-mobile-registration-v1+jwt","kid":"`+env.thumbprint()+`"}`, string(header))
+	assert.JSONEq(t, `{"alg":"ES256","typ":"authelia-mobile-registration-v1+jwt","kid":"`+d.ServerKeyID+`"}`, string(header))
 
 	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
 	require.NoError(t, err)
@@ -1182,12 +1275,12 @@ func TestMobileCredentialRegistrationShouldRefuseMismatchedQRThumbprint(t *testi
 	i := strings.Index(qr, "?k=")
 	require.NotEqual(t, -1, i)
 
-	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	other, err := mobile.GenerateRegistrationPrivateKey()
 	require.NoError(t, err)
 
 	d := env.device()
 
-	_, err = d.RegisterBegin(qr[:i] + "?k=" + mobile.JWKThumbprint(&other.PublicKey))
+	_, err = d.RegisterBegin(qr[:i] + "?k=" + other.Thumbprint())
 	assert.ErrorIs(t, err, appdevice.ErrKeyMismatch)
 	assert.Nil(t, d.DevicePrivateKey)
 	assert.Nil(t, d.DeviceTransportPrivateKey)
@@ -1208,15 +1301,17 @@ func TestMobileCredentialRegistrationShouldVoidWhenSignedForAnotherServerKey(t *
 	begin, err := d.RegisterBegin(qr)
 	require.NoError(t, err)
 
-	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	other, err := mobile.GenerateServerPrivateKey(mobile.KeyAlgorithmES256)
 	require.NoError(t, err)
 
-	begin.ServerKey = &other.PublicKey
+	pinned := begin.ServerKey
+
+	begin.ServerKey = appTestPublicKey(t, other)
 
 	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusUnauthorized, "bad_signature")
 
-	begin.ServerKey = &env.serverPrivateKey().PublicKey
+	begin.ServerKey = pinned
 
 	err = d.RegisterConfirm()
 	requireHTTPError(t, err, http.StatusConflict, "already_used")
@@ -1331,10 +1426,10 @@ func TestMobileCredentialResponsesShouldBeRefusedWithOtherPinnedKey(t *testing.T
 	pinned := d.ServerKey
 	pullID := d.PullID
 
-	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	other, err := mobile.GenerateServerPrivateKey(mobile.KeyAlgorithmES256)
 	require.NoError(t, err)
 
-	d.ServerKey = &other.PublicKey
+	d.ServerKey = appTestPublicKey(t, other)
 
 	_, err = d.Check()
 	assert.ErrorIs(t, err, appdevice.ErrUnverified)
@@ -1348,7 +1443,7 @@ func TestMobileCredentialResponsesShouldBeRefusedWithOtherPinnedKey(t *testing.T
 	require.NotNil(t, pulled)
 	assert.NotEqual(t, pullID, d.PullID)
 
-	d.ServerKey = &other.PublicKey
+	d.ServerKey = appTestPublicKey(t, other)
 
 	_, err = d.Confirm(pulled, "deny", "", nil)
 	assert.ErrorIs(t, err, appdevice.ErrUnverified)
@@ -1434,10 +1529,7 @@ func TestMobileCredentialChallengeShouldRejectWrongDeviceKey(t *testing.T) {
 	pulled, err := d.Check()
 	require.NoError(t, err)
 
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-
-	result, err := d.Confirm(pulled, "approve", ch.Number, key)
+	result, err := d.Confirm(pulled, "approve", ch.Number, appTestKey(t, appdevice.KeyAlgorithmES256))
 	require.NoError(t, err)
 	assert.Equal(t, "rejected", result)
 	assert.Equal(t, model.MobileCredentialChallengeStateVoided, env.state(ch))
@@ -1980,7 +2072,7 @@ func TestMobileCredentialRequestShouldRejectOversizedBody(t *testing.T) {
 	_, registrationURL, err := d.ParseQR(qr)
 	require.NoError(t, err)
 
-	large := []byte(`{"pad":"` + strings.Repeat("x", 65*1024) + `"}`)
+	large := []byte(`{"pad":"` + strings.Repeat("x", mobile.MaxBodySize+1024) + `"}`)
 
 	status, body := env.post(registrationURL, large)
 	assert.Equal(t, http.StatusBadRequest, status)
@@ -2307,7 +2399,7 @@ func TestMobileCredentialShouldNotLogSecrets(t *testing.T) {
 
 	d := env.register("john")
 	secrets := make([]string, 0, 4)
-	d1, err := env.serverPrivateKey().Bytes()
+	d1, err := env.serverKey(d).Bytes()
 	require.NoError(t, err)
 
 	secrets = append(secrets, d.PullID, base64.RawURLEncoding.EncodeToString(d1))
@@ -2393,15 +2485,24 @@ func TestMobileCredentialShouldLogRequestResults(t *testing.T) {
 		}
 
 		assert.Equal(t, logrus.InfoLevel, entry.Level)
-		assert.Equal(t, d.DeviceID, entry.Data["device_id"])
 		assert.Regexp(t, `^[A-Za-z0-9_-]{1,256}$`, entry.Data["jti"])
 
 		path, _ := entry.Data["path"].(string)
 
 		actual = append(actual, completed{result: entry.Data["result"].(string), typ: entry.Data["type"].(string), path: path})
+
+		if entry.Data["result"] == "begun" {
+			assert.NotContains(t, entry.Data, "device_id")
+		} else {
+			assert.Equal(t, d.DeviceID, entry.Data["device_id"])
+		}
 	}
 
-	require.Len(t, actual, 5)
+	require.Len(t, actual, 6)
+
+	assert.Equal(t, completed{"begun", "authelia-mobile-begin-v1+jwt", "/api/register/app/{redacted}"}, actual[0])
+
+	actual = actual[1:]
 
 	assert.Equal(t, completed{"registered", "authelia-mobile-registration-v1+jwt", "/api/register/app/confirm/{redacted}"}, actual[0])
 	assert.Equal(t, "none", actual[1].result)
@@ -2723,10 +2824,10 @@ func TestMobileCredentialResponsesShouldUseEachCredentialsOwnKey(t *testing.T) {
 	env := newAppTestEnv(t)
 
 	a := env.register("john")
-	keyA := env.thumbprint()
+	keyA := env.serverKey(a).Thumbprint()
 
 	b := env.register("john")
-	keyB := env.thumbprint()
+	keyB := env.serverKey(b).Thumbprint()
 
 	assert.NotEqual(t, keyA, keyB)
 	assert.Equal(t, keyA, a.ServerKeyID)
@@ -2737,9 +2838,9 @@ func TestMobileCredentialResponsesShouldUseEachCredentialsOwnKey(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, d.ServerKeyID, device.ServerKeyID)
 
-		key, err := mobile.ParseServerPrivateKey(device.ServerKeyID, device.ServerPrivateKey)
+		key, err := mobile.ParseServerPrivateKey(device.KeyAlgorithm, device.ServerKeyID, device.ServerPrivateKey)
 		require.NoError(t, err)
-		assert.True(t, key.Key.PublicKey.Equal(d.ServerKey))
+		assert.True(t, d.ServerKey.Equal(key.Public()))
 	}
 
 	_, err := a.Check()
@@ -2763,13 +2864,16 @@ func TestMobileCredentialRegistrationShouldDropServerPrivateKeyWhenVoided(t *tes
 
 	d := env.device()
 
-	_, err := d.RegisterBegin(qr)
+	begin, err := d.RegisterBegin(qr)
 	require.NoError(t, err)
 
 	registration, err := env.storage.LoadMobileCredentialRegistrationByCode(t.Context(), mobile.HashID(random))
 	require.NoError(t, err)
 	assert.NotEmpty(t, registration.ServerPrivateKey)
-	assert.Equal(t, env.thumbprint(), registration.ServerKeyID.String)
+	assert.Equal(t, begin.ServerKeyID, registration.ServerKeyID.String)
+	assert.Equal(t, begin.ServerKey.Thumbprint(), registration.ServerKeyID.String)
+	assert.Nil(t, registration.RegistrationPrivateKey)
+	assert.False(t, registration.RegistrationKeyID.Valid)
 
 	d.SetRegistrationVerifier(strings.Repeat("A", 43))
 
@@ -2786,9 +2890,7 @@ func TestMobileCredentialRegistrationShouldDropServerPrivateKeyWhenVoided(t *tes
 func appTestResignRegistration(t *testing.T, d *appdevice.Device, message string, body map[string]any) {
 	t.Helper()
 
-	h := sha256.Sum256([]byte(message))
-
-	for field, key := range map[string]*ecdsa.PrivateKey{
+	for field, key := range map[string]*appdevice.PrivateKey{
 		"device_transport_signature":        d.DeviceTransportPrivateKey,
 		"device_signature":                  d.DevicePrivateKey,
 		"device_reauthentication_signature": d.DeviceReauthenticationPrivateKey,
@@ -2798,9 +2900,6 @@ func appTestResignRegistration(t *testing.T, d *appdevice.Device, message string
 			continue
 		}
 
-		sig, err := ecdsa.SignASN1(rand.Reader, key, h[:])
-		require.NoError(t, err)
-
-		body[field] = base64.RawURLEncoding.EncodeToString(sig)
+		body[field] = appTestSign(t, key, message)
 	}
 }

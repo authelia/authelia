@@ -8,6 +8,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -79,7 +80,7 @@ func TestShouldComputeServerKeyThumbprint(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, exSigning, key.Thumbprint())
-	assert.Equal(t, exSigning, JWKThumbprint(&key.Key.PublicKey))
+	assert.Equal(t, exSigning, JWKThumbprint(key.Public().(*ecdsa.PublicKey)))
 
 	assert.Equal(t,
 		"authelia-mobile-v1:register::aHR0cHM6Ly9hdXRoLmV4YW1wbGUuY29t::c1::v1::tpA::tpT::::::x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM",
@@ -116,9 +117,10 @@ func TestShouldRejectUnusableServerPrivateKey(t *testing.T) {
 		key  any
 		err  string
 	}{
-		{"ShouldRejectNil", nil, "server private key must be an ECDSA P-256 private key but it's a <nil>"},
-		{"ShouldRejectNilECDSA", (*ecdsa.PrivateKey)(nil), "server private key must be an ECDSA P-256 private key but it's a *ecdsa.PrivateKey"},
-		{"ShouldRejectEd25519", edKey, "server private key must be an ECDSA P-256 private key but it's a ed25519.PrivateKey"},
+		{"ShouldRejectNil", nil, "server private key must be an ECDSA P-256 or ML-DSA private key but it's a <nil>"},
+		{"ShouldRejectNilECDSA", (*ecdsa.PrivateKey)(nil), "server private key must be an ECDSA P-256 or ML-DSA private key but it's a *ecdsa.PrivateKey"},
+		{"ShouldRejectNilMLDSA", (*mldsa.PrivateKey)(nil), "server private key must be an ECDSA P-256 or ML-DSA private key but it's a *mldsa.PrivateKey"},
+		{"ShouldRejectEd25519", edKey, "server private key must be an ECDSA P-256 or ML-DSA private key but it's a ed25519.PrivateKey"},
 		{"ShouldRejectP384", p384, "server private key must be an ECDSA P-256 private key but it uses the curve P-384"},
 	}
 
@@ -143,7 +145,7 @@ func TestShouldVerifySpecCheckResponse(t *testing.T) {
 	key2, err := NewServerPrivateKey("example-1", key)
 	require.NoError(t, err)
 
-	header, err := json.Marshal(ResponseHeader{Algorithm: ResponseAlgorithm, Type: ResponseTypeChallenge, KeyID: key2.KeyID})
+	header, err := json.Marshal(ResponseHeader{Algorithm: KeyAlgorithmES256, Type: ResponseTypeChallenge, KeyID: key2.KeyID})
 	require.NoError(t, err)
 
 	payload, err := json.Marshal(exCheck())
@@ -171,7 +173,7 @@ func TestShouldSignResponse(t *testing.T) {
 
 	assert.Equal(t, expected[0], parts[0])
 	assert.Equal(t, expected[1], parts[1])
-	assert.True(t, VerifyResponse(&key.Key.PublicKey, token))
+	assert.True(t, key.VerifyResponse(token))
 
 	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
 	require.NoError(t, err)
@@ -237,15 +239,23 @@ func TestShouldComputeOrigin(t *testing.T) {
 }
 
 func TestShouldGenerateUniqueServerPrivateKeys(t *testing.T) {
-	first, err := GenerateServerPrivateKey()
-	require.NoError(t, err)
+	for _, alg := range KeyAlgorithms {
+		t.Run(alg, func(t *testing.T) {
+			first, err := GenerateServerPrivateKey(alg)
+			require.NoError(t, err)
 
-	second, err := GenerateServerPrivateKey()
-	require.NoError(t, err)
+			second, err := GenerateServerPrivateKey(alg)
+			require.NoError(t, err)
 
-	assert.Equal(t, first.Thumbprint(), first.KeyID)
-	assert.NotEqual(t, first.KeyID, second.KeyID)
-	assert.False(t, first.Key.Equal(second.Key))
+			assert.Equal(t, alg, first.Algorithm)
+			assert.Equal(t, first.Thumbprint(), first.KeyID)
+			assert.NotEqual(t, first.KeyID, second.KeyID)
+			assert.NotEqual(t, first.Public(), second.Public())
+		})
+	}
+
+	_, err := GenerateServerPrivateKey("ES384")
+	assert.EqualError(t, err, "error generating server private key: key algorithm 'ES384' is not supported")
 }
 
 func TestShouldRoundTripServerPrivateKey(t *testing.T) {
@@ -256,12 +266,15 @@ func TestShouldRoundTripServerPrivateKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, exSigningD, base64.RawURLEncoding.EncodeToString(raw))
 
-	parsed, err := ParseServerPrivateKey("example-1", raw)
+	parsed, err := ParseServerPrivateKey(KeyAlgorithmES256, "example-1", raw)
 	require.NoError(t, err)
-	assert.True(t, key.Key.Equal(parsed.Key))
+	assert.True(t, key.Public().(*ecdsa.PublicKey).Equal(parsed.Public()))
 	assert.Equal(t, "example-1", parsed.KeyID)
 	assert.Equal(t, exSigning, parsed.Thumbprint())
 
-	_, err = ParseServerPrivateKey("example-1", []byte{1, 2, 3})
+	_, err = ParseServerPrivateKey(KeyAlgorithmES256, "example-1", []byte{1, 2, 3})
 	assert.ErrorContains(t, err, "error parsing server private key")
+
+	_, err = ParseServerPrivateKey("ES384", "example-1", raw)
+	assert.ErrorContains(t, err, "key algorithm 'ES384' is not supported")
 }

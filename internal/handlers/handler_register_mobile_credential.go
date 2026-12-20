@@ -64,16 +64,16 @@ func MobileCredentialRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	key, err := mobile.GenerateServerPrivateKey()
+	key, err := mobile.GenerateRegistrationPrivateKey()
 	if err != nil {
-		appPortalError(ctx, err, "Error occurred generating the mobile credential registration server private key", fasthttp.StatusInternalServerError, messageOperationFailed)
+		appPortalError(ctx, err, "Error occurred generating the mobile credential registration private key", fasthttp.StatusInternalServerError, messageOperationFailed)
 
 		return
 	}
 
-	serverPrivateKey, err := key.Bytes()
+	registrationPrivateKey, err := key.Bytes()
 	if err != nil {
-		appPortalError(ctx, err, "Error occurred encoding the mobile credential registration server private key", fasthttp.StatusInternalServerError, messageOperationFailed)
+		appPortalError(ctx, err, "Error occurred encoding the mobile credential registration private key", fasthttp.StatusInternalServerError, messageOperationFailed)
 
 		return
 	}
@@ -109,15 +109,16 @@ func MobileCredentialRegistrationPUT(ctx *middlewares.AutheliaCtx) {
 	now := ctx.GetClock().Now()
 
 	registration := model.MobileCredentialRegistration{
-		CreatedAt:        now,
-		ExpiresAt:        now.Add(appRegistrationLifespan(ctx)),
-		Code:             mobile.HashID(random),
-		Username:         userSession.Username,
-		PortalBinding:    binding,
-		BaseURL:          baseURL,
-		State:            model.MobileCredentialRegistrationStateIssued,
-		ServerPrivateKey: serverPrivateKey,
-		ServerKeyID:      sql.NullString{String: key.KeyID, Valid: true},
+		CreatedAt:     now,
+		ExpiresAt:     now.Add(appRegistrationLifespan(ctx)),
+		Code:          mobile.HashID(random),
+		Username:      userSession.Username,
+		PortalBinding: binding,
+		BaseURL:       baseURL,
+		State:         model.MobileCredentialRegistrationStateIssued,
+
+		RegistrationPrivateKey: registrationPrivateKey,
+		RegistrationKeyID:      sql.NullString{String: key.KeyID, Valid: true},
 	}
 
 	if err = ctx.Providers.StorageProvider.SaveMobileCredentialRegistration(ctx, registration); err != nil {

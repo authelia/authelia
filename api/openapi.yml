@@ -3461,8 +3461,14 @@ paths:
       summary: Mobile Credential - Begin Registration
       description: >
         This endpoint is used by the mobile app. It is not authenticated: the random value from the QR code is the
-        credential. The body is limited to 64 KiB. Errors use the bare JSON error body, not the status and data
-        envelope.
+        credential. The body is limited to 128 KiB. The code is checked first (404 unknown, 409 already_used, 410
+        expired), then the request (400 invalid_request), then the key algorithm (400 unsupported_key_algorithm), and
+        none of these consumes the code. A successful response consumes the code and is a JWS signed with ES256 using
+        the registration key of the code, whose JOSE header is
+        {"alg":"ES256","typ":"authelia-mobile-begin-v1+jwt","kid":"<registration key id>","jwk":<registration key>}
+        and whose claims are described by handlers.AppRegisterBeginResponse. The RFC 7638 thumbprint of the jwk is the
+        QR code k parameter. The registration key is deleted once it has signed this response. Errors use the bare JSON
+        error body and are not signed.
       parameters:
         - $ref: '#/components/parameters/appRandom'
       requestBody:
@@ -3475,9 +3481,9 @@ paths:
         "200":
           description: Successful Operation
           content:
-            application/json:
+            application/authelia-mobile-begin-v1+jwt:
               schema:
-                $ref: '#/components/schemas/handlers.AppRegisterBeginResponse'
+                $ref: '#/components/schemas/handlers.AppSignedResponse'
         "400":
           $ref: '#/components/responses/appError'
         "404":
@@ -3499,9 +3505,9 @@ paths:
         invalid_request and does not consume the registration session, including an approval key without its signature
         or the reverse, no approval key, or no approval key at or above the approval check minimum. Every failure after
         the request is well formed voids the registration session and answers 401 bad_signature, including a wrong
-        number, an unacceptable attestation, a key which is not P-256, two identical keys, or signatures over a
-        registration string which commits to another server key. A successful
-        response is a JWS signed with ES256 using the server key of the registration, whose claims are described by
+        number, an unacceptable attestation, a key which is not of the key algorithm of the registration, two identical
+        keys, or signatures over a registration string which commits to another server key. A successful
+        response is a JWS signed in the key algorithm of the registration using its server key, whose claims are described by
         handlers.AppRegisterConfirmResponse. Errors use the bare JSON error body and are not signed.
       parameters:
         - $ref: '#/components/parameters/appID'
@@ -3540,7 +3546,7 @@ paths:
         This endpoint is used by the mobile app to pull the pending challenge of its user. The pull identifier rotates
         on every call. Requests are signed with the device transport key and carry an AutheliaApp Authorization
         header. A pending challenge is bound to the code challenge and to the jti of this response. A successful
-        response is a JWS signed with ES256 using the server key of the device, whose claims are described by
+        response is a JWS signed in the key algorithm of the device using its server key, whose claims are described by
         handlers.AppCheckResponse. Errors use the bare JSON error body and are not signed.
       parameters:
         - $ref: '#/components/parameters/appPullID'
@@ -3578,7 +3584,7 @@ paths:
         a wrong number, bad signature or mismatched verifier voids it and answers 200 with the result rejected.
         Requests are signed with the device transport key and carry an AutheliaApp Authorization header. An approval is
         signed with the device key over the approval string, which includes the jti of the check response that delivered
-        the challenge. A successful response is a JWS signed with ES256 using the server key of the device, whose claims
+        the challenge. A successful response is a JWS signed in the key algorithm of the device using its server key, whose claims
         are described by handlers.AppConfirmationResponse. Errors use the bare JSON error body and are not signed.
       parameters:
         - $ref: '#/components/parameters/appID'
@@ -3615,8 +3621,8 @@ paths:
         This endpoint is used by the mobile app to remove its own registration. The request has no body and is signed
         with the device transport key. The whole credential is deleted in one transaction, including its server private key, and
         any pending challenge bound to the device loses that binding. The device identifier is never reused, so every
-        later request carrying it fails with 401 bad_signature. A successful response is a JWS signed with ES256 using
-        the server key of the device before it is deleted, whose claims are described by handlers.AppDeletionResponse.
+        later request carrying it fails with 401 bad_signature. A successful response is a JWS signed in the key algorithm
+        of the device using its server key before it is deleted, whose claims are described by handlers.AppDeletionResponse.
         Errors use the bare JSON error body and are not signed.
       responses:
         "200":
@@ -3642,8 +3648,8 @@ paths:
         is signed with the device transport key. If Authelia offers the mode it is stored and the result is updated,
         otherwise nothing changes and the result is unsupported. While Authelia is registration only the request is
         refused with 403 sign_in_disabled and nothing changes. Challenges which already exist keep their mode. A
-        successful response is a JWS signed with ES256 using the server key of the device, whose claims are described
-        by handlers.AppNonceModeResponse. Errors use the bare JSON error body and are not signed.
+        successful response is a JWS signed in the key algorithm of the device using its server key, whose claims are
+        described by handlers.AppNonceModeResponse. Errors use the bare JSON error body and are not signed.
       requestBody:
         required: true
         content:
@@ -5513,9 +5519,10 @@ components:
             qr:
               type: string
               description: >
-                The content of the QR code the app scans. The k parameter is the RFC 7638 thumbprint of the signing
-                key generated for this registration code, which the app checks the begin response against before it
-                pins the key.
+                The content of the QR code the app scans. The k parameter is the RFC 7638 thumbprint of the ES256
+                registration key generated for this registration code, which signs only the begin response. The app
+                checks the jwk of the begin response header against it before it trusts the server key that response
+                carries.
               examples:
                 - 'authelia-mobile://{{ .Domain | default "example.com" }}/api/register/app/RANDOM?k=x6uaylKw9R3xXGTex6y9iDXikO9Jhk-AVng6TTRZqGM'
             expires_at:
@@ -5662,20 +5669,27 @@ components:
     handlers.AppSignedResponse:
       type: string
       description: >
-        The compact serialization of a JWS signed with ES256 using the server key of the registration or device, which
-        Authelia generates for each registration code and keeps encrypted with the device, with the JOSE header
-        {"alg":"ES256","typ":"<typ>","kid":"<server key id>"} and no crit header. The typ is the media type without the
-        application/ prefix, so a response issued for one endpoint is never accepted for another.
+        The compact serialization of a JWS signed using the server key of the registration or device, which Authelia
+        generates when a registration begins in the key algorithm of the registration and keeps encrypted with the
+        device, with the JOSE header {"alg":"<key algorithm>","typ":"<typ>","kid":"<server key id>"} and no crit header.
+        The signature is raw: 64 bytes for ES256, 3309 bytes for ML-DSA-65 and 4627 bytes for ML-DSA-87. The begin
+        response is the exception: it is signed with ES256 using the registration key of the code and its header also
+        carries the public JWK of that key. The typ is the media type without the application/ prefix, so a response
+        issued for one endpoint is never accepted for another.
     handlers.AppServerKey:
       type: object
       description: >
-        The public JWK of the server key generated for this registration code, whose RFC 7638 thumbprint is the QR code
-        k parameter and its kid. It never contains a private member.
+        The public JWK of a key Authelia signs with: the server key generated when the registration began, or in the
+        begin response header the registration key of the code. An ES256 key is an EC P-256 JWK, and an ML-DSA key is
+        an AKP JWK whose pub is the raw public key, 1952 bytes for ML-DSA-65 and 2592 bytes for ML-DSA-87. Its kid is
+        its RFC 7638 thumbprint, which is over crv, kty, x and y for an EC key and over alg, kty and pub for an AKP key.
+        It never contains a private member.
       properties:
         kty:
           type: string
           enum:
             - EC
+            - AKP
         crv:
           type: string
           enum:
@@ -5684,12 +5698,16 @@ components:
           type: string
         y:
           type: string
+        pub:
+          type: string
         kid:
           type: string
         alg:
           type: string
           enum:
             - ES256
+            - ML-DSA-65
+            - ML-DSA-87
         use:
           type: string
           enum:
@@ -5788,6 +5806,7 @@ components:
             - expired
             - rate_limited
             - sign_in_disabled
+            - unsupported_key_algorithm
             - internal
         server_time:
           type: integer
@@ -5797,7 +5816,23 @@ components:
         - code_challenge
         - code_challenge_method
         - device
+        - key_preference
       properties:
+        key_preference:
+          type: array
+          description: >
+            The key algorithms the device supports, most preferred first: 1 to 8 distinct names. Authelia uses the first
+            it supports for every key of the registration, passing over names it does not know, and answers 400
+            unsupported_key_algorithm if it supports none of them.
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          items:
+            type: string
+            examples:
+              - ML-DSA-65
+              - ML-DSA-87
+              - ES256
         code_challenge:
           type: string
           description: The base64url SHA-256 of a fresh verifier, 43 characters.
@@ -5820,7 +5855,38 @@ components:
               type: string
     handlers.AppRegisterBeginResponse:
       type: object
+      description: The claims of the signed begin response. It has no sub and no aud claim.
       properties:
+        iss:
+          type: string
+        iat:
+          type: integer
+        exp:
+          type: integer
+        jti:
+          type: string
+        htm:
+          type: string
+          enum:
+            - POST
+        htu:
+          type: string
+          description: The registration URL the request was sent to.
+        code_challenge:
+          type: string
+          description: The code challenge of the request.
+        key_preference:
+          type: array
+          description: The key preference of the request, exactly as it was received.
+          items:
+            type: string
+        key_algorithm:
+          type: string
+          description: The key algorithm of the registration, the first in key_preference which Authelia supports.
+          enum:
+            - ES256
+            - ML-DSA-65
+            - ML-DSA-87
         challenge:
           type: string
         confirmation_url:
@@ -5858,8 +5924,6 @@ components:
             - biometrics
         server_key:
           $ref: '#/components/schemas/handlers.AppServerKey'
-        server_time:
-          type: integer
     handlers.AppRegisterConfirmRequest:
       type: object
       required:
@@ -5897,7 +5961,11 @@ components:
           description: Base64url DER signature by the device presence key over the registration string.
         device_transport_key:
           type: string
-          description: Base64url SPKI DER of the device transport key.
+          description: >
+            Base64url SPKI DER of the device transport key. Every key the device sends is of the key algorithm of the
+            registration: the PKIX P-256 key for ES256, and for ML-DSA the X.509 ML-DSA SubjectPublicKeyInfo of that
+            parameter set, 1974 bytes for ML-DSA-65 and 2614 bytes for ML-DSA-87. ES256 signatures are DER and ML-DSA
+            signatures are raw pure ML-DSA with the empty context.
         device_transport_signature:
           type: string
           description: Base64url DER signature by the device transport key over the registration string.

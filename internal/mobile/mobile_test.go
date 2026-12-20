@@ -80,7 +80,7 @@ func TestShouldVerifySignatures(t *testing.T) {
 	spki, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
 	require.NoError(t, err)
 
-	pub, err := ParseKey(spki)
+	pub, err := ParseKey(KeyAlgorithmES256, spki)
 	require.NoError(t, err)
 
 	msg := "hello"
@@ -118,10 +118,10 @@ func TestShouldRejectP384(t *testing.T) {
 	spki, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
 	require.NoError(t, err)
 
-	_, err = ParseKey(spki)
+	_, err = ParseKey(KeyAlgorithmES256, spki)
 	assert.Error(t, err)
 
-	_, err = ParseKey([]byte("garbage"))
+	_, err = ParseKey(KeyAlgorithmES256, []byte("garbage"))
 	assert.Error(t, err)
 }
 

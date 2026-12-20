@@ -239,11 +239,14 @@ func TestMobileCredentialRegistrationShouldRegisterDevice(t *testing.T) {
 
 	registration, err := p.env.storage.LoadMobileCredentialRegistrationByPortalBinding(t.Context(), s.binding())
 	require.NoError(t, err)
-	require.NotEmpty(t, registration.ServerPrivateKey)
+	require.NotEmpty(t, registration.RegistrationPrivateKey)
+	assert.Nil(t, registration.ServerPrivateKey)
+	assert.False(t, registration.ServerKeyID.Valid)
+	assert.False(t, registration.KeyAlgorithm.Valid)
 
-	key, err := mobile.ParseServerPrivateKey(registration.ServerKeyID.String, registration.ServerPrivateKey)
+	key, err := mobile.ParseServerPrivateKey(mobile.KeyAlgorithmES256, registration.RegistrationKeyID.String, registration.RegistrationPrivateKey)
 	require.NoError(t, err)
-	assert.Equal(t, key.Thumbprint(), registration.ServerKeyID.String)
+	assert.Equal(t, key.Thumbprint(), registration.RegistrationKeyID.String)
 	assert.True(t, strings.HasSuffix(created.QR, "?k="+key.Thumbprint()))
 	assert.Equal(t, now.Add(5*time.Minute).Unix(), created.ExpiresAt)
 
@@ -276,8 +279,12 @@ func TestMobileCredentialRegistrationShouldRegisterDevice(t *testing.T) {
 	assert.Equal(t, model.MobileCredentialRegistrationStateCompleted, registration.State)
 	assert.Nil(t, registration.ServerPrivateKey)
 	assert.False(t, registration.ServerKeyID.Valid)
-	assert.Equal(t, key.Thumbprint(), device.ServerKeyID)
-	assert.Equal(t, key.Thumbprint(), d.ServerKeyID)
+	assert.Nil(t, registration.RegistrationPrivateKey)
+	assert.False(t, registration.RegistrationKeyID.Valid)
+	assert.NotEqual(t, key.Thumbprint(), device.ServerKeyID)
+	assert.Equal(t, begin.ServerKeyID, device.ServerKeyID)
+	assert.Equal(t, begin.ServerKeyID, d.ServerKeyID)
+	assert.Equal(t, mobile.KeyAlgorithmES256, device.KeyAlgorithm)
 }
 
 func TestMobileCredentialRegistrationShouldUseBasePath(t *testing.T) {

@@ -28,10 +28,17 @@ const (
 	appUserValueID     = "id"
 	appUserValuePullID = "pull_id"
 
+	appRegistrationPath        = "/api/register/app/"
 	appRegistrationConfirmPath = "/api/register/app/confirm/"
 )
 
 type appRegistrationBeginResponse struct {
+	mobile.BeginClaims
+
+	CodeChallenge        string           `json:"code_challenge"`
+	KeyPreference        []string         `json:"key_preference"`
+	KeyAlgorithm         string           `json:"key_algorithm"`
+	ServerKey            mobile.ServerKey `json:"server_key"`
 	Challenge            string           `json:"challenge"`
 	ConfirmationURL      string           `json:"confirmation_url"`
 	ExpiresAt            int64            `json:"expires_at"`
@@ -39,8 +46,6 @@ type appRegistrationBeginResponse struct {
 	NonceModes           []string         `json:"nonce_modes"`
 	SignInEnabled        bool             `json:"sign_in_enabled"`
 	ApprovalCheckMinimum string           `json:"approval_check_minimum"`
-	ServerKey            mobile.ServerKey `json:"server_key"`
-	ServerTime           int64            `json:"server_time"`
 }
 
 type appRegistrationConfirmResponse struct {
@@ -100,16 +105,16 @@ type appDeletionResponse struct {
 	Result string `json:"result"`
 }
 
-// MobileCredentialRegistrationBeginPOST handles the device request which begins a registration from a QR code.
+// MobileCredentialRegistrationBeginPOST handles the device request which begins a registration from a QR code. It
+// checks the code, then the request, then chooses the key algorithm, none of which consumes the code. It then makes
+// the server key of the credential in that algorithm, signs the response with the registration key of the code, and
+// consumes the code, which deletes the registration key.
+//
+//nolint:gocyclo
 func MobileCredentialRegistrationBeginPOST(ctx *middlewares.AutheliaCtx) {
 	random := appUserValue(ctx, appUserValueRandom)
 
 	if !appDevicePrecheck(ctx, random) {
-		return
-	}
-
-	body, ok := appParseObject(ctx)
-	if !ok {
 		return
 	}
 
@@ -130,10 +135,8 @@ func MobileCredentialRegistrationBeginPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	key, err := appRegistrationServerPrivateKey(registration)
-	if err != nil {
-		appWriteInternal(ctx, err, "Error occurred beginning the mobile credential registration")
-
+	body, ok := appParseObject(ctx)
+	if !ok {
 		return
 	}
 
@@ -147,6 +150,44 @@ func MobileCredentialRegistrationBeginPOST(ctx *middlewares.AutheliaCtx) {
 	device, ok := body.object("device")
 	if !ok {
 		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
+
+		return
+	}
+
+	preference, ok := appStringList(body, "key_preference")
+	if !ok || !mobile.IsValidKeyPreference(preference) {
+		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorInvalidRequest)
+
+		return
+	}
+
+	algorithm, ok := mobile.PreferredKeyAlgorithm(preference)
+	if !ok {
+		ctx.Logger.WithFields(map[string]any{logging.FieldUsername: registration.Username, "key_preference": preference}).
+			Info("Mobile credential registration refused: no key algorithm of the preference is supported")
+
+		appWriteError(ctx, fasthttp.StatusBadRequest, appErrorUnsupportedKeyAlgorithm)
+
+		return
+	}
+
+	registrationKey, err := appRegistrationPrivateKey(registration)
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred beginning the mobile credential registration")
+
+		return
+	}
+
+	serverKey, err := mobile.GenerateServerPrivateKey(algorithm)
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred generating the mobile credential server private key")
+
+		return
+	}
+
+	serverPrivateKey, err := serverKey.Bytes()
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred encoding the mobile credential server private key")
 
 		return
 	}
@@ -169,17 +210,50 @@ func MobileCredentialRegistrationBeginPOST(ctx *middlewares.AutheliaCtx) {
 	deviceModel, _ := device.string("model")
 	name, _ := device.string("name")
 
-	registration.State = model.MobileCredentialRegistrationStateBegun
-	registration.BegunAt = sql.NullTime{Time: now, Valid: true}
-	registration.SessionExpiresAt = sql.NullTime{Time: now.Add(appRegistrationLifespan(ctx)), Valid: true}
-	registration.ConfirmationID = mobile.HashID(sessionID)
-	registration.Challenge = sql.NullString{String: challenge, Valid: true}
-	registration.CodeChallenge = sql.NullString{String: codeChallenge, Valid: true}
-	registration.DevicePlatform = sql.NullString{String: appTruncate(platform, appDevicePlatformMaxLength), Valid: true}
-	registration.DeviceModel = sql.NullString{String: appTruncate(deviceModel, appDeviceInfoMaxLength), Valid: true}
-	registration.DeviceName = sql.NullString{String: appTruncate(name, appDeviceInfoMaxLength), Valid: true}
+	begun := *registration
+	begun.State = model.MobileCredentialRegistrationStateBegun
+	begun.BegunAt = sql.NullTime{Time: now, Valid: true}
+	begun.SessionExpiresAt = sql.NullTime{Time: now.Add(appRegistrationLifespan(ctx)), Valid: true}
+	begun.ConfirmationID = mobile.HashID(sessionID)
+	begun.Challenge = sql.NullString{String: challenge, Valid: true}
+	begun.CodeChallenge = sql.NullString{String: codeChallenge, Valid: true}
+	begun.DevicePlatform = sql.NullString{String: appTruncate(platform, appDevicePlatformMaxLength), Valid: true}
+	begun.DeviceModel = sql.NullString{String: appTruncate(deviceModel, appDeviceInfoMaxLength), Valid: true}
+	begun.DeviceName = sql.NullString{String: appTruncate(name, appDeviceInfoMaxLength), Valid: true}
+	begun.KeyAlgorithm = sql.NullString{String: algorithm, Valid: true}
+	begun.ServerPrivateKey = serverPrivateKey
+	begun.ServerKeyID = sql.NullString{String: serverKey.KeyID, Valid: true}
+	begun.RegistrationPrivateKey = nil
+	begun.RegistrationKeyID = sql.NullString{}
 
-	updated, err := ctx.Providers.StorageProvider.UpdateMobileCredentialRegistration(ctx, *registration, model.MobileCredentialRegistrationStateIssued)
+	claims, err := appBeginClaims(ctx, registration.BaseURL, registration.BaseURL+appRegistrationPath+random, now)
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred building the mobile credential registration begin response")
+
+		return
+	}
+
+	token, err := registrationKey.SignBegin(appRegistrationBeginResponse{
+		BeginClaims:          claims,
+		CodeChallenge:        codeChallenge,
+		KeyPreference:        preference,
+		KeyAlgorithm:         algorithm,
+		ServerKey:            serverKey.ServerKey(),
+		Challenge:            challenge,
+		ConfirmationURL:      registration.BaseURL + appRegistrationConfirmPath + sessionID,
+		ExpiresAt:            begun.SessionExpiresAt.Time.Unix(),
+		Attestation:          appAttestationMode(ctx),
+		NonceModes:           appNonceModes(ctx),
+		SignInEnabled:        appSignInEnabled(ctx),
+		ApprovalCheckMinimum: appApprovalCheckMinimum(ctx),
+	})
+	if err != nil {
+		appWriteInternal(ctx, err, "Error occurred signing the mobile credential registration begin response")
+
+		return
+	}
+
+	updated, err := ctx.Providers.StorageProvider.UpdateMobileCredentialRegistration(ctx, begun, model.MobileCredentialRegistrationStateIssued)
 	if err != nil {
 		appWriteInternal(ctx, err, "Error occurred beginning the mobile credential registration")
 
@@ -201,23 +275,14 @@ func MobileCredentialRegistrationBeginPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	ctx.Logger.WithFields(map[string]any{
-		logging.FieldUsername: registration.Username,
-		"platform":            registration.DevicePlatform.String,
-		"model":               registration.DeviceModel.String,
-		"name":                registration.DeviceName.String,
+		logging.FieldUsername: begun.Username,
+		"platform":            begun.DevicePlatform.String,
+		"model":               begun.DeviceModel.String,
+		"name":                begun.DeviceName.String,
+		"key_algorithm":       algorithm,
 	}).Info("Mobile credential registration begun")
 
-	appWriteJSON(ctx, fasthttp.StatusOK, appRegistrationBeginResponse{
-		Challenge:            challenge,
-		ConfirmationURL:      registration.BaseURL + appRegistrationConfirmPath + sessionID,
-		ExpiresAt:            registration.SessionExpiresAt.Time.Unix(),
-		Attestation:          appAttestationMode(ctx),
-		NonceModes:           appNonceModes(ctx),
-		SignInEnabled:        appSignInEnabled(ctx),
-		ApprovalCheckMinimum: appApprovalCheckMinimum(ctx),
-		ServerKey:            key.ServerKey(),
-		ServerTime:           now.Unix(),
-	})
+	appWriteSigned(ctx, mobile.ResponseTypeBegin, token, appResultBegun)
 }
 
 // MobileCredentialRegistrationConfirmPOST handles the device request which completes a registration.
@@ -358,14 +423,14 @@ func MobileCredentialRegistrationConfirmPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	deviceTransportKey, err := mobile.ParseKey(deviceTransportKeySPKI)
+	deviceTransportKey, err := mobile.ParseKey(key.Algorithm, deviceTransportKeySPKI)
 	if err != nil {
 		fail("the device transport key is not usable: " + err.Error())
 
 		return
 	}
 
-	if reason := approvalKeys.verify(deviceTransportKeySPKI, registrationString); reason != "" {
+	if reason := approvalKeys.verify(key.Algorithm, deviceTransportKeySPKI, registrationString); reason != "" {
 		fail(reason)
 
 		return
@@ -409,6 +474,7 @@ func appRegistrationComplete(ctx *middlewares.AutheliaCtx, key *mobile.ServerPri
 		DeviceTransportKey:        deviceTransportKeySPKI,
 		ServerPrivateKey:          registration.ServerPrivateKey,
 		ServerKeyID:               key.KeyID,
+		KeyAlgorithm:              key.Algorithm,
 		AttestationFormat:         result.Format,
 		AttestationIdentity:       appNullString(appTruncate(result.Identity, appAttestationIdentityMaxLength)),
 		AttestationDetail:         appNullString(appTruncate(result.Detail, appAttestationDetailMaxLength)),
@@ -848,7 +914,7 @@ func appChallengeEvaluate(device *model.MobileCredential, challenge *model.Mobil
 		return model.MobileCredentialChallengeStateVoided, "signature is malformed"
 	}
 
-	approvalKey, err := mobile.ParseKey(device.ApprovalKey(level))
+	approvalKey, err := mobile.ParseKey(device.KeyAlgorithm, device.ApprovalKey(level))
 	if err != nil {
 		return model.MobileCredentialChallengeStateVoided, "stored approval key is not usable"
 	}
@@ -941,6 +1007,15 @@ func appRegistrationCodeUsable(ctx *middlewares.AutheliaCtx, registration *model
 	switch registration.State {
 	case model.MobileCredentialRegistrationStateIssued:
 		if now.After(registration.ExpiresAt) {
+			expired := *registration
+			expired.State = model.MobileCredentialRegistrationStateExpired
+
+			if _, err := ctx.Providers.StorageProvider.UpdateMobileCredentialRegistration(ctx, expired, model.MobileCredentialRegistrationStateIssued); err != nil {
+				appWriteInternal(ctx, err, "Error occurred expiring the mobile credential registration code")
+
+				return false
+			}
+
 			appWriteError(ctx, fasthttp.StatusGone, appErrorExpired)
 
 			return false

@@ -323,7 +323,7 @@ func TestMobileCredentialDeviceShouldRefuseChallengeWhileSignInDisabled(t *testi
 	stored, err := p.env.storage.LoadMobileCredentialByDeviceID(t.Context(), d.DeviceID)
 	require.NoError(t, err)
 
-	key, err := mobile.ParseServerPrivateKey(stored.ServerKeyID, stored.ServerPrivateKey)
+	key, err := mobile.ParseServerPrivateKey(stored.KeyAlgorithm, stored.ServerKeyID, stored.ServerPrivateKey)
 	require.NoError(t, err)
 
 	forger.key = func() *mobile.ServerPrivateKey { return key }

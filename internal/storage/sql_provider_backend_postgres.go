@@ -148,6 +148,7 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlDeleteMobileCredentialRequestNoncesExpired = provider.db.Rebind(provider.sqlDeleteMobileCredentialRequestNoncesExpired)
 	provider.sqlDeleteMobileCredentialRegistrationsStale = provider.db.Rebind(provider.sqlDeleteMobileCredentialRegistrationsStale)
 	provider.sqlClearMobileCredentialRegistrationServerPrivateKeys = provider.db.Rebind(provider.sqlClearMobileCredentialRegistrationServerPrivateKeys)
+	provider.sqlClearMobileCredentialRegistrationRegistrationPrivateKeys = provider.db.Rebind(provider.sqlClearMobileCredentialRegistrationRegistrationPrivateKeys)
 	provider.sqlDeleteMobileCredentialChallengesStale = provider.db.Rebind(provider.sqlDeleteMobileCredentialChallengesStale)
 
 	provider.sqlInsertAuthenticationAttempt = provider.db.Rebind(provider.sqlInsertAuthenticationAttempt)

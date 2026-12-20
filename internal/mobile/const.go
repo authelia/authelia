@@ -23,7 +23,7 @@ const (
 	ReplayRetention = 120 * time.Second
 
 	// MaxBodySize is the maximum accepted request body size in bytes.
-	MaxBodySize = 64 * 1024
+	MaxBodySize = 128 * 1024
 
 	// AuthorizationScheme is the Authorization header scheme.
 	AuthorizationScheme = "AutheliaApp"
@@ -31,8 +31,8 @@ const (
 	// EmptyBodyHash is the base64url SHA-256 of zero bytes.
 	EmptyBodyHash = "47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU"
 
-	// ResponseAlgorithm is the JWS algorithm of signed responses.
-	ResponseAlgorithm = "ES256"
+	// ResponseTypeBegin is the JWT typ of the signed registration begin response.
+	ResponseTypeBegin = "authelia-mobile-begin-v1+jwt"
 
 	// ResponseTypeRegistration is the JWT typ of the signed registration confirm response.
 	ResponseTypeRegistration = "authelia-mobile-registration-v1+jwt"

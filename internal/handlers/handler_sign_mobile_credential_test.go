@@ -434,6 +434,7 @@ func testMobileCredentialShouldUpgradeWithAttestedDevice(t *testing.T, level str
 		DeviceTransportKey: []byte("transport"),
 		ServerPrivateKey:   []byte("signing"),
 		ServerKeyID:        "kid-" + deviceID,
+		KeyAlgorithm:       mobile.KeyAlgorithmES256,
 		AttestationFormat:  mobile.AttestationFormatAndroidKey,
 		PullIDCurrent:      mobile.HashID("pull"),
 	}))

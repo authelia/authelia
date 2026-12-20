@@ -93,6 +93,8 @@ func ValidateServer(config *schema.Configuration, validator *schema.StructValida
 
 	if config.Server.Buffers.Read <= 0 {
 		config.Server.Buffers.Read = schema.DefaultServerConfiguration.Buffers.Read
+	} else if config.Server.Buffers.Read < serverBuffersReadMinimum {
+		validator.PushWarning(fmt.Errorf(errFmtServerBuffersReadSmall, config.Server.Buffers.Read, serverBuffersReadMinimum))
 	}
 
 	if config.Server.Buffers.Write <= 0 {

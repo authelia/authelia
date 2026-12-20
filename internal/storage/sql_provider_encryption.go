@@ -337,16 +337,29 @@ func schemaEncryptionChangeKeyMobileCredential(ctx context.Context, provider *SQ
 	for _, r := range registrations {
 		row := hex.EncodeToString(r.Code)
 
-		if r.ServerPrivateKey, err = utils.Decrypt(r.ServerPrivateKey, decrypt.Get(tableMobileCredentialRegistrations, columnServerPrivateKey, row), provider.keys.encryption); err != nil {
-			return fmt.Errorf("error decrypting mobile credential registration server private key with id '%d': %w", r.ID, err)
+		for _, value := range []struct {
+			name   string
+			column string
+			data   *[]byte
+		}{
+			{"server private key", columnServerPrivateKey, &r.ServerPrivateKey},
+			{"registration private key", columnRegistrationPrivateKey, &r.RegistrationPrivateKey},
+		} {
+			if *value.data == nil {
+				continue
+			}
+
+			if *value.data, err = utils.Decrypt(*value.data, decrypt.Get(tableMobileCredentialRegistrations, value.column, row), provider.keys.encryption); err != nil {
+				return fmt.Errorf("error decrypting mobile credential registration %s with id '%d': %w", value.name, r.ID, err)
+			}
+
+			if *value.data, err = utils.Encrypt(*value.data, encrypt.Get(tableMobileCredentialRegistrations, value.column, row), key); err != nil {
+				return fmt.Errorf("error encrypting mobile credential registration %s with id '%d': %w", value.name, r.ID, err)
+			}
 		}
 
-		if r.ServerPrivateKey, err = utils.Encrypt(r.ServerPrivateKey, encrypt.Get(tableMobileCredentialRegistrations, columnServerPrivateKey, row), key); err != nil {
-			return fmt.Errorf("error encrypting mobile credential registration server private key with id '%d': %w", r.ID, err)
-		}
-
-		if _, err = conn.ExecContext(ctx, query, r.ServerPrivateKey, r.ID); err != nil {
-			return fmt.Errorf("error updating mobile credential registration server private key with id '%d': %w", r.ID, err)
+		if _, err = conn.ExecContext(ctx, query, r.ServerPrivateKey, r.RegistrationPrivateKey, r.ID); err != nil {
+			return fmt.Errorf("error updating mobile credential registration private keys with id '%d': %w", r.ID, err)
 		}
 	}
 
@@ -638,10 +651,18 @@ func schemaEncryptionCheckKeyMobileCredentialRegistrations(ctx context.Context, 
 	}
 
 	for _, r := range registrations {
-		result.Total++
+		row := hex.EncodeToString(r.Code)
 
-		if _, err = utils.Decrypt(r.ServerPrivateKey, aad.Get(tableMobileCredentialRegistrations, columnServerPrivateKey, hex.EncodeToString(r.Code)), provider.keys.encryption); err != nil {
-			result.Invalid++
+		for column, value := range map[string][]byte{columnServerPrivateKey: r.ServerPrivateKey, columnRegistrationPrivateKey: r.RegistrationPrivateKey} {
+			if value == nil {
+				continue
+			}
+
+			result.Total++
+
+			if _, err = utils.Decrypt(value, aad.Get(tableMobileCredentialRegistrations, column, row), provider.keys.encryption); err != nil {
+				result.Invalid++
+			}
 		}
 	}
 

@@ -322,6 +322,14 @@ mobile_app:
           - 'AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89'
 ```
 
+## Post-Quantum Keys
+
+Authelia supports the `ES256`, `ML-DSA-65`, and `ML-DSA-87` key algorithms and uses the first of them the app prefers,
+so there is nothing to configure. A phone moves to a post-quantum key by registering again. The requests of an app
+using ML-DSA carry larger headers, so the server [read buffer](../prologue/common.md#read) must be at least 8 KB and any
+proxy must allow header lines of at least 8 KB. See
+[Post-Quantum Keys](../../overview/authentication/mobile-credential/index.md#post-quantum-keys).
+
 ## Rate Limits
 
 The endpoints used by the app are rate limited per client IP address. See

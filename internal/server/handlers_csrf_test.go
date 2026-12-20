@@ -5,6 +5,7 @@
 package server
 
 import (
+	"database/sql"
 	"net/url"
 	"regexp"
 	"sort"
@@ -17,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
+	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -195,6 +197,11 @@ func newTestCSRFRouteHandler(t *testing.T) (*schema.Configuration, middlewares.P
 	providers.Session, err = mocks.NewSessionProvider(config, providers.Clock, providers.Random)
 	require.NoError(t, err)
 
+	storage := mocks.NewMockStorage(gomock.NewController(t))
+	storage.EXPECT().LoadMobileCredentialRegistrationByCode(gomock.Any(), gomock.Any()).Return(nil, sql.ErrNoRows).AnyTimes()
+
+	providers.StorageProvider = storage
+
 	r, err := newRouterMain(config, providers)
 	require.NoError(t, err)
 
@@ -219,7 +226,7 @@ func TestHandlerRouterShouldNotRequireCSRFTokenForMobileCredentialRoutes(t *test
 		method, path string
 		status       int
 	}{
-		{fasthttp.MethodPost, "/api/register/app/example", fasthttp.StatusBadRequest},
+		{fasthttp.MethodPost, "/api/register/app/example", fasthttp.StatusNotFound},
 		{fasthttp.MethodPost, "/api/register/app/confirm/example", fasthttp.StatusBadRequest},
 		{fasthttp.MethodPost, "/api/secondfactor/app/challenge/example", fasthttp.StatusUnauthorized},
 		{fasthttp.MethodPost, "/api/secondfactor/app/confirmation/example", fasthttp.StatusUnauthorized},

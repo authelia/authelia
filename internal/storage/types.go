@@ -126,6 +126,8 @@ type encMobileCredentialRegistration struct {
 	ID               int    `db:"id"`
 	Code             []byte `db:"code"`
 	ServerPrivateKey []byte `db:"server_private_key"`
+
+	RegistrationPrivateKey []byte `db:"registration_private_key"`
 }
 
 type encOneTimeCode struct {

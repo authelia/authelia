@@ -93,9 +93,10 @@
     ## Explanation at https://www.authelia.com/c/server#buffer-sizes
     ## Read buffer size adjusts the server's max incoming request size in bytes.
     ## Write buffer size does the same for outgoing responses.
+    ## The read buffer must be at least 8192 to accept the headers of mobile credentials using post-quantum keys.
 
     ## Read buffer.
-    # read: 4096
+    # read: 16384
 
     ## Write buffer.
     # write: 4096

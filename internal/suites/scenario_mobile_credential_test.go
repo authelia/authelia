@@ -748,6 +748,101 @@ func (s *MobileCredentialScenario) TestShouldRefuseRegistrationBelowApprovalChec
 	s.False(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-0"))
 }
 
+func (s *MobileCredentialScenario) TestShouldRegisterAndSignInWithES256() {
+	s.testRegisterAndSignInWithKeyAlgorithm(appdevice.KeyAlgorithmES256)
+}
+
+func (s *MobileCredentialScenario) TestShouldRegisterAndSignInWithMLDSA65() {
+	s.testRegisterAndSignInWithKeyAlgorithm(appdevice.KeyAlgorithmMLDSA65)
+}
+
+func (s *MobileCredentialScenario) TestShouldRegisterAndSignInWithMLDSA87() {
+	s.testRegisterAndSignInWithKeyAlgorithm(appdevice.KeyAlgorithmMLDSA87)
+}
+
+func (s *MobileCredentialScenario) testRegisterAndSignInWithKeyAlgorithm(alg string) {
+	s.requireSignIn(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device := s.doRegisterAppDevice(s.T(), s.Context(ctx), appdevice.WithKeyPreference("ES384", alg))
+	s.Equal(alg, device.KeyAlgorithm)
+	s.Equal(alg, device.ServerKey.Algorithm())
+
+	s.doLogout(s.T(), s.Context(ctx))
+	s.doLoginOneFactor(s.T(), s.Context(ctx), "john", "password", false, BaseDomain, fmt.Sprintf("%s/secret.html", SecureBaseURL))
+	s.doChangeMethod(s.T(), s.Context(ctx), "mobile-credential")
+
+	number := s.doWaitAppNumber(s.T(), s.Context(ctx))
+
+	challenge, err := device.Check()
+	s.Require().NoError(err)
+	s.Require().NotNil(challenge)
+
+	result, err := device.Approve(number)
+	s.Require().NoError(err)
+	s.Equal("approved", result)
+
+	s.verifySecretAuthorized(s.T(), s.Context(ctx))
+
+	s.Require().NoError(device.Remove())
+}
+
+func (s *MobileCredentialScenario) TestShouldRegisterWithSameQRAfterUnsupportedKeyAlgorithm() {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	qr := s.doOpenAppRegistrationQR(s.T(), s.Context(ctx))
+
+	_, err := s.newAppDevice(s.T(), appdevice.WithKeyPreference("ES384", "EdDSA")).RegisterBegin(qr)
+
+	var herr *appdevice.HTTPError
+
+	s.Require().True(errors.As(err, &herr), "expected an http error but got %v", err)
+	s.Equal(http.StatusBadRequest, herr.Status)
+	s.Equal("unsupported_key_algorithm", herr.Code)
+
+	s.True(s.CheckElementExistsLocatedByID(s.T(), s.Context(ctx), "mobile-credential-qr"), "a refused key preference must not use the code up")
+
+	device := s.doBeginAppRegistrationQR(s.T(), s.Context(ctx), qr, appdevice.WithKeyPreference(appdevice.KeyAlgorithmMLDSA65))
+	s.doConfirmAppRegistration(s.T(), s.Context(ctx), device)
+	s.Equal(appdevice.KeyAlgorithmMLDSA65, device.KeyAlgorithm)
+}
+
+func (s *MobileCredentialScenario) TestShouldVoidES256KeyInMLDSA65Registration() {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	device := s.doBeginAppRegistration(s.T(), s.Context(ctx), appdevice.WithKeyPreference(appdevice.KeyAlgorithmMLDSA65), appdevice.WithDeviceKeyAlgorithm(appdevice.KeyAlgorithmES256))
+
+	err := device.RegisterConfirm()
+
+	var herr *appdevice.HTTPError
+
+	s.Require().True(errors.As(err, &herr), "expected an http error but got %v", err)
+	s.Equal(http.StatusUnauthorized, herr.Status)
+	s.Equal("bad_signature", herr.Code)
+
+	err = device.RegisterConfirm()
+
+	s.Require().True(errors.As(err, &herr), "expected an http error but got %v", err)
+	s.Equal(http.StatusConflict, herr.Status)
+	s.Equal("already_used", herr.Code)
+}
+
 func (s *MobileCredentialScenario) doRegisterAppDevice(t *testing.T, page *rod.Page, opts ...appdevice.Option) *appdevice.Device {
 	device := s.doBeginAppRegistration(t, page, opts...)
 
@@ -770,8 +865,14 @@ func (s *MobileCredentialScenario) doConfirmAppRegistration(t *testing.T, page *
 }
 
 func (s *MobileCredentialScenario) doBeginAppRegistration(t *testing.T, page *rod.Page, opts ...appdevice.Option) *appdevice.Device {
-	device := appdevice.New(append([]appdevice.Option{appdevice.WithHTTPClient(newMobileCredentialHTTPClient(t))}, opts...)...)
+	return s.doBeginAppRegistrationQR(t, page, s.doOpenAppRegistrationQR(t, page), opts...)
+}
 
+func (s *MobileCredentialScenario) newAppDevice(t *testing.T, opts ...appdevice.Option) *appdevice.Device {
+	return appdevice.New(append([]appdevice.Option{appdevice.WithHTTPClient(newMobileCredentialHTTPClient(t))}, opts...)...)
+}
+
+func (s *MobileCredentialScenario) doOpenAppRegistrationQR(t *testing.T, page *rod.Page) string {
 	s.doLoginOneFactor(t, page, "john", "password", false, BaseDomain, "")
 	s.doOpenSettings(t, page)
 	s.doOpenSettingsMenuClickTwoFactor(t, page)
@@ -779,7 +880,11 @@ func (s *MobileCredentialScenario) doBeginAppRegistration(t *testing.T, page *ro
 	s.ClickElementLocatedByID(t, page, "mobile-credential-add")
 	s.doMaybeVerifyIdentity(t, page, "#mobile-credential-qr")
 
-	qr := s.doWaitAppText(t, page, "#mobile-credential-qr", reMobileCredentialQR)
+	return s.doWaitAppText(t, page, "#mobile-credential-qr", reMobileCredentialQR)
+}
+
+func (s *MobileCredentialScenario) doBeginAppRegistrationQR(t *testing.T, page *rod.Page, qr string, opts ...appdevice.Option) *appdevice.Device {
+	device := s.newAppDevice(t, opts...)
 
 	begin, err := device.RegisterBegin(qr)
 	require.NoError(t, err)

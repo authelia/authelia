@@ -1534,21 +1534,21 @@ const (
 		);`
 
 	queryFmtInsertMobileCredential = `
-		INSERT INTO %s (created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_private_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+		INSERT INTO %s (created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_private_key, server_key_id, key_algorithm, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
 
 	queryFmtSelectMobileCredentialByDeviceID = `
-		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_private_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode
+		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_private_key, server_key_id, key_algorithm, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode
 		FROM %s
 		WHERE device_id = ?;`
 
 	queryFmtSelectMobileCredentialByID = `
-		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode
+		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_key_id, key_algorithm, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode
 		FROM %s
 		WHERE id = ?;`
 
 	queryFmtSelectMobileCredentialsByUsername = `
-		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_key_id, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode
+		SELECT id, created_at, last_used_at, device_id, username, base_url, name, model, platform, device_key, device_reauthentication_key, device_presence_key, device_transport_key, server_key_id, key_algorithm, attestation_format, attestation_identity, attestation_detail, attestation_key_id, pull_id_current, pull_id_previous, nonce_mode
 		FROM %s
 		WHERE username = ?
 		ORDER BY id;`
@@ -1587,21 +1587,21 @@ const (
 		WHERE bound_device_id = ? AND state = 'pending';`
 
 	queryFmtInsertMobileCredentialRegistration = `
-		INSERT INTO %s (created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+		INSERT INTO %s (created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, key_algorithm, server_private_key, server_key_id, registration_private_key, registration_key_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
 
 	queryFmtSelectMobileCredentialRegistrationByCode = `
-		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id
+		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, key_algorithm, server_private_key, server_key_id, registration_private_key, registration_key_id
 		FROM %s
 		WHERE code = ?;`
 
 	queryFmtSelectMobileCredentialRegistrationByConfirmationID = `
-		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id
+		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, key_algorithm, server_private_key, server_key_id, registration_private_key, registration_key_id
 		FROM %s
 		WHERE confirmation_id = ?;`
 
 	queryFmtSelectMobileCredentialRegistrationByPortalBinding = `
-		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, server_private_key, server_key_id
+		SELECT id, created_at, expires_at, code, username, portal_binding, base_url, state, begun_at, session_expires_at, confirmation_id, challenge, code_challenge, device_platform, device_model, device_name, device_id, key_algorithm, server_private_key, server_key_id, registration_private_key, registration_key_id
 		FROM %s
 		WHERE portal_binding = ?
 		ORDER BY id DESC
@@ -1609,12 +1609,12 @@ const (
 
 	queryFmtUpdateMobileCredentialRegistration = `
 		UPDATE %s
-		SET expires_at = ?, portal_binding = ?, state = ?, begun_at = ?, session_expires_at = ?, confirmation_id = ?, challenge = ?, code_challenge = ?, device_platform = ?, device_model = ?, device_name = ?, device_id = ?, server_private_key = ?, server_key_id = ?
+		SET expires_at = ?, portal_binding = ?, state = ?, begun_at = ?, session_expires_at = ?, confirmation_id = ?, challenge = ?, code_challenge = ?, device_platform = ?, device_model = ?, device_name = ?, device_id = ?, key_algorithm = ?, server_private_key = ?, server_key_id = ?, registration_private_key = ?, registration_key_id = ?
 		WHERE id = ? AND state = ?;`
 
 	queryFmtCancelMobileCredentialRegistrations = `
 		UPDATE %s
-		SET state = 'cancelled', server_private_key = NULL, server_key_id = NULL
+		SET state = 'cancelled', server_private_key = NULL, server_key_id = NULL, registration_private_key = NULL, registration_key_id = NULL
 		WHERE portal_binding = ? AND state IN ('issued', 'begun');`
 
 	queryFmtInsertMobileCredentialChallenge = `
@@ -1684,6 +1684,11 @@ const (
 		SET server_private_key = NULL, server_key_id = NULL
 		WHERE server_private_key IS NOT NULL AND ((state = 'issued' AND expires_at < ?) OR (state = 'begun' AND session_expires_at < ?) OR state NOT IN ('issued', 'begun'));`
 
+	queryFmtClearMobileCredentialRegistrationRegistrationPrivateKeysExpired = `
+		UPDATE %s
+		SET registration_private_key = NULL, registration_key_id = NULL
+		WHERE registration_private_key IS NOT NULL AND ((state = 'issued' AND expires_at < ?) OR state <> 'issued');`
+
 	queryFmtSelectMobileCredentialsEncryptedData = `
 		SELECT id, device_id, server_private_key
 		FROM %s;`
@@ -1694,13 +1699,13 @@ const (
 		WHERE id = ?;`
 
 	queryFmtSelectMobileCredentialRegistrationsEncryptedData = `
-		SELECT id, code, server_private_key
+		SELECT id, code, server_private_key, registration_private_key
 		FROM %s
-		WHERE server_private_key IS NOT NULL;`
+		WHERE server_private_key IS NOT NULL OR registration_private_key IS NOT NULL;`
 
 	queryFmtUpdateMobileCredentialRegistrationEncryptedData = `
 		UPDATE %s
-		SET server_private_key = ?
+		SET server_private_key = ?, registration_private_key = ?
 		WHERE id = ?;`
 
 	queryFmtDeleteMobileCredentialRegistrationsStale = `

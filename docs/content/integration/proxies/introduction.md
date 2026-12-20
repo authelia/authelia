@@ -88,6 +88,13 @@ The following section has important notes for integrating Authelia with your pro
   configured path within those URLs. This is because the handler will listen on both the root path and the configured
   path and several misconfiguration issues can be avoided by doing this.
 
+### Header Size
+
+The [Mobile Credential](../../overview/authentication/mobile-credential/index.md#post-quantum-keys) app sends a single
+`Authorization` header of up to about 7 KB when it uses post-quantum keys. The proxy must allow request header lines of
+at least 8 KB, and should allow 16 KB. Many proxies allow less by default; for example NGINX allows 8 KB per header line
+with its default `large_client_header_buffers 4 8k`, which is enough, but a lower configured value is not.
+
 ## Integration Implementation
 
 Authelia is capable of being integrated into many proxies due to the decisions regarding the implementation. We handle

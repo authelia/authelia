@@ -385,15 +385,20 @@ structure.
 
 ```yaml {title="configuration.yml"}
 buffers:
-  read: 4096
+  read: 16384
   write: 4096
 ```
 
 #### read
 
-{{< confkey type="integer" default="4096" required="no" >}}
+{{< confkey type="integer" required="no" >}}
 
-Configures the maximum request size. The default of 4096 is generally sufficient for most use cases.
+Configures the maximum request size, which is also the maximum size of the request headers. The default is 16384 for
+the [server](../miscellaneous/server.md#buffers) and 4096 for the [metrics telemetry](../telemetry/metrics.md#buffers).
+
+The server read buffer must be at least 8192, as requests from the
+[Mobile Credential](../../overview/authentication/mobile-credential/index.md#post-quantum-keys) app using post-quantum
+keys carry headers of up to about 7 KB. A configured value below 8192 logs a warning.
 
 A notable exception is when OpenID Connect 1.0 clients present Access Tokens or ID Tokens signed with an ML-DSA
 algorithm. See the

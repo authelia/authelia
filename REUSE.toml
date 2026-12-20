@@ -27,6 +27,7 @@ path = [
 	"docs/static/keys/**",
 	"docs/static/schemas/webhooks/**",
 	"internal/mobile/roots/**",
+	"internal/mobile/testdata/vectors/**",
 	"internal/authentication/users_database.template.json",
 	"internal/configuration/test_resources/**",
 	"internal/storage/migrations/**",

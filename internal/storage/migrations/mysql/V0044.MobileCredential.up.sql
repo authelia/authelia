@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS mobile_credentials (
     device_transport_key BLOB NOT NULL,
     server_private_key BLOB NOT NULL,
     server_key_id VARCHAR(64) NOT NULL,
+    key_algorithm VARCHAR(16) NOT NULL,
     attestation_format VARCHAR(32) NOT NULL,
     attestation_identity VARCHAR(255) NULL DEFAULT NULL,
     attestation_detail VARCHAR(32) NULL DEFAULT NULL,
@@ -45,13 +46,17 @@ CREATE TABLE IF NOT EXISTS mobile_credential_registrations (
     device_model VARCHAR(64) NULL DEFAULT NULL,
     device_name VARCHAR(64) NULL DEFAULT NULL,
     device_id VARCHAR(256) NULL DEFAULT NULL,
+    key_algorithm VARCHAR(16) NULL DEFAULT NULL,
     server_private_key BLOB NULL DEFAULT NULL,
-    server_key_id VARCHAR(64) NULL DEFAULT NULL
+    server_key_id VARCHAR(64) NULL DEFAULT NULL,
+    registration_private_key BLOB NULL DEFAULT NULL,
+    registration_key_id VARCHAR(64) NULL DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 
 CREATE UNIQUE INDEX mobile_credential_registrations_code_key ON mobile_credential_registrations (code);
 CREATE UNIQUE INDEX mobile_credential_registrations_confirmation_id_key ON mobile_credential_registrations (confirmation_id);
 CREATE UNIQUE INDEX mobile_credential_registrations_server_key_id_key ON mobile_credential_registrations (server_key_id);
+CREATE UNIQUE INDEX mobile_credential_registrations_registration_key_id_key ON mobile_credential_registrations (registration_key_id);
 CREATE INDEX mobile_credential_registrations_portal_binding_idx ON mobile_credential_registrations (portal_binding);
 
 CREATE TABLE IF NOT EXISTS mobile_credential_challenges (

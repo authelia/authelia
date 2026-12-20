@@ -32,13 +32,17 @@ func (p *SQLProvider) SaveMobileCredential(ctx context.Context, d model.MobileCr
 		return fmt.Errorf("error inserting mobile credential for user '%s': the server private key is empty", d.Username)
 	}
 
+	if d.KeyAlgorithm == "" {
+		return fmt.Errorf("error inserting mobile credential for user '%s': the key algorithm is empty", d.Username)
+	}
+
 	if d.ServerPrivateKey, err = utils.Encrypt(d.ServerPrivateKey, p.aad.Get(tableMobileCredentials, columnServerPrivateKey, d.DeviceID), p.keys.encryption); err != nil {
 		return fmt.Errorf("error encrypting mobile credential server private key for user '%s': %w", d.Username, err)
 	}
 
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertMobileCredential,
 		d.CreatedAt.UTC(), utcNullTime(d.LastUsedAt), d.DeviceID, d.Username, d.BaseURL, d.Name, d.Model, d.Platform,
-		d.DeviceKey, d.DeviceReauthenticationKey, d.DevicePresenceKey, d.DeviceTransportKey, d.ServerPrivateKey, d.ServerKeyID, d.AttestationFormat, d.AttestationIdentity, d.AttestationDetail,
+		d.DeviceKey, d.DeviceReauthenticationKey, d.DevicePresenceKey, d.DeviceTransportKey, d.ServerPrivateKey, d.ServerKeyID, d.KeyAlgorithm, d.AttestationFormat, d.AttestationIdentity, d.AttestationDetail,
 		d.AttestationKeyID, d.PullIDCurrent, d.PullIDPrevious, d.NonceMode,
 	); err != nil {
 		return fmt.Errorf("error inserting mobile credential for user '%s': %w", d.Username, err)
@@ -168,14 +172,14 @@ func (p *SQLProvider) DeleteMobileCredential(ctx context.Context, deviceID strin
 
 // SaveMobileCredentialRegistration saves a new Authelia app registration to the storage provider.
 func (p *SQLProvider) SaveMobileCredentialRegistration(ctx context.Context, r model.MobileCredentialRegistration) (err error) {
-	if r.ServerPrivateKey, r.ServerKeyID, err = p.encryptMobileCredentialRegistrationServerPrivateKey(r); err != nil {
-		return fmt.Errorf("error encrypting mobile credential registration server private key for user '%s': %w", r.Username, err)
+	if r, err = p.encryptMobileCredentialRegistrationKeys(r); err != nil {
+		return fmt.Errorf("error encrypting mobile credential registration keys for user '%s': %w", r.Username, err)
 	}
 
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertMobileCredentialRegistration,
 		r.CreatedAt.UTC(), r.ExpiresAt.UTC(), r.Code, r.Username, r.PortalBinding, r.BaseURL, r.State,
 		utcNullTime(r.BegunAt), utcNullTime(r.SessionExpiresAt), r.ConfirmationID, r.Challenge, r.CodeChallenge,
-		r.DevicePlatform, r.DeviceModel, r.DeviceName, r.DeviceID, r.ServerPrivateKey, r.ServerKeyID,
+		r.DevicePlatform, r.DeviceModel, r.DeviceName, r.DeviceID, r.KeyAlgorithm, r.ServerPrivateKey, r.ServerKeyID, r.RegistrationPrivateKey, r.RegistrationKeyID,
 	); err != nil {
 		return fmt.Errorf("error inserting mobile credential registration for user '%s': %w", r.Username, err)
 	}
@@ -206,50 +210,71 @@ func (p *SQLProvider) loadMobileCredentialRegistration(ctx context.Context, quer
 	}
 
 	if len(registration.ServerPrivateKey) != 0 {
-		if registration.ServerPrivateKey, err = utils.Decrypt(registration.ServerPrivateKey, p.aadMobileCredentialRegistration(registration.Code), p.keys.encryption); err != nil {
+		if registration.ServerPrivateKey, err = utils.Decrypt(registration.ServerPrivateKey, p.aadMobileCredentialRegistration(columnServerPrivateKey, registration.Code), p.keys.encryption); err != nil {
 			return nil, fmt.Errorf("error decrypting mobile credential registration server private key: %w", err)
+		}
+	}
+
+	if len(registration.RegistrationPrivateKey) != 0 {
+		if registration.RegistrationPrivateKey, err = utils.Decrypt(registration.RegistrationPrivateKey, p.aadMobileCredentialRegistration(columnRegistrationPrivateKey, registration.Code), p.keys.encryption); err != nil {
+			return nil, fmt.Errorf("error decrypting mobile credential registration private key: %w", err)
 		}
 	}
 
 	return registration, nil
 }
 
-// encryptMobileCredentialRegistrationServerPrivateKey returns the encrypted server private key and key id to store for a
-// registration. Only a registration which is issued or begun holds its key, so a settled registration stores neither.
-func (p *SQLProvider) encryptMobileCredentialRegistrationServerPrivateKey(r model.MobileCredentialRegistration) (key []byte, kid sql.NullString, err error) {
+// encryptMobileCredentialRegistrationKeys returns the registration with the keys it holds in its state encrypted and
+// every other key cleared. An issued registration holds only its registration key, a begun registration holds only
+// the server key of the credential it will create, and a settled registration holds neither.
+func (p *SQLProvider) encryptMobileCredentialRegistrationKeys(r model.MobileCredentialRegistration) (model.MobileCredentialRegistration, error) {
+	var err error
+
 	switch r.State {
-	case model.MobileCredentialRegistrationStateIssued, model.MobileCredentialRegistrationStateBegun:
+	case model.MobileCredentialRegistrationStateIssued:
+		if len(r.RegistrationPrivateKey) == 0 || !r.RegistrationKeyID.Valid || r.RegistrationKeyID.String == "" {
+			return r, errors.New("the registration private key is empty")
+		}
+
+		if r.RegistrationPrivateKey, err = utils.Encrypt(r.RegistrationPrivateKey, p.aadMobileCredentialRegistration(columnRegistrationPrivateKey, r.Code), p.keys.encryption); err != nil {
+			return r, err
+		}
+
+		r.KeyAlgorithm, r.ServerPrivateKey, r.ServerKeyID = sql.NullString{}, nil, sql.NullString{}
+	case model.MobileCredentialRegistrationStateBegun:
+		if len(r.ServerPrivateKey) == 0 || !r.ServerKeyID.Valid || r.ServerKeyID.String == "" || !r.KeyAlgorithm.Valid || r.KeyAlgorithm.String == "" {
+			return r, errors.New("the server private key is empty")
+		}
+
+		if r.ServerPrivateKey, err = utils.Encrypt(r.ServerPrivateKey, p.aadMobileCredentialRegistration(columnServerPrivateKey, r.Code), p.keys.encryption); err != nil {
+			return r, err
+		}
+
+		r.RegistrationPrivateKey, r.RegistrationKeyID = nil, sql.NullString{}
 	default:
-		return nil, sql.NullString{}, nil
+		r.ServerPrivateKey, r.ServerKeyID = nil, sql.NullString{}
+		r.RegistrationPrivateKey, r.RegistrationKeyID = nil, sql.NullString{}
 	}
 
-	if len(r.ServerPrivateKey) == 0 || !r.ServerKeyID.Valid || r.ServerKeyID.String == "" {
-		return nil, sql.NullString{}, errors.New("the server private key is empty")
-	}
-
-	if key, err = utils.Encrypt(r.ServerPrivateKey, p.aadMobileCredentialRegistration(r.Code), p.keys.encryption); err != nil {
-		return nil, sql.NullString{}, err
-	}
-
-	return key, r.ServerKeyID, nil
+	return r, nil
 }
 
-func (p *SQLProvider) aadMobileCredentialRegistration(code []byte) []byte {
-	return p.aad.Get(tableMobileCredentialRegistrations, columnServerPrivateKey, hex.EncodeToString(code))
+func (p *SQLProvider) aadMobileCredentialRegistration(column string, code []byte) []byte {
+	return p.aad.Get(tableMobileCredentialRegistrations, column, hex.EncodeToString(code))
 }
 
 // UpdateMobileCredentialRegistration updates the mutable columns of an Authelia app registration by id only if it is still in the expected state.
 func (p *SQLProvider) UpdateMobileCredentialRegistration(ctx context.Context, r model.MobileCredentialRegistration, expectedState string) (updated bool, err error) {
 	var result sql.Result
 
-	if r.ServerPrivateKey, r.ServerKeyID, err = p.encryptMobileCredentialRegistrationServerPrivateKey(r); err != nil {
-		return false, fmt.Errorf("error encrypting mobile credential registration server private key with id '%d': %w", r.ID, err)
+	if r, err = p.encryptMobileCredentialRegistrationKeys(r); err != nil {
+		return false, fmt.Errorf("error encrypting mobile credential registration keys with id '%d': %w", r.ID, err)
 	}
 
 	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlUpdateMobileCredentialRegistration,
 		r.ExpiresAt.UTC(), r.PortalBinding, r.State, utcNullTime(r.BegunAt), utcNullTime(r.SessionExpiresAt), r.ConfirmationID,
-		r.Challenge, r.CodeChallenge, r.DevicePlatform, r.DeviceModel, r.DeviceName, r.DeviceID, r.ServerPrivateKey, r.ServerKeyID,
-		r.ID, expectedState,
+		r.Challenge, r.CodeChallenge, r.DevicePlatform, r.DeviceModel, r.DeviceName, r.DeviceID, r.KeyAlgorithm, r.ServerPrivateKey, r.ServerKeyID,
+		r.RegistrationPrivateKey, r.RegistrationKeyID, r.ID, expectedState,
 	); err != nil {
 		return false, fmt.Errorf("error updating mobile credential registration with id '%d': %w", r.ID, err)
 	}
@@ -399,6 +424,10 @@ func (p *SQLProvider) PruneMobileCredential(ctx context.Context, now time.Time) 
 
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlClearMobileCredentialRegistrationServerPrivateKeys, now, now); err != nil {
 		return fmt.Errorf("error clearing expired mobile credential registration server private keys: %w", err)
+	}
+
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlClearMobileCredentialRegistrationRegistrationPrivateKeys, now); err != nil {
+		return fmt.Errorf("error clearing expired mobile credential registration private keys: %w", err)
 	}
 
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteMobileCredentialRegistrationsStale, cutoff, cutoff); err != nil {

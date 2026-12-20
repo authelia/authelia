@@ -48,14 +48,35 @@ used: the device key with biometrics, the device reauthentication key with biome
 device presence key with a tap. The app creates each one the phone supports. All of them are held in the Secure Enclave
 or Android Keystore, and Authelia stores only their public keys.
 
-Authelia creates one more, a server key, when it shows the QR code. It signs every response the app acts on for that
-device, and no other device shares it. The QR code carries the thumbprint of the key, and the app pins the key at
-registration only if it matches. As the QR code reaches the phone through the browser rather than the phone's own
-connection, an attacker in that connection can not substitute their own key, and the app refuses any later response
-not signed by the pinned key. Authelia stores the server private key encrypted with the
-[storage encryption key](../../../configuration/storage/introduction.md#encryption_key), deletes it with the QR code
+Authelia creates two keys of its own. The first, a registration key, is created with the QR code, which carries its
+thumbprint. It signs only the first response to the app, and the app accepts that response only if it is signed by the
+key the QR code names. As the QR code reaches the phone through the browser rather than the phone's own connection, an
+attacker in that connection can not substitute their own key. Authelia deletes the registration key as soon as the app
+starts the registration, or when the QR code expires or is cancelled.
+
+The second, a server key, is created when the app starts the registration, and is sent to the app in that first signed
+response. It signs every later response the app acts on for that device, no other device shares it, and the app refuses
+any response not signed by it. Authelia stores both private keys encrypted with the
+[storage encryption key](../../../configuration/storage/introduction.md#encryption_key), deletes the server private key
 if the registration does not complete, and deletes it with the device when the device is removed. Registering the
 device again replaces it.
+
+### Post-Quantum Keys
+
+Every key of a registration, the phone's keys and the server key, uses the same algorithm. The app sends the algorithms
+it supports in order of preference when it starts the registration, and Authelia uses the first one it supports:
+
+- `ES256`: ECDSA with the P-256 curve.
+- `ML-DSA-65` and `ML-DSA-87`: the post-quantum ML-DSA signature algorithm, which is designed to resist attacks by
+  quantum computers.
+
+The algorithm is fixed for the life of the registration. A phone which registered with `ES256` keeps using it, and the
+way to move it to a post-quantum key is to remove the device and register it again with an app which prefers ML-DSA.
+
+ML-DSA signatures are much larger than ECDSA ones, so the requests the app makes carry headers of up to about 7 KB. The
+server [read buffer](../../../configuration/prologue/common.md#read) must be at least 8 KB, which the default is, and any
+proxy in front of Authelia must allow header lines of at least 8 KB, and should allow 16 KB. See the
+[proxy integration](../../../integration/proxies/introduction.md#header-size) documentation.
 
 Where the platform supports it, the app also attests to the server that the keys were made by the genuine app on a
 genuine device.

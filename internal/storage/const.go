@@ -66,11 +66,12 @@ const (
 )
 
 const (
-	columnSessionData      = "session_data"
-	columnValue            = "value"
-	columnCode             = "code"
-	columnSecret           = "secret"
-	columnServerPrivateKey = "server_private_key"
+	columnSessionData            = "session_data"
+	columnValue                  = "value"
+	columnCode                   = "code"
+	columnSecret                 = "secret"
+	columnServerPrivateKey       = "server_private_key"
+	columnRegistrationPrivateKey = "registration_private_key"
 )
 
 const (

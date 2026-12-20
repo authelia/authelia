@@ -24,6 +24,10 @@ const (
 )
 
 const (
+	serverBuffersReadMinimum = 8192
+)
+
+const (
 	oidcRefreshTokenGracePeriodMaximum            = time.Second * 10
 	oidcPushedAuthorizationRequestLifespanMinimum = time.Second * 5
 	oidcPushedAuthorizationRequestLifespanLimit   = time.Minute * 10
@@ -921,6 +925,7 @@ const (
 	errFmtServerEndpointsHealthProviderDuplicate         = "server: endpoints: health: option 'providers' has a duplicate value '%s'"
 	errFmtServerEndpointsHealthCacheNegative             = "server: endpoints: health: option 'cache' must be greater than or equal to 0 but it's configured as '%s'"
 	errFmtServerEndpointsHealthDetailedNotVerbose        = "server: endpoints: health: option 'detailed' has no effect unless option 'verbose' is enabled"
+	errFmtServerBuffersReadSmall                         = "server: buffers: option 'read' is configured as '%d' which is less than the recommended minimum of %d bytes, so requests with large headers such as those from mobile credentials using post-quantum keys will be rejected"
 	errFmtServerEndpointsRateLimitsBucketPeriodZero      = "server: endpoints: rate_limits: %s: bucket %d: option 'period' must have a value"
 	errFmtServerEndpointsRateLimitsBucketPeriodTooLow    = "server: endpoints: rate_limits: %s: bucket %d: option 'period' has a value of '%s' but it must be greater than 10 seconds"
 	errFmtServerEndpointsRateLimitsBucketRequestsZero    = "server: endpoints: rate_limits: %s: bucket %d: option 'requests' has a value of '%d' but it must be greater than 1"

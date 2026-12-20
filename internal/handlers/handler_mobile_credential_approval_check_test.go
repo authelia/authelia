@@ -8,8 +8,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -57,20 +55,32 @@ func (e *appTestEnv) begin(opts ...appdevice.Option) (*appdevice.Device, *appdev
 	return d, begin
 }
 
-func appTestSPKI(t *testing.T, key *ecdsa.PublicKey) []byte {
-	spki, err := x509.MarshalPKIXPublicKey(key)
+func appTestSPKI(t *testing.T, key *appdevice.PrivateKey) []byte {
+	spki, err := key.SPKI()
 	require.NoError(t, err)
 
 	return spki
 }
 
-func appTestSign(t *testing.T, key *ecdsa.PrivateKey, message string) string {
-	h := sha256.Sum256([]byte(message))
-
-	sig, err := ecdsa.SignASN1(rand.Reader, key, h[:])
+func appTestSign(t *testing.T, key *appdevice.PrivateKey, message string) string {
+	sig, err := key.Sign(message)
 	require.NoError(t, err)
 
-	return base64.RawURLEncoding.EncodeToString(sig)
+	return sig
+}
+
+func appTestKey(t *testing.T, alg string) *appdevice.PrivateKey {
+	key, err := appdevice.GenerateKey(alg)
+	require.NoError(t, err)
+
+	return key
+}
+
+func appTestPublicKey(t *testing.T, key *mobile.ServerPrivateKey) *appdevice.PublicKey {
+	pub, err := appdevice.NewPublicKey(key.Public())
+	require.NoError(t, err)
+
+	return pub
 }
 
 func TestMobileCredentialShouldReportApprovalCheckMinimum(t *testing.T) {
@@ -136,7 +146,7 @@ func TestMobileCredentialRegistrationShouldStoreExactlyTheApprovalKeysSent(t *te
 
 			for _, level := range mobile.ApprovalChecks() {
 				if key := d.ApprovalKey(level); key != nil {
-					assert.Equal(t, appTestSPKI(t, &key.PublicKey), device.ApprovalKey(level))
+					assert.Equal(t, appTestSPKI(t, key), device.ApprovalKey(level))
 				} else {
 					assert.Nil(t, device.ApprovalKey(level))
 				}
@@ -201,11 +211,11 @@ func TestMobileCredentialRegistrationShouldRefuseApprovalKeysBelowMinimumFromDev
 }
 
 func TestMobileCredentialRegistrationShouldVoidOnUnacceptableApprovalKeys(t *testing.T) {
-	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	raw384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	require.NoError(t, err)
 
-	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
+	p384 := appdevice.NewECDSAPrivateKey(raw384)
+	other := appTestKey(t, appdevice.KeyAlgorithmES256)
 
 	testCases := []struct {
 		name   string
@@ -215,7 +225,7 @@ func TestMobileCredentialRegistrationShouldVoidOnUnacceptableApprovalKeys(t *tes
 		{
 			name: "ShouldVoidNonP256ApprovalKey",
 			tamper: func(t *testing.T, d *appdevice.Device, message string, body map[string]any) {
-				body["device_presence_key"] = base64.RawURLEncoding.EncodeToString(appTestSPKI(t, &p384.PublicKey))
+				body["device_presence_key"] = base64.RawURLEncoding.EncodeToString(appTestSPKI(t, p384))
 				body["device_presence_signature"] = appTestSign(t, p384, message)
 			},
 		},
@@ -479,7 +489,7 @@ func TestMobileCredentialDeviceShouldRefuseUnknownApprovalCheckMinimum(t *testin
 
 		stored := env.storedDevice(d)
 
-		key, err := mobile.ParseServerPrivateKey(stored.ServerKeyID, stored.ServerPrivateKey)
+		key, err := mobile.ParseServerPrivateKey(stored.KeyAlgorithm, stored.ServerKeyID, stored.ServerPrivateKey)
 		require.NoError(t, err)
 
 		forger.key = func() *mobile.ServerPrivateKey { return key }

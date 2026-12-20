@@ -41,7 +41,7 @@ server:
       networks: []
       walk_x_forwarded_for: false
   buffers:
-    read: 4096
+    read: 16384
     write: 4096
   timeouts:
     read: '6s'
@@ -436,6 +436,10 @@ Generally this does not need to be configured for most use cases. See the
 The read and write buffer sizes generally should be the same. This is because when Authelia verifies
 if the user is authorized to visit a URL, it also sends back nearly the same size response as the request. However,
 you're able to tune these individually depending on your needs.
+
+The read buffer is also the maximum size of the request headers, and it defaults to 16384. It must be at least 8192 for
+the [Mobile Credential](../../overview/authentication/mobile-credential/index.md#post-quantum-keys) app using
+post-quantum keys, whose request headers are up to about 7 KB, and a configured value below 8192 logs a warning.
 
 ### Asset Overrides
 

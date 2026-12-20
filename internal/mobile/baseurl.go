@@ -69,7 +69,7 @@ func NewBaseURL(portalURL *url.URL) (string, error) {
 	return b.String(), nil
 }
 
-// QRText builds the QR text for the base URL, registration random and server key thumbprint.
+// QRText builds the QR text for the base URL, registration random and registration key thumbprint.
 func QRText(baseURL, random, thumbprint string) string {
 	return qrScheme + strings.TrimPrefix(baseURL, "https://") + qrPath + random + qrQueryThumbprint + thumbprint
 }

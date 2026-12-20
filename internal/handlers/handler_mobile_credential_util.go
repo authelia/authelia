@@ -36,6 +36,8 @@ const (
 	appErrorInternal       = "internal"
 	appErrorSignInDisabled = "sign_in_disabled"
 
+	appErrorUnsupportedKeyAlgorithm = "unsupported_key_algorithm"
+
 	appResultApproved    = "approved"
 	appResultDenied      = "denied"
 	appResultRejected    = "rejected"
@@ -43,6 +45,7 @@ const (
 	appResultUpdated     = "updated"
 	appResultUnsupported = "unsupported"
 
+	appResultBegun       = "begun"
 	appResultRegistered  = "registered"
 	appResultChallenge   = "challenge"
 	appResultNoChallenge = "none"
@@ -107,12 +110,20 @@ func appWriteJSON(ctx *middlewares.AutheliaCtx, status int, body any) {
 	ctx.SetBody(data)
 }
 
+func appRegistrationPrivateKey(registration *model.MobileCredentialRegistration) (*mobile.ServerPrivateKey, error) {
+	if len(registration.RegistrationPrivateKey) == 0 || !registration.RegistrationKeyID.Valid {
+		return nil, errors.New("the mobile credential registration has no registration private key")
+	}
+
+	return mobile.ParseServerPrivateKey(mobile.KeyAlgorithmES256, registration.RegistrationKeyID.String, registration.RegistrationPrivateKey)
+}
+
 func appRegistrationServerPrivateKey(registration *model.MobileCredentialRegistration) (*mobile.ServerPrivateKey, error) {
-	if len(registration.ServerPrivateKey) == 0 || !registration.ServerKeyID.Valid {
+	if len(registration.ServerPrivateKey) == 0 || !registration.ServerKeyID.Valid || !registration.KeyAlgorithm.Valid {
 		return nil, errors.New("the mobile credential registration has no server private key")
 	}
 
-	return mobile.ParseServerPrivateKey(registration.ServerKeyID.String, registration.ServerPrivateKey)
+	return mobile.ParseServerPrivateKey(registration.KeyAlgorithm.String, registration.ServerKeyID.String, registration.ServerPrivateKey)
 }
 
 func appDeviceServerPrivateKey(device *model.MobileCredential) (*mobile.ServerPrivateKey, error) {
@@ -120,7 +131,26 @@ func appDeviceServerPrivateKey(device *model.MobileCredential) (*mobile.ServerPr
 		return nil, errors.New("the mobile credential has no server private key")
 	}
 
-	return mobile.ParseServerPrivateKey(device.ServerKeyID, device.ServerPrivateKey)
+	return mobile.ParseServerPrivateKey(device.KeyAlgorithm, device.ServerKeyID, device.ServerPrivateKey)
+}
+
+func appBeginClaims(ctx *middlewares.AutheliaCtx, baseURL, registrationURL string, now time.Time) (claims mobile.BeginClaims, err error) {
+	if claims.Issuer, err = mobile.Origin(baseURL); err != nil {
+		return claims, err
+	}
+
+	if claims.JTI, err = mobile.NewID(); err != nil {
+		return claims, err
+	}
+
+	ctx.Logger = ctx.Logger.WithField(appFieldJTI, claims.JTI)
+
+	claims.IssuedAt = now.Unix()
+	claims.ExpiresAt = now.Add(mobile.ResponseLifespan).Unix()
+	claims.Method = fasthttp.MethodPost
+	claims.URL = registrationURL
+
+	return claims, nil
 }
 
 func appDeviceResponseClaims(ctx *middlewares.AutheliaCtx, device *model.MobileCredential, nonce string, now time.Time) (claims mobile.ResponseClaims, err error) {
@@ -382,7 +412,7 @@ func appAuthenticate(ctx *middlewares.AutheliaCtx) (device *model.MobileCredenti
 		return nil, "", false
 	}
 
-	transport, err := mobile.ParseKey(device.DeviceTransportKey)
+	transport, err := mobile.ParseKey(device.KeyAlgorithm, device.DeviceTransportKey)
 	if err != nil {
 		appWriteInternal(ctx, err, "Error occurred parsing the stored mobile credential transport public key")
 
@@ -509,11 +539,11 @@ func (k appApprovalKeys) thumbprint(level string) string {
 	return ""
 }
 
-func (k appApprovalKeys) verify(transport []byte, message string) (reason string) {
+func (k appApprovalKeys) verify(algorithm string, transport []byte, message string) (reason string) {
 	seen := [][]byte{transport}
 
 	for _, key := range k {
-		parsed, err := mobile.ParseKey(key.spki)
+		parsed, err := mobile.ParseKey(algorithm, key.spki)
 		if err != nil {
 			return fmt.Sprintf("the %s approval key is not usable: %s", key.level, err)
 		}
@@ -563,24 +593,35 @@ func appSignInNonceMode(ctx *middlewares.AutheliaCtx, devices []model.MobileCred
 }
 
 func appNoncePreference(body appJSONObject) ([]string, bool) {
-	raw, ok := body["nonce_preference"]
+	preference, ok := appStringList(body, "nonce_preference")
+	if !ok {
+		return nil, false
+	}
+
+	return preference, mobile.IsValidNoncePreference(preference)
+}
+
+// appStringList returns the array of strings at the key, and false when the key is missing or its value is not an
+// array of which every member is a string.
+func appStringList(body appJSONObject, key string) ([]string, bool) {
+	raw, ok := body[key]
 	if !ok {
 		return nil, false
 	}
 
 	var values []json.RawMessage
 
-	if err := json.Unmarshal(raw, &values); err != nil {
+	if err := json.Unmarshal(raw, &values); err != nil || values == nil {
 		return nil, false
 	}
 
-	preference := make([]string, len(values))
+	list := make([]string, len(values))
 
 	for i, value := range values {
-		if err := json.Unmarshal(value, &preference[i]); err != nil || !bytes.HasPrefix(bytes.TrimSpace(value), []byte(`"`)) {
+		if err := json.Unmarshal(value, &list[i]); err != nil || !bytes.HasPrefix(bytes.TrimSpace(value), []byte(`"`)) {
 			return nil, false
 		}
 	}
 
-	return preference, mobile.IsValidNoncePreference(preference)
+	return list, true
 }
