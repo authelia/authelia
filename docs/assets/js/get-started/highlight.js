@@ -6,23 +6,24 @@
 // Chroma's class names so the site's code palette applies, and joined together they are always the original text.
 // Small on purpose: it knows only the shapes of the files this guide writes.
 
-// Scans one line with an ordered list of [sticky regex, class or function returning a class] rules; the first rule
-// that matches at the current position wins, and any character no rule matches is plain text.
+// Takes one token at position i with an ordered list of [sticky regex, class or function returning a class] rules: the
+// first rule that matches wins, and a character no rule matches is plain text. Returns the position after the token.
+const step = (line, rules, i, out) => {
+  for (const [re, cls] of rules) {
+    re.lastIndex = i;
+    const m = re.exec(line);
+    if (!m || m[0].length === 0) continue;
+    out.push([typeof cls === "function" ? cls(m[0], line, i) : cls, m[0]]);
+    return i + m[0].length;
+  }
+  out.push([null, line[i]]);
+  return i + 1;
+};
+
+// Scans one line from start to end, a token at a time.
 const scan = (line, rules, out, start = 0) => {
   let i = start;
-  while (i < line.length) {
-    let matched = false;
-    for (const [re, cls] of rules) {
-      re.lastIndex = i;
-      const m = re.exec(line);
-      if (!m || m[0].length === 0) continue;
-      out.push([typeof cls === "function" ? cls(m[0], line, i) : cls, m[0]]);
-      i += m[0].length;
-      matched = true;
-      break;
-    }
-    if (!matched) out.push([null, line[i++]]);
-  }
+  while (i < line.length) i = step(line, rules, i, out);
   return out;
 };
 
@@ -96,7 +97,39 @@ const caddyfile = (line, out) => {
 const JSON_RULES = [WS, [sticky(/"(?:[^"\\]|\\.)*"/.source), (s, line, i) => (/^\s*:/.test(line.slice(i + s.length)) ? "nt" : "s2")], [sticky(/(?:true|false|null)\b/.source), "kc"], [sticky(/-?\d+(?:\.\d+)?/.source), "m"], [sticky(/[{}[\],:]/.source), "p"]];
 const json = (line, out) => scan(line, JSON_RULES, out);
 
-const LANGUAGES = { yaml, shell, nginx, caddyfile, json };
+// systemd units and drop-ins: [Section] lines, then key=value with the value taken whole.
+const ini = (line, out) => {
+  if (/^\s*[#;]/.test(line)) return out.push(["c", line]);
+  if (/^\[.*\]$/.test(line)) return out.push(["k", line]);
+  const m = line.match(/^([^=\s]+)(=)(.*)$/);
+  if (!m) return out.push([null, line]);
+  out.push(["na", m[1]], ["o", m[2]]);
+  if (m[3]) out.push(["s", m[3]]);
+};
+
+// Nix modules. An indented '' string runs across lines, so whether a line starts inside one carries over to the next.
+const NIX_KEYWORDS = new Set(["let", "in", "with", "inherit", "rec", "if", "then", "else", "import"]);
+const NIX = [WS, [sticky(/#.*/.source), "c"], DQ, [sticky(/(?:true|false|null)(?![\w'-])/.source), "kc"], [sticky(/\d+(?![\w.])/.source), "m"], [sticky(/\.{1,2}\/[\w./-]+|<[\w./-]+>/.source), "l"], [sticky(/[A-Za-z_][\w'-]*(?:\.[A-Za-z_][\w'-]*)*(?=\s*=(?!=))/.source), "na"], [sticky(/=/.source), "o"], [sticky(/\.\.\.|[;:,.{}[\]()@]/.source), "p"], [sticky(/[A-Za-z_][\w'-]*/.source), (w) => (NIX_KEYWORDS.has(w) ? "k" : null)]];
+let nixIndented = false;
+const nix = (line, out, index) => {
+  if (index === 0) nixIndented = false;
+  let i = 0;
+  while (i < line.length) {
+    if (nixIndented) {
+      const end = line.indexOf("''", i);
+      const stop = end === -1 ? line.length : end + 2;
+      out.push(["s2", line.slice(i, stop)]);
+      nixIndented = end === -1;
+      i = stop;
+    } else if (line.startsWith("''", i)) {
+      out.push(["s2", "''"]);
+      nixIndented = true;
+      i += 2;
+    } else i = step(line, NIX, i, out);
+  }
+};
+
+const LANGUAGES = { yaml, shell, nginx, caddyfile, json, ini, nix };
 
 // Returns [class, text] pairs for a whole file; class is null for plain text, and adjacent plain text is merged.
 export function tokens(lang, text) {

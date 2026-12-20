@@ -13,7 +13,8 @@ const data = parse(readFileSync(new URL("../../data/getstarted.yaml", import.met
 data.clients = JSON.parse(readFileSync(new URL("../../data/getstarted_clients.json", import.meta.url), "utf8"));
 const configKeys = JSON.parse(readFileSync(new URL("../../data/configkeys.json", import.meta.url), "utf8"));
 const envs = new Set(configKeys.map((k) => k.env).filter(Boolean));
-const all = combinations(data);
+// Docker combinations: bare-metal has its own tests in bare-metal.test.mjs.
+const all = combinations(data).filter((p) => p.deployment === "docker");
 const yamlFiles = data.files.filter((f) => f.lang === "yaml").map((f) => f.name);
 const config = (picks) => parse(assemble(data, "configuration", picks, {}));
 const compose = (picks) => parse(assemble(data, "compose", picks, {}));
@@ -26,7 +27,8 @@ const find = (overrides) => {
 };
 
 const built = {
-  deployment: ["docker"],
+  deployment: ["docker", "bare-metal"],
+  install: ["debian", "arch", "nixos", "freebsd"],
   proxy: ["traefik", "caddy", "nginx", "envoy"],
   certificates: ["local", "letsencrypt"],
   storage: ["sqlite", "postgres", "mysql"],
@@ -489,4 +491,10 @@ test("envoy matches the envoy guide: the real client address, the trusted scheme
         name,
       );
   }
+});
+
+test("the page places every file the guide can write", () => {
+  const page = readFileSync(new URL("../../content/integration/prologue/get-started.md", import.meta.url), "utf8");
+  const placed = new Set([...page.matchAll(/\{\{< gs-file name="([^"]+)" >\}\}/g)].map((m) => m[1]));
+  for (const file of data.files) assert.ok(placed.has(file.name), file.name);
 });

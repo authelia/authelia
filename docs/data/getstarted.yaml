@@ -5,9 +5,10 @@
 # The get started guide's choices and files. Each file is the matching pieces joined in order; a piece's `when` lists
 # the choices it applies to (an empty `when` always applies). Placeholders are @name@, or @name:format@ to escape the
 # value for where it lands (see FORMATS in assets/js/get-started/assemble.js). Choices with `available: false` are
-# hidden until they work end to end. Axes with `row: 'users'` show in the picker's second row and `row: 'oidc'` in its
-# third, above the client chooser; `wide: true` ones take two of its three columns. Pieces are YAML and shell indented
-# as they appear in their own file, so the indentation and line length rules can't apply to them.
+# hidden until they work end to end. The picker shows its rows in order: the axes with no `row`, then `row: 'proxy'`,
+# 'data', 'users' and 'oidc', which sits above the client chooser; `wide: true` axes take two of its three columns.
+# Pieces are YAML and shell indented as they appear in their own file, so the indentation and line length rules can't
+# apply to them.
 # yamllint disable rule:indentation rule:line-length
 ---
 axes:
@@ -15,30 +16,32 @@ axes:
     label: 'Deployment'
     choices:
       - {value: 'docker', label: 'Docker', available: true}
-      - {value: 'bare-metal', label: 'Bare-metal', available: false}
+      - {value: 'bare-metal', label: 'Bare-metal', available: true}
   - name: 'install'
     label: 'Install method'
     requires: {deployment: ['bare-metal']}
     choices:
-      - {value: 'debian', label: 'Debian / Ubuntu (APT)', available: false}
-      - {value: 'arch', label: 'Arch Linux', available: false}
-      - {value: 'nix', label: 'Nix', available: false}
-      - {value: 'freebsd', label: 'FreeBSD', available: false}
-      - {value: 'binary', label: 'Binary with systemd', available: false}
+      - {value: 'debian', label: 'Debian / Ubuntu', available: true}
+      - {value: 'arch', label: 'Arch Linux', available: true}
+      - {value: 'nixos', label: 'NixOS', available: true}
+      - {value: 'freebsd', label: 'FreeBSD', available: true}
   - name: 'proxy'
     label: 'Proxy'
+    row: 'proxy'
     choices:
-      - {value: 'traefik', label: 'Traefik', available: true}
+      - {value: 'traefik', label: 'Traefik', available: true, requires: {deployment: ['docker']}}
       - {value: 'caddy', label: 'Caddy', available: true}
       - {value: 'envoy', label: 'Envoy', available: true, requires: {deployment: ['docker']}}
       - {value: 'nginx', label: 'NGINX', available: true}
   - name: 'certificates'
     label: 'Certificates'
+    row: 'proxy'
     choices:
       - {value: 'local', label: 'Self-Signed', available: true}
       - {value: 'letsencrypt', label: "Let's Encrypt", available: true}
   - name: 'storage'
     label: 'Storage'
+    row: 'data'
     wide: true
     choices:
       - {value: 'sqlite', label: 'SQLite', available: true}
@@ -49,21 +52,25 @@ axes:
     row: 'users'
     choices:
       - {value: 'file', label: 'File', available: true}
-      - {value: 'lldap', label: 'LLDAP', available: true}
-      - {value: 'openldap', label: 'OpenLDAP', available: true}
+      - value: 'lldap'
+        label: 'LLDAP'
+        available: true
+        requires: [{deployment: ['docker']}, {install: ['arch', 'nixos', 'freebsd']}]
+      - {value: 'openldap', label: 'OpenLDAP', available: true, requires: [{deployment: ['docker']}, {install: ['debian']}]}
   - name: 'ldapui'
     label: 'LDAP web UI'
     row: 'users'
     wide: true
     requires: {users: ['openldap']}
     choices:
-      - {value: 'phpldapadmin', label: 'phpLDAPadmin', available: true}
+      - {value: 'phpldapadmin', label: 'phpLDAPadmin', available: true, requires: {deployment: ['docker']}}
       - {value: 'lam', label: 'LDAP Account Manager', available: true}
   - name: 'sessions'
     label: 'Sessions'
+    row: 'data'
     choices:
       - {value: 'internal', label: 'Internal', available: true}
-      - {value: 'redis', label: 'Redis cache', available: true}
+      - {value: 'redis', label: 'Redis', available: true}
   - name: 'oidc'
     label: 'OpenID Connect'
     row: 'oidc'
@@ -81,51 +88,277 @@ values:
   - {name: 'email', label: 'Email', default: 'john@example.com'}
   - {name: 'oidc-client-id', label: 'OIDC client ID', default: '', when: {oidc: ['on']}}
 
+## Values that follow from the picks, such as where a file lives on the chosen system: the first entry whose `when`
+## matches wins.
+derived:
+  authelia-address:
+    - {when: {deployment: ['docker']}, value: 'tcp://:9091'}
+    - {when: {deployment: ['bare-metal']}, value: 'tcp://127.0.0.1:9091'}
+  authelia-upstream:
+    - {when: {deployment: ['docker']}, value: 'authelia:9091'}
+    - {when: {deployment: ['bare-metal']}, value: '127.0.0.1:9091'}
+  authelia-data:
+    - {when: {deployment: ['docker']}, value: '/config'}
+    - {when: {install: ['debian', 'arch']}, value: '/var/lib/authelia'}
+    - {when: {install: ['nixos']}, value: '/var/lib/authelia-main'}
+    - {when: {install: ['freebsd']}, value: '/var/db/authelia'}
+  authelia-config:
+    - {when: {deployment: ['docker']}, value: '/config'}
+    - {when: {install: ['debian', 'arch']}, value: '/etc/authelia'}
+    - {when: {install: ['nixos']}, value: '/var/lib/authelia-main'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/authelia'}
+  secrets:
+    - {when: {deployment: ['docker']}, value: 'secrets'}
+    - {when: {install: ['debian', 'arch']}, value: '/var/lib/authelia/secrets'}
+    - {when: {install: ['nixos']}, value: '/etc/authelia/secrets'}
+    - {when: {install: ['freebsd']}, value: '/var/db/authelia/secrets'}
+  users-file:
+    - {when: {deployment: ['docker']}, value: 'authelia/users_database.yml'}
+    - {when: {install: ['debian', 'arch']}, value: '/etc/authelia/users_database.yml'}
+    - {when: {install: ['nixos']}, value: '/var/lib/authelia-main/users_database.yml'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/authelia/users_database.yml'}
+  certs:
+    - {when: {deployment: ['docker']}, value: 'certs'}
+    - {when: {install: ['debian', 'arch', 'nixos']}, value: '/etc/ssl/authelia'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/ssl/authelia'}
+  proxy-certs:
+    - {when: {deployment: ['docker']}, value: '/certs'}
+    - {when: {install: ['debian', 'arch']}, value: '/etc/ssl/authelia'}
+    - {when: {install: ['nixos'], proxy: ['nginx']}, value: '/run/credentials/nginx.service'}
+    - {when: {install: ['nixos'], proxy: ['caddy']}, value: '/run/credentials/caddy.service'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/ssl/authelia'}
+  host-postgres:
+    - {when: {deployment: ['docker']}, value: 'postgres'}
+    - {when: {deployment: ['bare-metal']}, value: '127.0.0.1'}
+  host-mysql:
+    - {when: {deployment: ['docker']}, value: 'mysql'}
+    - {when: {deployment: ['bare-metal']}, value: '127.0.0.1'}
+  host-redis:
+    - {when: {deployment: ['docker']}, value: 'redis'}
+    - {when: {deployment: ['bare-metal']}, value: '127.0.0.1'}
+  host-lldap:
+    - {when: {deployment: ['docker']}, value: 'lldap'}
+    - {when: {deployment: ['bare-metal']}, value: '127.0.0.1'}
+  lldap-data:
+    - {when: {install: ['arch']}, value: '/var/lib/lldap/data'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/lldap_server'}
+  lldap-address:
+    - {when: {deployment: ['docker']}, value: 'ldap://lldap:3890'}
+    - {when: {deployment: ['bare-metal']}, value: 'ldap://127.0.0.1:3890'}
+  www:
+    - {when: {install: ['debian', 'arch', 'nixos']}, value: '/var/www'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/www'}
+  nginx-dir:
+    - {when: [{deployment: ['docker']}, {install: ['debian', 'arch', 'nixos']}], value: '/etc/nginx'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/nginx'}
+  nginx-user:
+    - {when: {install: ['arch']}, value: 'http'}
+    - {when: {install: ['freebsd']}, value: 'www'}
+  caddy-dir:
+    - {when: {install: ['debian', 'arch']}, value: '/etc/caddy'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/caddy'}
+  letsencrypt:
+    - {when: [{deployment: ['docker']}, {install: ['debian', 'arch']}], value: '/etc/letsencrypt'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/letsencrypt'}
+  restart-nginx:
+    - {when: {install: ['debian', 'arch']}, value: 'systemctl restart nginx'}
+    - {when: {install: ['freebsd']}, value: 'service nginx restart'}
+  reload-nginx:
+    - {when: {install: ['debian', 'arch']}, value: 'systemctl reload nginx'}
+    - {when: {install: ['freebsd']}, value: 'service nginx reload'}
+
 files:
   - name: 'setup'
     path: 'setup.sh'
     lang: 'shell'
     pieces:
-      - when: {}
+      - when: [{deployment: ['docker']}, {install: ['debian', 'arch', 'nixos']}]
         text: |
           #!/usr/bin/env bash
           set -euo pipefail
+      - when: {install: ['freebsd']}
+        text: |
+          #!/bin/sh
+          set -eu
+      - when: {deployment: ['docker']}
+        text: |
           mkdir -p authelia secrets
           [ -f .env ] || printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
+      - when: {install: ['debian', 'arch', 'nixos']}
+        text: |
+          [ "$(id -u)" -eq 0 ] || { echo 'Run this with sudo: sudo bash setup.sh' >&2; exit 1; }
+      - when: {install: ['freebsd']}
+        text: |
+          [ "$(id -u)" -eq 0 ] || { echo 'Run this as root: sh setup.sh' >&2; exit 1; }
+      - when: {install: ['debian']}
+        text: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y ca-certificates curl gnupg
+          curl -fsSL https://www.authelia.com/keys/authelia-security.gpg -o /usr/share/keyrings/authelia-security.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/authelia-security.gpg] https://apt.authelia.com stable main" \
+            > /etc/apt/sources.list.d/authelia.list
+      - when: {install: ['debian'], proxy: ['nginx']}
+        text: |
+          curl -fsSL https://nginx.org/keys/nginx_signing.key | gpg --dearmor --yes -o /usr/share/keyrings/nginx-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/nginx-archive-keyring.gpg] https://nginx.org/packages/mainline/$(sed -n 's/^ID=//p' /etc/os-release) $(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release) nginx" \
+            > /etc/apt/sources.list.d/nginx.list
+          printf 'Package: *\nPin: origin nginx.org\nPin: release o=nginx\nPin-Priority: 900\n' > /etc/apt/preferences.d/99nginx
+      - when: {install: ['debian'], proxy: ['caddy']}
+        text: |
+          curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+          curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+          chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+      - {when: {install: ['debian']}, text: "apt-get update\napt-get install -y authelia"}
+      - {when: {install: ['debian'], proxy: ['nginx']}, text: ' nginx'}
+      - {when: {install: ['debian'], proxy: ['caddy']}, text: ' caddy'}
+      - {when: {install: ['debian'], storage: ['postgres']}, text: ' postgresql'}
+      - {when: {install: ['debian'], storage: ['mysql']}, text: ' mariadb-server'}
+      - {when: {install: ['debian'], sessions: ['redis']}, text: ' redis-server'}
+      - {when: {install: ['debian'], ldapui: ['lam']}, text: ' php-fpm ldap-account-manager jq'}
+      - {when: {install: ['debian'], proxy: ['nginx'], certificates: ['letsencrypt']}, text: ' certbot'}
+      - {when: {install: ['debian']}, text: "\n"}
+      - {when: {install: ['arch']}, text: 'pacman -Syu --noconfirm --needed base-devel git curl jq'}
+      - {when: {install: ['arch'], proxy: ['nginx']}, text: ' nginx-mainline'}
+      - {when: {install: ['arch'], proxy: ['caddy']}, text: ' caddy'}
+      - {when: {install: ['arch'], storage: ['postgres']}, text: ' postgresql'}
+      - {when: {install: ['arch'], storage: ['mysql']}, text: ' mariadb'}
+      - {when: {install: ['arch'], sessions: ['redis']}, text: ' valkey'}
+      - {when: {install: ['arch'], proxy: ['nginx'], certificates: ['letsencrypt']}, text: ' certbot'}
+      - {when: {install: ['arch']}, text: "\n"}
+      - {when: {install: ['freebsd']}, text: 'pkg install -y authelia'}
+      - {when: {install: ['freebsd'], proxy: ['nginx']}, text: ' nginx'}
+      - {when: {install: ['freebsd'], proxy: ['caddy']}, text: ' caddy'}
+      - {when: {install: ['freebsd'], storage: ['postgres']}, text: ' postgresql18-server'}
+      - {when: {install: ['freebsd'], storage: ['mysql']}, text: ' mariadb118-server'}
+      - {when: {install: ['freebsd'], sessions: ['redis']}, text: ' redis'}
+      - {when: {install: ['freebsd'], users: ['lldap']}, text: ' lldap curl jq'}
+      - {when: {install: ['freebsd'], proxy: ['nginx'], certificates: ['letsencrypt']}, text: ' py312-certbot'}
+      - {when: {install: ['freebsd']}, text: "\n"}
+      - {when: {install: ['freebsd']}, text: "sysrc authelia_enable=YES authelia_env_file=/usr/local/etc/authelia.env\n"}
+      - {when: {install: ['freebsd'], proxy: ['nginx']}, text: "sysrc nginx_enable=YES\n"}
+      - {when: {install: ['freebsd'], proxy: ['caddy']}, text: "sysrc caddy_enable=YES\n"}
+      - {when: {install: ['freebsd'], users: ['lldap']}, text: "sysrc lldap_enable=YES lldap_env_file=/usr/local/etc/lldap.env\n"}
+      - {when: {install: ['freebsd'], proxy: ['nginx'], certificates: ['letsencrypt']}, text: "sysrc -f /etc/periodic.conf weekly_certbot_enable=YES\n"}
+      - when: {install: ['arch']}
+        text: |
+          ## Builds and installs a package from the AUR as the account that ran sudo, as makepkg refuses to run as root.
+          aur() {
+            [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != root ] || { echo 'Run this with sudo from your own account: makepkg refuses to build as root.' >&2; exit 1; }
+            if ! pacman -Q "$1" > /dev/null 2>&1; then
+              dir="$(runuser -u "${SUDO_USER}" -- mktemp -d)"
+              runuser -u "${SUDO_USER}" -- git clone "https://aur.archlinux.org/$1.git" "${dir}"
+              (cd "${dir}" && runuser -u "${SUDO_USER}" -- makepkg --noconfirm)
+              pacman -U --noconfirm "${dir}"/*.pkg.tar.zst
+              rm -rf "${dir}"
+            fi
+          }
+          aur authelia-bin
+      - {when: {install: ['arch'], users: ['lldap']}, text: "aur lldap-bin\n"}
+      - when: {install: ['arch', 'freebsd'], proxy: ['nginx']}
+        text: |
+          install -d @nginx-dir@/conf.d @nginx-dir@/snippets
+          cat > @nginx-dir@/nginx.conf <<'EOF'
+          user @nginx-user@;
+          worker_processes auto;
+
+          events {
+              worker_connections 1024;
+          }
+
+          http {
+              include mime.types;
+              default_type application/octet-stream;
+              sendfile on;
+              include @nginx-dir@/conf.d/*.conf;
+          }
+          EOF
+      - when: {install: ['arch'], proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |
+          cat > /etc/systemd/system/certbot-renew.service <<'EOF'
+          [Unit]
+          Description=Renew Let's Encrypt certificates
+
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/certbot renew --quiet
+          EOF
+          cat > /etc/systemd/system/certbot-renew.timer <<'EOF'
+          [Unit]
+          Description=Renew Let's Encrypt certificates twice a day
+
+          [Timer]
+          OnCalendar=*-*-* 00,12:00:00
+          RandomizedDelaySec=1h
+          Persistent=true
+
+          [Install]
+          WantedBy=timers.target
+          EOF
+          systemctl daemon-reload
+          systemctl enable --now certbot-renew.timer
+      - when: {install: ['nixos']}
+        text: |
+          AUTHELIA="$(nix-build '<nixpkgs>' -A authelia --no-out-link)/bin/authelia"
+          authelia() {
+            "${AUTHELIA}" "$@"
+          }
+          install -d -m 0700 /etc/authelia/secrets /var/lib/authelia-main
+      - when: {install: ['debian', 'arch']}
+        text: |
+          install -d -m 0750 -o authelia -g authelia /var/lib/authelia
+          install -d -m 0700 -o authelia -g authelia /var/lib/authelia/secrets
+      - when: {install: ['freebsd']}
+        text: |
+          install -d -m 0700 /var/db/authelia /var/db/authelia/secrets
+          install -d /usr/local/etc/authelia
+      - when: {deployment: ['bare-metal']}
+        text: |
+          install -d @www@/secure
+          [ -f @www@/secure/index.html ] || echo '<!DOCTYPE html><title>Secure</title><p>You are logged in.</p>' > @www@/secure/index.html
       - when: {proxy: ['traefik']}
         text: |
           mkdir -p traefik
       - when: {proxy: ['traefik'], certificates: ['letsencrypt']}
         text: |
           mkdir -p data/traefik
-      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+      - when: [{deployment: ['docker'], proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
         text: |
           mkdir -p data/letsencrypt
-      - when: {proxy: ['caddy']}
+      - when: {deployment: ['docker'], proxy: ['caddy']}
         text: |
           mkdir -p caddy
-      - when: {proxy: ['nginx']}
+      - when: {deployment: ['docker'], proxy: ['nginx']}
         text: |
           mkdir -p nginx/conf.d nginx/snippets
       - when: {proxy: ['envoy']}
         text: |
           mkdir -p envoy
-      - when: {users: ['lldap']}
+      - when: {deployment: ['docker'], users: ['lldap']}
         text: |
           mkdir -p lldap/bootstrap/user-configs
-      - when: {users: ['openldap']}
+      - when: {deployment: ['docker'], users: ['openldap']}
         text: |
           mkdir -p openldap/ldif
-      - when: {}
+      - when: {deployment: ['docker']}
         text: |
           authelia() {
             docker run --rm -u "$(id -u):$(id -g)" -v "${PWD}:/work" -w /work --entrypoint authelia \
               'authelia/authelia:4.40.0' "$@"
           }
+      - when: [{deployment: ['docker']}, {install: ['debian', 'arch', 'nixos']}]
+        text: |
           secret() {
-            [ -f "secrets/$1" ] || authelia crypto rand --length 64 --charset alphanumeric --file "secrets/$1" "${@:2}"
+            [ -f "@secrets@/$1" ] || authelia crypto rand --length 64 --charset alphanumeric --file "@secrets@/$1" "${@:2}"
           }
-      - when: {users: ['file', 'lldap', 'openldap']}
+      - when: {install: ['freebsd']}
+        text: |
+          secret() {
+            name="$1"
+            shift
+            [ -f "@secrets@/${name}" ] || authelia crypto rand --length 64 --charset alphanumeric --file "@secrets@/${name}" "$@"
+          }
+      - when: [{deployment: ['docker'], users: ['file', 'lldap', 'openldap']}, {install: ['debian', 'arch', 'nixos'], users: ['file', 'lldap', 'openldap']}]
         text: |
           password() {
             local value
@@ -134,10 +367,21 @@ files:
             [ -n "${value}" ] || { echo 'The password must not be empty.' >&2; return 1; }
             printf '%s' "${value}"
           }
+      - when: {install: ['freebsd'], users: ['file', 'lldap']}
+        text: |
+          password() {
+            printf 'Choose a password for %s: ' "$1" >&2
+            if [ -t 0 ]; then stty -echo; fi
+            read -r value || value=''
+            if [ -t 0 ]; then stty echo; fi
+            echo >&2
+            [ -n "${value}" ] || { echo 'The password must not be empty.' >&2; return 1; }
+            printf '%s' "${value}"
+          }
       - when: {certificates: ['local']}
         text: |
-          mkdir -p certs
-          [ -f certs/public.crt ] || authelia crypto certificate rsa generate --directory certs \
+          mkdir -p @certs@
+          [ -f @certs@/public.crt ] || authelia crypto certificate rsa generate --directory @certs@ \
             --common-name '@domain@' --sans '@domain@,*.@domain@'
       - when: {}
         text: |
@@ -157,7 +401,7 @@ files:
             sed -n 's/^Digest: //p' <<< "${hash}" > secrets/OIDC_CLIENT_SECRET_DIGEST
             chmod 600 secrets/OIDC_CLIENT_SECRET secrets/OIDC_CLIENT_SECRET_DIGEST
           fi
-      - when: {storage: ['postgres']}
+      - when: [{deployment: ['docker'], storage: ['postgres']}, {install: ['debian', 'arch', 'freebsd'], storage: ['postgres']}]
         text: |
           secret POSTGRES_PASSWORD --mode-files 0644
       - when: {storage: ['mysql']}
@@ -172,12 +416,19 @@ files:
           secret LLDAP_KEY_SEED --mode-files 0644
           secret LLDAP_ADMIN_PASSWORD --mode-files 0644
           secret LDAP_AUTHELIA_PASSWORD
-          if [ ! -f secrets/USER_PASSWORD ]; then
+          if [ ! -f @secrets@/USER_PASSWORD ]; then
             PASSWORD="$(password '@username@')"
-            (umask 077 && printf '%s' "${PASSWORD}" > secrets/USER_PASSWORD)
+            (umask 077 && printf '%s' "${PASSWORD}" > @secrets@/USER_PASSWORD)
             unset PASSWORD
           fi
-      - when: {users: ['openldap']}
+      - when: {install: ['freebsd'], users: ['lldap']}
+        text: |
+          ## LLDAP runs as ldap: let it read its own three secrets and none of the others.
+          chmod 0600 @secrets@/*
+          chgrp ldap @authelia-data@ @secrets@ @secrets@/LLDAP_JWT_SECRET @secrets@/LLDAP_KEY_SEED @secrets@/LLDAP_ADMIN_PASSWORD
+          chmod 0640 @secrets@/LLDAP_JWT_SECRET @secrets@/LLDAP_KEY_SEED @secrets@/LLDAP_ADMIN_PASSWORD
+          chmod 0710 @authelia-data@ @secrets@
+      - when: {deployment: ['docker'], users: ['openldap']}
         text: |
           ldaphash() {
             docker run --rm -i --entrypoint sh 'osixia/openldap:2.6.15' -c \
@@ -213,16 +464,16 @@ files:
           EOF
             unset PASSWORD HASH
           fi
-      - when: {ldapui: ['lam']}
+      - when: {deployment: ['docker'], ldapui: ['lam']}
         text: |
           [ -f secrets/lam.env ] || (umask 077 && printf "LAM_PASSWORD='%s'\n" "$(authelia crypto rand --length 32 --charset alphanumeric | sed 's/^Random Value: //')" > secrets/lam.env)
       - when: {users: ['file']}
         text: |
-          if [ ! -f authelia/users_database.yml ]; then
+          if [ ! -f @users-file@ ]; then
             PASSWORD="$(password '@username@')"
             DIGEST="$(authelia crypto hash generate argon2 --password "${PASSWORD}" | sed -n 's/^Digest: //p')"
             [ -n "${DIGEST}" ]
-            cat > authelia/users_database.yml <<EOF
+            cat > @users-file@ <<EOF
           users:
             '@username@':
               disabled: false
@@ -234,9 +485,163 @@ files:
           EOF
             unset PASSWORD DIGEST
           fi
+      - when: {install: ['debian'], users: ['openldap']}
+        text: |
+          secret OPENLDAP_ADMIN_PASSWORD
+          secret LDAP_AUTHELIA_PASSWORD
+          debconf-set-selections <<EOF
+          slapd slapd/domain string @domain@
+          slapd shared/organization string @domain@
+          slapd slapd/password1 password $(cat /var/lib/authelia/secrets/OPENLDAP_ADMIN_PASSWORD)
+          slapd slapd/password2 password $(cat /var/lib/authelia/secrets/OPENLDAP_ADMIN_PASSWORD)
+          EOF
+          apt-get install -y slapd ldap-utils
+          suffix="$(ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b 'olcDatabase={1}mdb,cn=config' -s base olcSuffix | sed -n 's/^olcSuffix: //p')"
+          [ "${suffix}" = '@domain-dn@' ] || { echo "slapd already serves ${suffix}: remove it with 'apt-get purge slapd' and run this again to use @domain-dn@." >&2; exit 1; }
+          ## Let Authelia change passwords, for password resets.
+          ldapmodify -Q -Y EXTERNAL -H ldapi:/// > /dev/null <<EOF
+          dn: olcDatabase={1}mdb,cn=config
+          changetype: modify
+          delete: olcAccess
+          olcAccess: {0}
+          -
+          add: olcAccess
+          olcAccess: {0}to attrs=userPassword by dn.exact="cn=authelia,@domain-dn@" write by self write by anonymous auth by * none
+          EOF
+          if ! ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b 'cn=admins,ou=groups,@domain-dn@' -s base dn > /dev/null 2>&1; then
+            PASSWORD="$(password '@username@')"
+            HASH="$(printf '%s' "${PASSWORD}" | slappasswd -T /dev/stdin)"
+            AUTHELIA="$(slappasswd -T /var/lib/authelia/secrets/LDAP_AUTHELIA_PASSWORD)"
+            ldapadd -x -H ldapi:/// -D 'cn=admin,@domain-dn@' -y /var/lib/authelia/secrets/OPENLDAP_ADMIN_PASSWORD > /dev/null <<EOF
+          dn: ou=users,@domain-dn@
+          objectClass: organizationalUnit
+          ou: users
+
+          dn: ou=groups,@domain-dn@
+          objectClass: organizationalUnit
+          ou: groups
+
+          dn: cn=authelia,@domain-dn@
+          objectClass: organizationalRole
+          objectClass: simpleSecurityObject
+          cn: authelia
+          userPassword: ${AUTHELIA}
+
+          dn: uid=@username@,ou=users,@domain-dn@
+          objectClass: inetOrgPerson
+          uid: @username@
+          cn: @displayname:heredoc@
+          sn: @displayname:heredoc@
+          displayName: @displayname:heredoc@
+          mail: @email:heredoc@
+          userPassword: ${HASH}
+
+          dn: cn=admins,ou=groups,@domain-dn@
+          objectClass: groupOfNames
+          cn: admins
+          member: uid=@username@,ou=users,@domain-dn@
+          EOF
+            unset PASSWORD HASH AUTHELIA
+          fi
+      - when: {install: ['debian'], ldapui: ['lam']}
+        text: |
+          secret LAM_PASSWORD
+          sed -i 's|^listen = .*|listen = /run/php/php-fpm.sock|' /etc/php/*/fpm/pool.d/www.conf
+          systemctl restart 'php*-fpm.service'
+      - {when: {install: ['debian'], ldapui: ['lam'], proxy: ['nginx']}, text: "usermod -aG www-data nginx\n"}
+      - {when: {install: ['debian'], ldapui: ['lam'], proxy: ['caddy']}, text: "usermod -aG www-data caddy\n"}
+      - when: {install: ['debian'], ldapui: ['lam']}
+        text: |
+          ## Point LAM at the directory and replace its default password, 'lam', the first time.
+          if jq -e '.Admins == "cn=Manager,dc=my-domain,dc=com"' /var/lib/ldap-account-manager/config/lam.conf > /dev/null; then
+            salt="$(authelia crypto rand --length 16 --charset alphanumeric | sed 's/^Random Value: //')"
+            hash="{CRYPT-SHA512}$(openssl passwd -6 -salt "${salt}" -stdin < /var/lib/authelia/secrets/LAM_PASSWORD) $(printf '%s' "${salt}" | base64)"
+            jq --arg dn '@domain-dn@' --arg pw "${hash}" '.ServerURL = "ldapi:///" | .Admins = "cn=admin,\($dn)"
+              | .Passwd = $pw | .loginSearchSuffix = $dn | .toolSettings.treeViewSuffix = $dn
+              | .typeSettings.suffix_user = "ou=users,\($dn)" | .typeSettings.modules_user = "inetOrgPerson"
+              | .typeSettings.attr_user = "#uid;#cn;#mail" | .typeSettings.suffix_group = "ou=groups,\($dn)"
+              | .typeSettings.modules_group = "groupOfNames" | .typeSettings.attr_group = "#cn;#description"' \
+              /var/lib/ldap-account-manager/config/lam.conf > /tmp/lam.conf
+            jq --arg pw "${hash}" '.password = $pw' /etc/ldap-account-manager/config.cfg > /tmp/config.cfg
+            install -m 0600 -o www-data -g root /tmp/lam.conf /var/lib/ldap-account-manager/config/lam.conf
+            install -m 0600 -o www-data -g root /tmp/config.cfg /etc/ldap-account-manager/config.cfg
+            rm -f /tmp/lam.conf /tmp/config.cfg
+          elif [ $? -ne 1 ]; then
+            echo "Could not read LAM's configuration in /var/lib/ldap-account-manager/config/lam.conf." >&2
+            exit 1
+          fi
+      - when: {install: ['arch'], storage: ['postgres']}
+        text: |
+          [ -f /var/lib/postgres/data/PG_VERSION ] || runuser -u postgres -- initdb -D /var/lib/postgres/data --auth-local=peer --auth-host=scram-sha-256
+          systemctl enable --now postgresql
+      - when: {install: ['debian', 'arch'], storage: ['postgres']}
+        text: |
+          runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 -v password="$(cat /var/lib/authelia/secrets/POSTGRES_PASSWORD)" <<'EOF'
+          SELECT 'CREATE ROLE authelia LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authelia')\gexec
+          ALTER ROLE authelia PASSWORD :'password';
+          SELECT 'CREATE DATABASE authelia OWNER authelia' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'authelia')\gexec
+          EOF
+      - when: {install: ['freebsd'], storage: ['postgres']}
+        text: |
+          sysrc postgresql_enable=YES postgresql_initdb_flags='--encoding=utf-8 --lc-collate=C --auth-local=peer --auth-host=scram-sha-256'
+          [ -d /var/db/postgres/data18 ] || service postgresql initdb
+          service postgresql restart
+          su postgres -c "psql -q -v ON_ERROR_STOP=1 -v password=$(cat @secrets@/POSTGRES_PASSWORD)" <<'EOF'
+          SELECT 'CREATE ROLE authelia LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'authelia')\gexec
+          ALTER ROLE authelia PASSWORD :'password';
+          SELECT 'CREATE DATABASE authelia OWNER authelia' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'authelia')\gexec
+          EOF
+      - when: {install: ['arch'], storage: ['mysql']}
+        text: |
+          [ -d /var/lib/mysql/mysql ] || mariadb-install-db --user=mysql --basedir=/usr --datadir=/var/lib/mysql
+          systemctl enable --now mariadb
+      - when: {install: ['freebsd'], storage: ['mysql']}
+        text: |
+          sysrc mysql_enable=YES
+          service mysql-server restart
+      - when: {install: ['debian', 'arch', 'freebsd'], storage: ['mysql']}
+        text: |
+          mariadb <<EOF
+          CREATE DATABASE IF NOT EXISTS authelia;
+          CREATE USER IF NOT EXISTS 'authelia'@'127.0.0.1';
+          ALTER USER 'authelia'@'127.0.0.1' IDENTIFIED BY '$(cat @secrets@/MYSQL_PASSWORD)';
+          GRANT ALL PRIVILEGES ON authelia.* TO 'authelia'@'127.0.0.1';
+          EOF
+      - when: {install: ['debian'], sessions: ['redis']}
+        text: |
+          (umask 027 && printf 'requirepass %s\n' "$(cat /var/lib/authelia/secrets/REDIS_PASSWORD)" > /etc/redis/authelia.conf)
+          chgrp redis /etc/redis/authelia.conf
+          grep -qxF 'include /etc/redis/authelia.conf' /etc/redis/redis.conf || echo 'include /etc/redis/authelia.conf' >> /etc/redis/redis.conf
+          systemctl restart redis-server
+      - when: {install: ['arch'], sessions: ['redis']}
+        text: |
+          (umask 027 && printf 'requirepass %s\n' "$(cat /var/lib/authelia/secrets/REDIS_PASSWORD)" > /etc/valkey/authelia.conf)
+          chgrp valkey /etc/valkey/authelia.conf
+          grep -qxF 'include /etc/valkey/authelia.conf' /etc/valkey/valkey.conf || echo 'include /etc/valkey/authelia.conf' >> /etc/valkey/valkey.conf
+          systemctl enable valkey
+          systemctl restart valkey
+      - when: {install: ['freebsd'], sessions: ['redis']}
+        text: |
+          sysrc redis_enable=YES
+          (umask 027 && printf 'requirepass %s\n' "$(cat @secrets@/REDIS_PASSWORD)" > /usr/local/etc/redis-authelia.conf)
+          chgrp redis /usr/local/etc/redis-authelia.conf
+          grep -qxF 'include /usr/local/etc/redis-authelia.conf' /usr/local/etc/redis.conf || echo 'include /usr/local/etc/redis-authelia.conf' >> /usr/local/etc/redis.conf
+          service redis restart
+      - when: {install: ['debian', 'arch'], users: ['file']}
+        text: |
+          chown authelia:authelia /etc/authelia/users_database.yml
+          chmod 0640 /etc/authelia/users_database.yml
+      - when: {install: ['debian', 'arch'], certificates: ['local'], proxy: ['caddy']}
+        text: |
+          chgrp caddy /etc/ssl/authelia/private.pem
+          chmod 0640 /etc/ssl/authelia/private.pem
+      - when: {install: ['debian', 'arch']}
+        text: |
+          chown -R authelia:authelia /var/lib/authelia
 
   - name: 'compose'
     path: 'compose.yml'
+    when: {deployment: ['docker']}
     lang: 'yaml'
     pieces:
       - when: {}
@@ -624,6 +1029,7 @@ files:
 
   - name: 'traefik'
     path: 'traefik/certificates.yml'
+    when: {deployment: ['docker']}
     lang: 'yaml'
     pieces:
       - when: {proxy: ['traefik'], certificates: ['local']}
@@ -654,10 +1060,10 @@ files:
           @subdomain-authelia@.@domain@ {
       - when: {proxy: ['caddy'], certificates: ['local']}
         text: |2
-          	tls /certs/public.crt /certs/private.pem
+          	tls @proxy-certs@/public.crt @proxy-certs@/private.pem
       - when: {proxy: ['caddy']}
         text: |2
-          	reverse_proxy authelia:9091
+          	reverse_proxy @authelia-upstream@
           }
       - when: {proxy: ['caddy']}
         text: |2
@@ -665,14 +1071,21 @@ files:
           secure.@domain@ {
       - when: {proxy: ['caddy'], certificates: ['local']}
         text: |2
-          	tls /certs/public.crt /certs/private.pem
+          	tls @proxy-certs@/public.crt @proxy-certs@/private.pem
       - when: {proxy: ['caddy']}
         text: |2
-          	forward_auth authelia:9091 {
+          	forward_auth @authelia-upstream@ {
           		uri /api/authz/forward-auth
           		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
           	}
+      - when: {deployment: ['docker'], proxy: ['caddy']}
+        text: |2
           	reverse_proxy secure:80
+          }
+      - when: {deployment: ['bare-metal'], proxy: ['caddy']}
+        text: |2
+          	root * @www@/secure
+          	file_server
           }
       - when: {proxy: ['caddy'], users: ['lldap']}
         text: |2
@@ -680,65 +1093,94 @@ files:
           lldap.@domain@ {
       - when: {proxy: ['caddy'], certificates: ['local'], users: ['lldap']}
         text: |2
-          	tls /certs/public.crt /certs/private.pem
+          	tls @proxy-certs@/public.crt @proxy-certs@/private.pem
       - when: {proxy: ['caddy'], users: ['lldap']}
         text: |2
-          	forward_auth authelia:9091 {
+          	forward_auth @authelia-upstream@ {
           		uri /api/authz/forward-auth
           		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
           	}
-          	reverse_proxy lldap:17170
+          	reverse_proxy @host-lldap@:17170
           }
-      - when: {proxy: ['caddy'], ldapui: ['phpldapadmin']}
+      - when: {deployment: ['docker'], proxy: ['caddy'], ldapui: ['phpldapadmin']}
         text: |2
 
           ldap.@domain@ {
-      - when: {proxy: ['caddy'], certificates: ['local'], ldapui: ['phpldapadmin']}
+      - when: {deployment: ['docker'], proxy: ['caddy'], certificates: ['local'], ldapui: ['phpldapadmin']}
         text: |2
-          	tls /certs/public.crt /certs/private.pem
-      - when: {proxy: ['caddy'], ldapui: ['phpldapadmin']}
+          	tls @proxy-certs@/public.crt @proxy-certs@/private.pem
+      - when: {deployment: ['docker'], proxy: ['caddy'], ldapui: ['phpldapadmin']}
         text: |2
-          	forward_auth authelia:9091 {
+          	forward_auth @authelia-upstream@ {
           		uri /api/authz/forward-auth
           		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
           	}
           	reverse_proxy phpldapadmin:80
           }
-      - when: {proxy: ['caddy'], ldapui: ['lam']}
+      - when: {deployment: ['docker'], proxy: ['caddy'], ldapui: ['lam']}
         text: |2
 
           ldap.@domain@ {
-      - when: {proxy: ['caddy'], certificates: ['local'], ldapui: ['lam']}
+      - when: {deployment: ['docker'], proxy: ['caddy'], certificates: ['local'], ldapui: ['lam']}
         text: |2
-          	tls /certs/public.crt /certs/private.pem
-      - when: {proxy: ['caddy'], ldapui: ['lam']}
+          	tls @proxy-certs@/public.crt @proxy-certs@/private.pem
+      - when: {deployment: ['docker'], proxy: ['caddy'], ldapui: ['lam']}
         text: |2
-          	forward_auth authelia:9091 {
+          	forward_auth @authelia-upstream@ {
           		uri /api/authz/forward-auth
           		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
           	}
           	reverse_proxy lam:80
+          }
+      - when: {deployment: ['bare-metal'], proxy: ['caddy'], ldapui: ['lam']}
+        text: |2
+
+          ldap.@domain@ {
+      - when: {deployment: ['bare-metal'], proxy: ['caddy'], certificates: ['local'], ldapui: ['lam']}
+        text: |2
+          	tls @proxy-certs@/public.crt @proxy-certs@/private.pem
+      - when: {deployment: ['bare-metal'], proxy: ['caddy'], ldapui: ['lam']}
+        text: |2
+          	forward_auth @authelia-upstream@ {
+          		uri /api/authz/forward-auth
+          		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+          	}
+          	## LAM's settings, sessions and code, which are never served.
+          	@private path_regexp ^/(tmp/internal|sess|config|docs/devel|docs/schema|lib|help|locale)/|^/tmp/.*\.(php|inc)$
+          	respond @private 403
+          	root * /usr/share/ldap-account-manager
+          	php_fastcgi unix//run/php/php-fpm.sock
+          	file_server
           }
 
   - name: 'nginx-site'
     path: 'nginx/conf.d/default.conf'
     lang: 'nginx'
     pieces:
-      - when: {proxy: ['nginx']}
-        text: |2
+      - when: {deployment: ['docker'], proxy: ['nginx']}
+        text: |2+
           ## Docker's DNS, so upstreams are looked up when a request needs them rather than when NGINX starts.
           resolver 127.0.0.11 valid=10s;
 
+      - when: {proxy: ['nginx']}
+        text: |2
           server {
               listen 80 default_server;
               server_name _;
-      - when: {proxy: ['nginx'], certificates: ['letsencrypt']}
+      - when: {deployment: ['docker'], proxy: ['nginx'], certificates: ['letsencrypt']}
         text: |2
 
               ## Let's Encrypt renewals: certbot answers the HTTP challenge while it runs.
               location /.well-known/acme-challenge/ {
                   set $certbot http://certbot:8080;
                   proxy_pass $certbot;
+              }
+      - when: {deployment: ['bare-metal'], proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |2
+
+              ## Let's Encrypt renewals: certbot leaves the HTTP challenge in this folder.
+              location /.well-known/acme-challenge/ {
+                  root @www@/letsencrypt;
               }
       - when: {proxy: ['nginx']}
         text: |2
@@ -754,11 +1196,11 @@ files:
               listen 443 ssl;
               http2 on;
               server_name @subdomain-authelia@.@domain@;
-              include /etc/nginx/snippets/ssl.conf;
-              set $upstream http://authelia:9091;
+              include @nginx-dir@/snippets/ssl.conf;
+              set $upstream http://@authelia-upstream@;
 
               location / {
-                  include /etc/nginx/snippets/proxy.conf;
+                  include @nginx-dir@/snippets/proxy.conf;
                   proxy_pass $upstream;
               }
           }
@@ -769,14 +1211,24 @@ files:
               listen 443 ssl;
               http2 on;
               server_name secure.@domain@;
-              include /etc/nginx/snippets/ssl.conf;
-              include /etc/nginx/snippets/authelia-location.conf;
+              include @nginx-dir@/snippets/ssl.conf;
+              include @nginx-dir@/snippets/authelia-location.conf;
+      - when: {deployment: ['docker'], proxy: ['nginx']}
+        text: |2
               set $upstream http://secure:80;
 
               location / {
-                  include /etc/nginx/snippets/proxy.conf;
-                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  include @nginx-dir@/snippets/proxy.conf;
+                  include @nginx-dir@/snippets/authelia-authrequest.conf;
                   proxy_pass $upstream;
+              }
+          }
+      - when: {deployment: ['bare-metal'], proxy: ['nginx']}
+        text: |2
+              root @www@/secure;
+
+              location / {
+                  include @nginx-dir@/snippets/authelia-authrequest.conf;
               }
           }
       - when: {proxy: ['nginx'], users: ['lldap']}
@@ -786,48 +1238,76 @@ files:
               listen 443 ssl;
               http2 on;
               server_name lldap.@domain@;
-              include /etc/nginx/snippets/ssl.conf;
-              include /etc/nginx/snippets/authelia-location.conf;
-              set $upstream http://lldap:17170;
+              include @nginx-dir@/snippets/ssl.conf;
+              include @nginx-dir@/snippets/authelia-location.conf;
+              set $upstream http://@host-lldap@:17170;
 
               location / {
-                  include /etc/nginx/snippets/proxy.conf;
-                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  include @nginx-dir@/snippets/proxy.conf;
+                  include @nginx-dir@/snippets/authelia-authrequest.conf;
                   proxy_pass $upstream;
               }
           }
-      - when: {proxy: ['nginx'], ldapui: ['phpldapadmin']}
+      - when: {deployment: ['docker'], proxy: ['nginx'], ldapui: ['phpldapadmin']}
         text: |2
 
           server {
               listen 443 ssl;
               http2 on;
               server_name ldap.@domain@;
-              include /etc/nginx/snippets/ssl.conf;
-              include /etc/nginx/snippets/authelia-location.conf;
+              include @nginx-dir@/snippets/ssl.conf;
+              include @nginx-dir@/snippets/authelia-location.conf;
               set $upstream http://phpldapadmin:80;
 
               location / {
-                  include /etc/nginx/snippets/proxy.conf;
-                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  include @nginx-dir@/snippets/proxy.conf;
+                  include @nginx-dir@/snippets/authelia-authrequest.conf;
                   proxy_pass $upstream;
               }
           }
-      - when: {proxy: ['nginx'], ldapui: ['lam']}
+      - when: {deployment: ['docker'], proxy: ['nginx'], ldapui: ['lam']}
         text: |2
 
           server {
               listen 443 ssl;
               http2 on;
               server_name ldap.@domain@;
-              include /etc/nginx/snippets/ssl.conf;
-              include /etc/nginx/snippets/authelia-location.conf;
+              include @nginx-dir@/snippets/ssl.conf;
+              include @nginx-dir@/snippets/authelia-location.conf;
               set $upstream http://lam:80;
 
               location / {
-                  include /etc/nginx/snippets/proxy.conf;
-                  include /etc/nginx/snippets/authelia-authrequest.conf;
+                  include @nginx-dir@/snippets/proxy.conf;
+                  include @nginx-dir@/snippets/authelia-authrequest.conf;
                   proxy_pass $upstream;
+              }
+          }
+      - when: {deployment: ['bare-metal'], proxy: ['nginx'], ldapui: ['lam']}
+        text: |2
+
+          server {
+              listen 443 ssl;
+              http2 on;
+              server_name ldap.@domain@;
+              include @nginx-dir@/snippets/ssl.conf;
+              include @nginx-dir@/snippets/authelia-location.conf;
+              root /usr/share/ldap-account-manager;
+              index index.html;
+
+              location / {
+                  include @nginx-dir@/snippets/authelia-authrequest.conf;
+              }
+
+              ## LAM's settings, sessions and code, which are never served.
+              location ~ ^/(tmp/internal|sess|config|docs/devel|docs/schema|lib|help|locale)/|^/tmp/.*\.(php|inc)$ {
+                  return 403;
+              }
+
+              location ~ \.php$ {
+                  include @nginx-dir@/snippets/authelia-authrequest.conf;
+                  include fastcgi_params;
+                  fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+                  fastcgi_pass unix:/run/php/php-fpm.sock;
               }
           }
 
@@ -837,12 +1317,16 @@ files:
     pieces:
       - when: {proxy: ['nginx'], certificates: ['local']}
         text: |
-          ssl_certificate /certs/public.crt;
-          ssl_certificate_key /certs/private.pem;
-      - when: {proxy: ['nginx'], certificates: ['letsencrypt']}
+          ssl_certificate @proxy-certs@/public.crt;
+          ssl_certificate_key @proxy-certs@/private.pem;
+      - when: [{deployment: ['docker'], proxy: ['nginx'], certificates: ['letsencrypt']}, {install: ['debian', 'arch', 'freebsd'], proxy: ['nginx'], certificates: ['letsencrypt']}]
         text: |
-          ssl_certificate /etc/letsencrypt/live/@domain@/fullchain.pem;
-          ssl_certificate_key /etc/letsencrypt/live/@domain@/privkey.pem;
+          ssl_certificate @letsencrypt@/live/@domain@/fullchain.pem;
+          ssl_certificate_key @letsencrypt@/live/@domain@/privkey.pem;
+      - when: {install: ['nixos'], proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |
+          ssl_certificate /var/lib/acme/@domain@/fullchain.pem;
+          ssl_certificate_key /var/lib/acme/@domain@/key.pem;
       - when: {proxy: ['nginx']}
         text: |
           ssl_protocols TLSv1.2 TLSv1.3;
@@ -885,7 +1369,7 @@ files:
     pieces:
       - when: {proxy: ['nginx']}
         text: |
-          set $upstream_authelia http://authelia:9091/api/authz/auth-request;
+          set $upstream_authelia http://@authelia-upstream@/api/authz/auth-request;
 
           ## Virtual endpoint created by nginx to forward auth requests.
           location /internal/authelia/authz {
@@ -949,6 +1433,7 @@ files:
 
   - name: 'envoy'
     path: 'envoy/envoy.yaml'
+    when: {deployment: ['docker']}
     lang: 'yaml'
     pieces:
       - when: {proxy: ['envoy']}
@@ -1221,6 +1706,7 @@ files:
 
   - name: 'renew'
     path: 'renew.sh'
+    when: {deployment: ['docker']}
     lang: 'shell'
     pieces:
       - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
@@ -1239,6 +1725,7 @@ files:
 
   - name: 'lldap-user'
     path: 'lldap/bootstrap/user-configs/user.json'
+    when: {deployment: ['docker']}
     lang: 'json'
     pieces:
       - when: {users: ['lldap']}
@@ -1253,6 +1740,7 @@ files:
 
   - name: 'lldap-authelia'
     path: 'lldap/bootstrap/user-configs/authelia.json'
+    when: {deployment: ['docker']}
     lang: 'json'
     pieces:
       - when: {users: ['lldap']}
@@ -1265,6 +1753,336 @@ files:
             "groups": ["lldap_password_manager"]
           }
 
+  - name: 'lldap-config'
+    path: 'lldap/lldap_config.toml'
+    when: {install: ['arch', 'freebsd']}
+    lang: 'toml'
+    pieces:
+      - when: {users: ['lldap']}
+        text: |
+          ldap_host = "127.0.0.1"
+          ldap_port = 3890
+          http_host = "127.0.0.1"
+          http_port = 17170
+          http_url = "https://lldap.@domain@"
+          ldap_base_dn = "@domain-dn@"
+          ldap_user_dn = "admin"
+          database_url = "sqlite://@lldap-data@/users.db?mode=rwc"
+
+  - name: 'lldap-systemd'
+    path: 'lldap/get-started.conf'
+    when: {install: ['arch']}
+    lang: 'ini'
+    pieces:
+      - when: {users: ['lldap']}
+        text: |
+          [Service]
+          LoadCredential=jwt_secret:@secrets@/LLDAP_JWT_SECRET
+          LoadCredential=key_seed:@secrets@/LLDAP_KEY_SEED
+          LoadCredential=admin_password:@secrets@/LLDAP_ADMIN_PASSWORD
+          Environment=LLDAP_JWT_SECRET_FILE=%d/jwt_secret
+          Environment=LLDAP_KEY_SEED_FILE=%d/key_seed
+          Environment=LLDAP_LDAP_USER_PASS_FILE=%d/admin_password
+
+  - name: 'lldap-bootstrap'
+    path: 'lldap/bootstrap.sh'
+    when: {install: ['arch', 'nixos', 'freebsd']}
+    lang: 'shell'
+    pieces:
+      - when: {users: ['lldap']}
+        text: |
+          #!/bin/sh
+          set -eu
+          TOKEN="$(jq -n --rawfile p @secrets@/LLDAP_ADMIN_PASSWORD '{username: "admin", password: $p}' \
+            | curl -fsS --retry 30 --retry-connrefused --retry-delay 1 -H 'Content-Type: application/json' -d @- \
+              http://127.0.0.1:17170/auth/simple/login | jq -r .token)"
+          [ -n "${TOKEN}" ] && [ "${TOKEN}" != null ] || { echo 'Could not log in to LLDAP.' >&2; exit 1; }
+          graphql() {
+            curl -fsS -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' -d @- http://127.0.0.1:17170/api/graphql
+          }
+          ## Adds the user in the JSON on stdin to a group, with the password in a file, unless the user exists.
+          lldap_user() {
+            user="$(cat)"
+            id="$(printf '%s' "${user}" | jq -r .id)"
+            [ "$(wc -c < "$2")" -ge 8 ] || { echo "The password in $2 must be at least 8 characters: delete it and run setup.sh again." >&2; exit 1; }
+            if ! jq -n --arg id "${id}" '{query: "query($id: String!) { user(userId: $id) { id } }", variables: {id: $id}}' \
+              | graphql | jq -e .data.user > /dev/null; then
+              jq -n --argjson u "${user}" '{query: "mutation($u: CreateUserInput!) { createUser(user: $u) { id } }", variables: {u: $u}}' \
+                | graphql > /dev/null
+              group="$(jq -n '{query: "{ groups { id displayName } }"}' | graphql | jq --arg g "$1" '.data.groups[] | select(.displayName == $g) | .id')"
+              jq -n --arg id "${id}" --argjson g "${group}" \
+                '{query: "mutation($id: String!, $g: Int!) { addUserToGroup(userId: $id, groupId: $g) { ok } }", variables: {id: $id, g: $g}}' \
+                | graphql > /dev/null
+              LLDAP_USER_PASSWORD="$(cat "$2")" lldap_set_password --base-url http://127.0.0.1:17170 --token "${TOKEN}" --username "${id}"
+            fi
+          }
+          lldap_user lldap_admin @secrets@/USER_PASSWORD <<EOF
+          {"id": "@username@", "email": "@email:json:heredoc@", "displayName": "@displayname:json:heredoc@"}
+          EOF
+          lldap_user lldap_password_manager @secrets@/LDAP_AUTHELIA_PASSWORD <<EOF
+          {"id": "authelia", "email": "authelia@@domain@", "displayName": "Authelia"}
+          EOF
+
+  - name: 'nixos'
+    path: 'authelia.nix'
+    when: {install: ['nixos']}
+    lang: 'nix'
+    pieces:
+      - when: {}
+        text: |
+          { config, pkgs, ... }:
+
+          let
+            credentials = "/run/credentials/authelia-main.service";
+          in
+          {
+            services.authelia.instances.main = {
+              enable = true;
+              settingsFiles = [ ./configuration.yml ];
+              secrets.sessionSecretFile = "${credentials}/SESSION_SECRET";
+              secrets.storageEncryptionKeyFile = "${credentials}/STORAGE_ENCRYPTION_KEY";
+              secrets.jwtSecretFile = "${credentials}/RESET_PASSWORD_JWT_SECRET";
+      - when: {storage: ['mysql']}
+        text: |2
+              environmentVariables.AUTHELIA_STORAGE_MYSQL_PASSWORD_FILE = "${credentials}/MYSQL_PASSWORD";
+      - when: {sessions: ['redis']}
+        text: |2
+              environmentVariables.AUTHELIA_CACHE_REDIS_PASSWORD_FILE = "${credentials}/REDIS_PASSWORD";
+      - when: {users: ['lldap']}
+        text: |2
+              environmentVariables.AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE = "${credentials}/LDAP_AUTHELIA_PASSWORD";
+      - when: {}
+        text: |2
+            };
+
+            ## Authelia reads its secrets from root-only files that systemd passes to it.
+            systemd.services.authelia-main.serviceConfig.LoadCredential = [
+              "SESSION_SECRET:@secrets@/SESSION_SECRET"
+              "STORAGE_ENCRYPTION_KEY:@secrets@/STORAGE_ENCRYPTION_KEY"
+              "RESET_PASSWORD_JWT_SECRET:@secrets@/RESET_PASSWORD_JWT_SECRET"
+      - when: {storage: ['mysql']}
+        text: |2
+              "MYSQL_PASSWORD:@secrets@/MYSQL_PASSWORD"
+      - when: {sessions: ['redis']}
+        text: |2
+              "REDIS_PASSWORD:@secrets@/REDIS_PASSWORD"
+      - when: {users: ['lldap']}
+        text: |2
+              "LDAP_AUTHELIA_PASSWORD:@secrets@/LDAP_AUTHELIA_PASSWORD"
+      - when: {}
+        text: |2
+            ];
+      - when: {storage: ['postgres']}
+        text: |2
+
+            ## Authelia logs in to PostgreSQL as its own system user over the socket, so it needs no password.
+            systemd.services.authelia-main.after = [ "postgresql.target" ];
+            systemd.services.authelia-main.requires = [ "postgresql.target" ];
+
+            services.postgresql = {
+              enable = true;
+              ensureDatabases = [ "authelia-main" ];
+              ensureUsers = [ { name = "authelia-main"; ensureDBOwnership = true; } ];
+            };
+      - when: {storage: ['mysql']}
+        text: |2
+
+            services.mysql = {
+              enable = true;
+              package = pkgs.mariadb;
+              settings.mysqld.bind-address = "127.0.0.1";
+            };
+
+            ## Creates Authelia's database and user, with the password from its secret, before Authelia starts.
+            systemd.services.authelia-main-mysql = {
+              description = "Authelia's MariaDB database and user";
+              after = [ "mysql.service" ];
+              requires = [ "mysql.service" ];
+              before = [ "authelia-main.service" ];
+              requiredBy = [ "authelia-main.service" ];
+              serviceConfig.Type = "oneshot";
+              serviceConfig.RemainAfterExit = true;
+              path = [ config.services.mysql.package ];
+              script = ''
+                mariadb <<EOF
+                CREATE DATABASE IF NOT EXISTS authelia;
+                CREATE USER IF NOT EXISTS 'authelia'@'127.0.0.1';
+                ALTER USER 'authelia'@'127.0.0.1' IDENTIFIED BY '$(cat @secrets@/MYSQL_PASSWORD)';
+                GRANT ALL PRIVILEGES ON authelia.* TO 'authelia'@'127.0.0.1';
+                EOF
+              '';
+            };
+      - when: {sessions: ['redis']}
+        text: |2
+
+            services.redis.servers.authelia = {
+              enable = true;
+              bind = "127.0.0.1";
+              port = 6379;
+              requirePassFile = "@secrets@/REDIS_PASSWORD";
+            };
+      - when: {users: ['lldap']}
+        text: |2
+
+            services.lldap = {
+              enable = true;
+              silenceForceUserPassResetWarning = true;
+              settings = {
+                ldap_host = "127.0.0.1";
+                http_host = "127.0.0.1";
+                http_url = "https://lldap.@domain@";
+                ldap_base_dn = "@domain-dn@";
+                ldap_user_pass_file = "/run/credentials/lldap.service/admin_password";
+              };
+              environment.LLDAP_JWT_SECRET_FILE = "/run/credentials/lldap.service/jwt_secret";
+              environment.LLDAP_KEY_SEED_FILE = "/run/credentials/lldap.service/key_seed";
+            };
+
+            systemd.services.lldap.serviceConfig.LoadCredential = [
+              "jwt_secret:@secrets@/LLDAP_JWT_SECRET"
+              "key_seed:@secrets@/LLDAP_KEY_SEED"
+              "admin_password:@secrets@/LLDAP_ADMIN_PASSWORD"
+            ];
+
+            ## Adds you and Authelia's own account to LLDAP before Authelia starts.
+            systemd.services.authelia-main-lldap = {
+              description = "Authelia's LLDAP users";
+              after = [ "lldap.service" ];
+              requires = [ "lldap.service" ];
+              before = [ "authelia-main.service" ];
+              requiredBy = [ "authelia-main.service" ];
+              serviceConfig.Type = "oneshot";
+              serviceConfig.RemainAfterExit = true;
+              path = [ pkgs.curl pkgs.jq pkgs.lldap ];
+              script = "${pkgs.bash}/bin/bash ${./lldap/bootstrap.sh}";
+            };
+      - when: {proxy: ['nginx']}
+        text: |2
+
+            services.nginx = {
+              enable = true;
+              package = pkgs.nginxMainline;
+              appendHttpConfig = builtins.readFile ./nginx/conf.d/default.conf;
+            };
+
+            environment.etc = {
+              "nginx/snippets/ssl.conf".source = ./nginx/snippets/ssl.conf;
+              "nginx/snippets/proxy.conf".source = ./nginx/snippets/proxy.conf;
+              "nginx/snippets/authelia-location.conf".source = ./nginx/snippets/authelia-location.conf;
+              "nginx/snippets/authelia-authrequest.conf".source = ./nginx/snippets/authelia-authrequest.conf;
+            };
+      - when: {proxy: ['caddy']}
+        text: |2
+
+            services.caddy = {
+              enable = true;
+              configFile = ./caddy/Caddyfile;
+            };
+      - when: {certificates: ['local']}
+        text: |2
+
+            ## The proxy reads the certificate's root-only key from a file systemd passes to it.
+      - when: {certificates: ['local'], proxy: ['nginx']}
+        text: |2
+            systemd.services.nginx.serviceConfig.LoadCredential = [
+      - when: {certificates: ['local'], proxy: ['caddy']}
+        text: |2
+            systemd.services.caddy.serviceConfig.LoadCredential = [
+      - when: {certificates: ['local']}
+        text: |2-
+              "public.crt:@certs@/public.crt"
+              "private.pem:@certs@/private.pem"
+            ];
+
+            networking.hosts."127.0.0.1" = [ "@subdomain-authelia@.@domain@" "secure.@domain@"
+      - {when: {certificates: ['local'], users: ['lldap']}, text: ' "lldap.@domain@"'}
+      - {when: {certificates: ['local']}, text: " ];\n"}
+      - when: {certificates: ['letsencrypt'], proxy: ['nginx']}
+        text: |2-
+
+            security.acme = {
+              acceptTerms = true;
+              certs."@domain@" = {
+                domain = "@subdomain-authelia@.@domain@";
+                extraDomainNames = [ "secure.@domain@"
+      - {when: {certificates: ['letsencrypt'], proxy: ['nginx'], users: ['lldap']}, text: ' "lldap.@domain@"'}
+      - when: {certificates: ['letsencrypt'], proxy: ['nginx']}
+        text: |2
+           ];
+                email = "@email:nix@";
+                webroot = "@www@/letsencrypt";
+                group = "nginx";
+                reloadServices = [ "nginx" ];
+              };
+            };
+
+            ## NGINX starts with a temporary certificate, which the acme services replace once Let's Encrypt issues one.
+            systemd.services.nginx.wants = [ "acme-@domain@.service" ];
+            systemd.services.nginx.after = [ "acme-@domain@.service" ];
+      - when: {}
+        text: |2
+
+            networking.firewall.allowedTCPPorts = [ 80 443 ];
+          }
+
+  - name: 'lldap-env'
+    path: 'lldap/lldap.env'
+    when: {install: ['freebsd']}
+    lang: 'ini'
+    pieces:
+      - when: {users: ['lldap']}
+        text: |
+          LLDAP_JWT_SECRET_FILE=@secrets@/LLDAP_JWT_SECRET
+          LLDAP_KEY_SEED_FILE=@secrets@/LLDAP_KEY_SEED
+          LLDAP_LDAP_USER_PASS_FILE=@secrets@/LLDAP_ADMIN_PASSWORD
+
+  - name: 'authelia-env'
+    path: 'authelia/authelia.env'
+    when: {install: ['freebsd']}
+    lang: 'ini'
+    pieces:
+      - when: {}
+        text: |
+          AUTHELIA_SESSION_SECRET_FILE=@secrets@/SESSION_SECRET
+          AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE=@secrets@/STORAGE_ENCRYPTION_KEY
+          AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE=@secrets@/RESET_PASSWORD_JWT_SECRET
+      - when: {storage: ['postgres']}
+        text: |
+          AUTHELIA_STORAGE_POSTGRES_PASSWORD_FILE=@secrets@/POSTGRES_PASSWORD
+      - when: {storage: ['mysql']}
+        text: |
+          AUTHELIA_STORAGE_MYSQL_PASSWORD_FILE=@secrets@/MYSQL_PASSWORD
+      - when: {sessions: ['redis']}
+        text: |
+          AUTHELIA_CACHE_REDIS_PASSWORD_FILE=@secrets@/REDIS_PASSWORD
+      - when: {users: ['lldap']}
+        text: |
+          AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE=@secrets@/LDAP_AUTHELIA_PASSWORD
+
+  - name: 'systemd'
+    path: 'authelia/get-started.conf'
+    when: {install: ['debian', 'arch']}
+    lang: 'ini'
+    pieces:
+      - when: {}
+        text: |
+          [Service]
+          Environment=AUTHELIA_SESSION_SECRET_FILE=@secrets@/SESSION_SECRET
+          Environment=AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE=@secrets@/STORAGE_ENCRYPTION_KEY
+          Environment=AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE=@secrets@/RESET_PASSWORD_JWT_SECRET
+      - when: {storage: ['postgres']}
+        text: |
+          Environment=AUTHELIA_STORAGE_POSTGRES_PASSWORD_FILE=@secrets@/POSTGRES_PASSWORD
+      - when: {storage: ['mysql']}
+        text: |
+          Environment=AUTHELIA_STORAGE_MYSQL_PASSWORD_FILE=@secrets@/MYSQL_PASSWORD
+      - when: {sessions: ['redis']}
+        text: |
+          Environment=AUTHELIA_CACHE_REDIS_PASSWORD_FILE=@secrets@/REDIS_PASSWORD
+      - when: {users: ['lldap', 'openldap']}
+        text: |
+          Environment=AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE=@secrets@/LDAP_AUTHELIA_PASSWORD
+
   - name: 'configuration'
     path: 'authelia/configuration.yml'
     lang: 'yaml'
@@ -1273,7 +2091,7 @@ files:
         text: |
           ---
           server:
-            address: 'tcp://:9091'
+            address: '@authelia-address@'
 
           log:
             level: 'info'
@@ -1286,23 +2104,34 @@ files:
 
           notifier:
             filesystem:
-              filename: '/config/notification.txt'
+              filename: '@authelia-data@/notification.txt'
       - when: {users: ['file']}
         text: |
 
           authentication_backend:
             file:
-              path: '/config/users_database.yml'
+              path: '@authelia-config@/users_database.yml'
       - when: {users: ['lldap']}
         text: |
 
           authentication_backend:
             ldap:
               implementation: 'lldap'
-              address: 'ldap://lldap:3890'
+              address: '@lldap-address@'
               base_dn: '@domain-dn@'
               user: 'uid=authelia,ou=people,@domain-dn@'
-      - when: {users: ['openldap']}
+      - when: {install: ['debian'], users: ['openldap']}
+        text: |
+
+          authentication_backend:
+            ldap:
+              implementation: 'rfc2307bis'
+              address: 'ldap://127.0.0.1'
+              base_dn: '@domain-dn@'
+              additional_users_dn: 'ou=users'
+              additional_groups_dn: 'ou=groups'
+              user: 'cn=authelia,@domain-dn@'
+      - when: {deployment: ['docker'], users: ['openldap']}
         text: |
 
           authentication_backend:
@@ -1332,21 +2161,29 @@ files:
 
           storage:
             local:
-              path: '/config/db.sqlite3'
-      - when: {storage: ['postgres']}
+              path: '@authelia-data@/db.sqlite3'
+      - when: [{deployment: ['docker'], storage: ['postgres']}, {install: ['debian', 'arch', 'freebsd'], storage: ['postgres']}]
         text: |
 
           storage:
             postgres:
-              address: 'tcp://postgres:5432'
+              address: 'tcp://@host-postgres@:5432'
               database: 'authelia'
               username: 'authelia'
+      - when: {install: ['nixos'], storage: ['postgres']}
+        text: |
+
+          storage:
+            postgres:
+              address: 'unix:///run/postgresql/.s.PGSQL.5432'
+              database: 'authelia-main'
+              username: 'authelia-main'
       - when: {storage: ['mysql']}
         text: |
 
           storage:
             mysql:
-              address: 'tcp://mysql:3306'
+              address: 'tcp://@host-mysql@:3306'
               database: 'authelia'
               username: 'authelia'
       - when: {sessions: ['redis']}
@@ -1354,7 +2191,7 @@ files:
 
           cache:
             redis:
-              address: 'tcp://redis:6379'
+              address: 'tcp://@host-redis@:6379'
       - when: {oidc: ['on']}
         text: |-
 
@@ -1367,41 +2204,142 @@ files:
     path: 'start.sh'
     lang: 'shell'
     pieces:
-      - when: {}
+      - when: [{deployment: ['docker']}, {install: ['debian', 'arch', 'nixos']}]
         text: |
           #!/usr/bin/env bash
           set -euo pipefail
-      - when: {certificates: ['local']}
+      - when: {install: ['freebsd']}
+        text: |
+          #!/bin/sh
+          set -eu
+      - when: {install: ['debian', 'arch', 'nixos']}
+        text: |
+          [ "$(id -u)" -eq 0 ] || { echo 'Run this with sudo: sudo bash start.sh' >&2; exit 1; }
+      - when: {install: ['freebsd']}
+        text: |
+          [ "$(id -u)" -eq 0 ] || { echo 'Run this as root: sh start.sh' >&2; exit 1; }
+      - when: [{deployment: ['docker'], certificates: ['local']}, {install: ['debian', 'arch', 'freebsd'], certificates: ['local']}]
         text: |
           HOSTS='127.0.0.1 @subdomain-authelia@.@domain@ secure.@domain@'
-      - when: {certificates: ['local'], users: ['lldap']}
+      - when: [{deployment: ['docker'], certificates: ['local'], users: ['lldap']}, {install: ['debian', 'arch', 'freebsd'], certificates: ['local'], users: ['lldap']}]
         text: |
           HOSTS="${HOSTS} lldap.@domain@"
-      - when: {certificates: ['local'], users: ['openldap']}
+      - when: [{deployment: ['docker'], certificates: ['local'], users: ['openldap']}, {install: ['debian', 'arch', 'freebsd'], certificates: ['local'], users: ['openldap']}]
         text: |
           HOSTS="${HOSTS} ldap.@domain@"
-      - when: {certificates: ['local']}
+      - when: {deployment: ['docker'], certificates: ['local']}
         text: |
           grep -qF "${HOSTS}" /etc/hosts || echo "${HOSTS}" | sudo tee -a /etc/hosts
-      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+      - when: {install: ['debian', 'arch', 'freebsd'], certificates: ['local']}
+        text: |
+          grep -qF "${HOSTS}" /etc/hosts || echo "${HOSTS}" >> /etc/hosts
+      - when: [{deployment: ['docker'], proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
         text: |
           [ -f data/letsencrypt/live/@domain@/fullchain.pem ] || docker compose run --rm -p 80:80 certbot certonly --standalone \
             --non-interactive --agree-tos --register-unsafely-without-email \
             --server https://acme-v02.api.letsencrypt.org/directory \
             -d '@subdomain-authelia@.@domain@' -d 'secure.@domain@' \
-      - when: [{proxy: ['nginx'], certificates: ['letsencrypt'], users: ['lldap']}, {proxy: ['envoy'], certificates: ['letsencrypt'], users: ['lldap']}]
+      - when: [{deployment: ['docker'], proxy: ['nginx'], certificates: ['letsencrypt'], users: ['lldap']}, {proxy: ['envoy'], certificates: ['letsencrypt'], users: ['lldap']}]
         text: |2
             -d 'lldap.@domain@' \
-      - when: [{proxy: ['nginx'], certificates: ['letsencrypt'], users: ['openldap']}, {proxy: ['envoy'], certificates: ['letsencrypt'], users: ['openldap']}]
+      - when: [{deployment: ['docker'], proxy: ['nginx'], certificates: ['letsencrypt'], users: ['openldap']}, {proxy: ['envoy'], certificates: ['letsencrypt'], users: ['openldap']}]
         text: |2
             -d 'ldap.@domain@' \
-      - when: [{proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
+      - when: [{deployment: ['docker'], proxy: ['nginx'], certificates: ['letsencrypt']}, {proxy: ['envoy'], certificates: ['letsencrypt']}]
         text: |2
             --cert-name '@domain@'
-      - when: {users: ['lldap']}
+      - when: {deployment: ['docker'], users: ['lldap']}
         text: |
           docker compose run --rm lldap-bootstrap
       - when: {deployment: ['docker']}
         text: |
           docker compose up -d
+      - when: {install: ['debian', 'arch', 'freebsd'], proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |
+          ## The first time, serve only the HTTP challenge so certbot can get the certificate the site needs.
+          if [ ! -f @letsencrypt@/live/@domain@/fullchain.pem ]; then
+            install -d @www@/letsencrypt
+            printf 'server {\n    listen 80 default_server;\n    root @www@/letsencrypt;\n}\n' > @nginx-dir@/conf.d/default.conf
+            @restart-nginx@
+            certbot certonly --webroot -w @www@/letsencrypt \
+              --non-interactive --agree-tos --register-unsafely-without-email \
+              --server https://acme-v02.api.letsencrypt.org/directory \
+              -d '@subdomain-authelia@.@domain@' -d 'secure.@domain@' \
+      - when: {install: ['debian'], proxy: ['nginx'], certificates: ['letsencrypt'], users: ['openldap']}
+        text: |2
+              -d 'ldap.@domain@' \
+      - when: {install: ['arch', 'freebsd'], proxy: ['nginx'], certificates: ['letsencrypt'], users: ['lldap']}
+        text: |2
+              -d 'lldap.@domain@' \
+      - when: {install: ['debian', 'arch', 'freebsd'], proxy: ['nginx'], certificates: ['letsencrypt']}
+        text: |2
+              --cert-name '@domain@' --deploy-hook '@reload-nginx@'
+          fi
+      - when: {install: ['debian', 'arch']}
+        text: |
+          install -m 0440 -o authelia -g authelia authelia/configuration.yml /etc/authelia/configuration.yml
+          install -D -m 0644 authelia/get-started.conf /etc/systemd/system/authelia.service.d/get-started.conf
+      - when: {install: ['freebsd']}
+        text: |
+          install -m 0600 authelia/configuration.yml /usr/local/etc/authelia.yml
+          install -m 0644 authelia/authelia.env /usr/local/etc/authelia.env
+      - when: {install: ['debian', 'arch', 'freebsd'], proxy: ['nginx']}
+        text: |
+          install -d @nginx-dir@/snippets
+          install -m 0644 nginx/snippets/*.conf @nginx-dir@/snippets/
+          install -m 0644 nginx/conf.d/default.conf @nginx-dir@/conf.d/default.conf
+      - when: {install: ['debian', 'arch', 'freebsd'], proxy: ['caddy']}
+        text: |
+          install -m 0644 caddy/Caddyfile @caddy-dir@/Caddyfile
+      - when: {install: ['arch'], users: ['lldap']}
+        text: |
+          install -m 0640 -g lldap lldap/lldap_config.toml /etc/lldap.toml
+          install -D -m 0644 lldap/get-started.conf /etc/systemd/system/lldap.service.d/get-started.conf
+      - when: {install: ['debian', 'arch']}
+        text: |
+          systemctl daemon-reload
+      - when: {install: ['arch'], users: ['lldap']}
+        text: |
+          systemctl enable lldap
+          systemctl restart lldap
+          sh lldap/bootstrap.sh
+      - when: {install: ['debian', 'arch'], proxy: ['nginx']}
+        text: |
+          systemctl enable authelia nginx
+          systemctl restart authelia nginx
+      - when: {install: ['debian', 'arch'], proxy: ['caddy']}
+        text: |
+          systemctl enable authelia caddy
+          systemctl restart authelia caddy
+      - when: {install: ['freebsd'], users: ['lldap']}
+        text: |
+          install -m 0640 -g ldap lldap/lldap_config.toml /usr/local/lldap_server/lldap_config.toml
+          install -m 0644 lldap/lldap.env /usr/local/etc/lldap.env
+          service lldap restart
+          sh lldap/bootstrap.sh
+      - when: {install: ['freebsd']}
+        text: |
+          service authelia restart
+      - {when: {install: ['freebsd'], proxy: ['nginx']}, text: "service nginx restart\n"}
+      - {when: {install: ['freebsd'], proxy: ['caddy']}, text: "service caddy restart\n"}
+      - when: {install: ['nixos']}
+        text: |
+          install -d /etc/nixos/authelia
+          install -m 0644 authelia.nix /etc/nixos/authelia/default.nix
+          install -m 0644 authelia/configuration.yml /etc/nixos/authelia/configuration.yml
+      - when: {install: ['nixos'], proxy: ['nginx']}
+        text: |
+          install -d /etc/nixos/authelia/nginx/conf.d /etc/nixos/authelia/nginx/snippets
+          install -m 0644 nginx/conf.d/default.conf /etc/nixos/authelia/nginx/conf.d/default.conf
+          install -m 0644 nginx/snippets/*.conf /etc/nixos/authelia/nginx/snippets/
+      - when: {install: ['nixos'], proxy: ['caddy']}
+        text: |
+          install -D -m 0644 caddy/Caddyfile /etc/nixos/authelia/caddy/Caddyfile
+      - when: {install: ['nixos'], users: ['lldap']}
+        text: |
+          install -D -m 0644 lldap/bootstrap.sh /etc/nixos/authelia/lldap/bootstrap.sh
+      - when: {install: ['nixos']}
+        text: |
+          grep -q '\./authelia' /etc/nixos/configuration.nix || { echo 'Add ./authelia to the imports in /etc/nixos/configuration.nix, then run this again.' >&2; exit 1; }
+          nixos-rebuild switch
 ...

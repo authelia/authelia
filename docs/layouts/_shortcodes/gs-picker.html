@@ -3,7 +3,7 @@
 {{- /* The client data is published as its own file, loaded only once OpenID Connect is picked. It's read as bytes because jsonify would sort each client's keys. */ -}}
 {{- $clients := resources.FromString "js/getstarted-clients.json" (os.ReadFile "data/getstarted_clients.json") | fingerprint -}}
 <form class="au-gs-picker" id="gs-picker" novalidate>
-  {{- range $row := slice "" "users" "oidc" }}
+  {{- range $row := slice "" "proxy" "data" "users" "oidc" }}
   <div class="au-gs-axes">
     {{- range $data.axes }}
     {{- $axis := . }}
@@ -13,7 +13,7 @@
       <legend>{{ .label }}</legend>
       <div class="au-gs-choices">
         {{- range $i, $c := $choices }}
-        <input class="btn-check" type="radio" name="gs-{{ $axis.name }}" id="gs-{{ $axis.name }}-{{ $c.value }}" value="{{ $c.value }}" autocomplete="off"{{ if eq $i 0 }} checked{{ end }}>
+        <input class="btn-check" type="radio" name="gs-{{ $axis.name }}" id="gs-{{ $axis.name }}-{{ $c.value }}" value="{{ $c.value }}" autocomplete="off"{{ with $c.requires }} data-gs-requires="{{ jsonify . }}"{{ end }}{{ if eq $i 0 }} checked{{ end }}>
         <label class="au-gs-choice" for="gs-{{ $axis.name }}-{{ $c.value }}">{{ $c.label }}</label>
         {{- end }}
       </div>

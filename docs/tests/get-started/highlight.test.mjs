@@ -70,3 +70,24 @@ test("nginx, caddyfile and json get directives, strings and keys", () => {
 test("an unknown language comes back as one plain token", () => {
   assert.deepEqual(tokens("text", "a b\n"), [[null, "a b\n"]]);
 });
+
+test("ini sections, keys and values get chroma's classes", () => {
+  const ini = "[Service]\nEnvironment=AUTHELIA_SESSION_SECRET_FILE=/var/lib/authelia/secrets/SESSION_SECRET\n";
+  assert.equal(classOf("ini", ini, "[Service]"), "k");
+  assert.equal(classOf("ini", ini, "Environment"), "na");
+  assert.equal(classOf("ini", ini, "="), "o");
+  assert.equal(classOf("ini", ini, "AUTHELIA_SESSION_SECRET_FILE=/var/lib/authelia/secrets/SESSION_SECRET"), "s");
+});
+
+test("nix comments, strings, paths and punctuation get chroma's classes", () => {
+  const nix = "{ config, pkgs, ... }:\n  ## A comment.\n  settingsFiles = [ ./configuration.yml ];\n  enable = true;\n  port = 6379;\n  script = \"${pkgs.bash}/bin/bash\";\n  text = ''\n    mariadb\n  '';\n";
+  assert.equal(classOf("nix", nix, "## A comment."), "c");
+  assert.equal(classOf("nix", nix, "./configuration.yml"), "l");
+  assert.equal(classOf("nix", nix, "true"), "kc");
+  assert.equal(classOf("nix", nix, "6379"), "m");
+  assert.equal(classOf("nix", nix, '"${pkgs.bash}/bin/bash"'), "s2");
+  assert.equal(classOf("nix", nix, "settingsFiles"), "na");
+  assert.equal(classOf("nix", nix, "="), "o");
+  assert.equal(classOf("nix", nix, "''"), "s2");
+  assert.equal(classOf("nix", nix, "    mariadb"), "s2");
+});

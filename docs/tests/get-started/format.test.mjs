@@ -31,15 +31,17 @@ for (const client of data.clients) {
 }
 const byLang = (lang) => [...files.values()].filter((f) => f.file.lang === lang);
 
-const lint = (lang, ext, argv) => {
+const lint = (lang, ext, argv, keep = () => true) => {
   const dir = mkdtempSync(join(tmpdir(), "gs-format-"));
   try {
-    const paths = byLang(lang).map(({ file, text }, i) => {
-      const path = join(dir, `${file.name}-${i}.${ext}`);
-      // Authelia renders template expressions before it parses the file, so lint what it parses.
-      writeFileSync(path, lang === "yaml" ? text.replace(/\{\{.*?\}\}/g, "'TEMPLATE'") : text);
-      return path;
-    });
+    const paths = byLang(lang)
+      .filter(keep)
+      .map(({ file, text }, i) => {
+        const path = join(dir, `${file.name}-${i}.${ext}`);
+        // Authelia renders template expressions before it parses the file, so lint what it parses.
+        writeFileSync(path, lang === "yaml" ? text.replace(/\{\{.*?\}\}/g, "'TEMPLATE'") : text);
+        return path;
+      });
     return execFileSync(argv[0], [...argv.slice(1), ...paths], { encoding: "utf8", stdio: "pipe" });
   } catch (e) {
     return `${e.stdout || ""}${e.stderr || ""}`.replaceAll(dir, "") || String(e);
@@ -64,12 +66,32 @@ test("shell scripts pass the repository's shellcheck configuration", () => {
   assert.equal(lint("shell", "sh", ["shellcheck", "--rcfile", join(repo, ".shellcheckrc"), "-f", "gcc"]).trim(), "");
 });
 
+test("freebsd's scripts and the lldap bootstrap pass shellcheck as posix sh", () => {
+  const posix = byLang("shell").filter(({ file, picks }) => picks.install === "freebsd" || file.name === "lldap-bootstrap");
+  assert.ok(posix.length > 0);
+  for (const { file, text } of posix) assert.ok(text.startsWith("#!/bin/sh\n"), file.name);
+  assert.equal(lint("shell", "sh", ["shellcheck", "--rcfile", join(repo, ".shellcheckrc"), "--shell=sh", "-f", "gcc"], (f) => f.picks.install === "freebsd" || f.file.name === "lldap-bootstrap").trim(), "");
+});
+
 test("caddyfiles are indented with tabs like caddy fmt", () => {
   for (const { text } of byLang("caddyfile")) assert.doesNotMatch(text, /^ +\S/m);
 });
 
 test("nginx files are indented by four spaces", () => {
   for (const { file, text } of byLang("nginx")) for (const line of text.split("\n")) assert.match(line, /^( {4})*(\S|$)/, `${file.name}: ${JSON.stringify(line)}`);
+});
+
+test("nix files are indented by two spaces and close every bracket they open", () => {
+  for (const { file, text } of byLang("nix")) {
+    for (const line of text.split("\n")) assert.match(line, /^( {2})*(\S|$)/, `${file.name}: ${JSON.stringify(line)}`);
+    const code = text.replace(/''[\s\S]*?''|"(?:[^"\\]|\\.)*"|#.*/g, "");
+    const stack = [];
+    for (const ch of code) {
+      if ("{[(".includes(ch)) stack.push(ch);
+      else if ("}])".includes(ch)) assert.equal(stack.pop(), "{[("["}])".indexOf(ch)], file.name);
+    }
+    assert.deepEqual(stack, [], file.name);
+  }
 });
 
 test("json files are indented by two spaces", () => {

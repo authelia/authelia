@@ -5,7 +5,7 @@
 // Wires the get started guide: reads the picks (shared URL, then this browser, then defaults), fills each file block
 // from assemble.js and shows only the prose for the current picks.
 
-import { assemble, matches, normalizeClient, normalizePicks, picksFromQuery, picksToQuery } from "./assemble.js";
+import { assemble, matches, normalizeClient, normalizePicks, picksFromQuery, picksToQuery, requirementMet } from "./assemble.js";
 import { matches as clientMatches } from "../clients-filter.js";
 import { tokens } from "./highlight.js";
 
@@ -140,6 +140,12 @@ export function initGetStarted(root = document, storage = window.localStorage) {
       fieldset.hidden = !(axis in picks);
       const input = fieldset.querySelector(`input[value="${picks[axis]}"]`);
       if (input) input.checked = true;
+      // A choice that can't apply to the other picks is hidden, e.g. Traefik on bare-metal.
+      for (const choice of fieldset.querySelectorAll("input[data-gs-requires]")) {
+        const hide = !requirementMet({ requires: JSON.parse(choice.dataset.gsRequires) }, picks);
+        choice.hidden = hide;
+        fieldset.querySelector(`label[for="${choice.id}"]`).hidden = hide;
+      }
     }
     for (const el of root.querySelectorAll(".au-gs-when, .au-gs-cond")) el.hidden = !matches(whenOf(el, data), picks);
     for (const el of form.querySelectorAll("[data-gs-value-when]")) el.hidden = !matches(JSON.parse(el.dataset.gsValueWhen), picks);

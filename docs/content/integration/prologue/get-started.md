@@ -27,14 +27,22 @@ updates so you can share or bookmark a setup.
 Picking Let's Encrypt gets certificates your browsers already trust. It needs a public domain you control, with the
 names this guide uses pointing at this machine in public DNS, and ports 80 and 443 reachable from the internet. Without
 those, pick Self-Signed. Let's Encrypt has [rate limits](https://letsencrypt.org/docs/rate-limits/) on new
-certificates for the same names, so try other choices with Self-Signed first, and when you start again in a new folder
-with the same proxy, copy its certificates across: `data/traefik` for Traefik, `data/letsencrypt` for NGINX or Envoy.
+certificates for the same names, so try other choices with Self-Signed first. On Docker, when you start again in a new
+folder with the same proxy, copy its certificates across: `data/traefik` for Traefik, `data/letsencrypt` for NGINX or
+Envoy. On bare-metal they stay on the host.
 
 {{< gs-picker >}}
 
 ## What you'll end up with
 
+{{< gs-when deployment="docker" >}}
 A folder holding everything for one host, started with Docker Compose:
+{{< /gs-when >}}
+
+{{< gs-when deployment="bare-metal" >}}
+Everything installed on one host from your system's packages and run as its services, set up from a folder of files
+you can change and apply again:
+{{< /gs-when >}}
 
 {{< gs-when proxy="traefik" >}}
 - **Traefik** as the proxy, serving `https` and asking _Authelia_ about every request to a protected site.
@@ -60,15 +68,29 @@ A folder holding everything for one host, started with Docker Compose:
 - **Certificates from Let's Encrypt**, requested and renewed by the proxy itself.
 {{< /gs-when >}}
 
-{{< gs-when proxy="nginx,envoy" certificates="letsencrypt" >}}
+{{< gs-when deployment="docker" proxy="nginx,envoy" certificates="letsencrypt" >}}
 - **Certificates from Let's Encrypt**, requested by [certbot](https://certbot.eff.org/) when you start and renewed by a
   script you run on a schedule.
+{{< /gs-when >}}
+
+{{< gs-when install="debian,arch" proxy="nginx" certificates="letsencrypt" >}}
+- **Certificates from Let's Encrypt**, requested by [certbot](https://certbot.eff.org/) when you start and renewed by
+  its own timer.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" proxy="nginx" certificates="letsencrypt" >}}
+- **Certificates from Let's Encrypt**, requested and renewed by NixOS's ACME module.
+{{< /gs-when >}}
+
+{{< gs-when install="freebsd" proxy="nginx" certificates="letsencrypt" >}}
+- **Certificates from Let's Encrypt**, requested by [certbot](https://certbot.eff.org/) when you start and renewed by
+  `periodic` every week.
 {{< /gs-when >}}
 - **Authelia** at <code>https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}</code>.
 - **A protected example site** at <code>https://secure.{{< sitevar name="domain" nojs="example.com" >}}</code> you can log in to.
 
 {{< gs-when storage="sqlite" >}}
-- **SQLite** storage in a file next to the configuration, which suits a single instance.
+- **SQLite** storage in a single file, which suits a single instance.
 {{< /gs-when >}}
 
 {{< gs-when storage="postgres" >}}
@@ -88,8 +110,12 @@ A folder holding everything for one host, started with Docker Compose:
   <code>https://lldap.{{< sitevar name="domain" nojs="example.com" >}}</code>.
 {{< /gs-when >}}
 
-{{< gs-when users="openldap" >}}
+{{< gs-when deployment="docker" users="openldap" >}}
 - **OpenLDAP** with the rfc2307bis schema holding your account, in an `admins` group.
+{{< /gs-when >}}
+
+{{< gs-when install="debian" users="openldap" >}}
+- **OpenLDAP** (`slapd`) with the schema Debian and Ubuntu ship holding your account, in an `admins` group.
 {{< /gs-when >}}
 
 {{< gs-when ldapui="phpldapadmin" >}}
@@ -98,10 +124,16 @@ A folder holding everything for one host, started with Docker Compose:
   the password in `secrets/OPENLDAP_ADMIN_PASSWORD`.
 {{< /gs-when >}}
 
-{{< gs-when ldapui="lam" >}}
+{{< gs-when deployment="docker" ldapui="lam" >}}
 - **LDAP Account Manager** to manage the directory at <code>https://ldap.{{< sitevar name="domain" nojs="example.com" >}}</code>,
   behind _Authelia_. Log in to it as `admin` with the password in `secrets/OPENLDAP_ADMIN_PASSWORD`; the password for
   its own settings is in `secrets/lam.env`.
+{{< /gs-when >}}
+
+{{< gs-when install="debian" ldapui="lam" >}}
+- **LDAP Account Manager** to manage the directory at <code>https://ldap.{{< sitevar name="domain" nojs="example.com" >}}</code>,
+  behind _Authelia_. Log in to it as `admin` with the password in `/var/lib/authelia/secrets/OPENLDAP_ADMIN_PASSWORD`;
+  the password for its own settings is in `/var/lib/authelia/secrets/LAM_PASSWORD`.
 {{< /gs-when >}}
 
 {{< gs-when sessions="internal" >}}
@@ -120,8 +152,39 @@ A folder holding everything for one host, started with Docker Compose:
 
 ### Prerequisites
 
+{{< gs-when deployment="docker" >}}
 You need a Linux host (or a virtual machine) with [Docker Engine](https://docs.docker.com/engine/install/) and the
 Docker Compose plugin, `bash`, and ports `80` and `443` free on it. Run everything as a user who can use Docker.
+{{< /gs-when >}}
+
+{{< gs-when install="debian" >}}
+You need a Debian 13 or Ubuntu 24.04 host (or newer), or a virtual machine, with `sudo` and ports `80` and `443` free
+on it. Start from a fresh host: the scripts install packages with `apt` from _Authelia_'s APT repository and the
+proxy's own (NGINX from nginx.org, as this guide needs NGINX 1.29.8 or newer), and replace the proxy's default site.
+{{< /gs-when >}}
+
+{{< gs-when install="arch" >}}
+You need an Arch Linux host, or a virtual machine, with `sudo` and ports `80` and `443` free on it. Start from a fresh
+host: `setup.sh` upgrades the system with `pacman -Syu`, installs packages from the official repositories (NGINX as
+`nginx-mainline`, as this guide needs NGINX 1.29.8 or newer), and replaces the proxy's main configuration. _Authelia_
+and LLDAP come from the AUR, so run the scripts with `sudo` from your own account rather than as `root`: `makepkg`
+builds the packages as you. The AUR package can lag behind a release, and this guide needs _Authelia_ 4.40.0 or newer.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" >}}
+You need a NixOS 26.05 host (or newer), or a virtual machine, configured from `/etc/nixos/configuration.nix` with a
+`nixos` channel, with `sudo` and ports `80` and `443` free on it. Everything is installed and run by NixOS itself:
+the scripts add a module, `authelia.nix`, to your system configuration and switch to it. That means a NixOS release
+with NGINX 1.29.8 or newer as `nginxMainline`, and the _Authelia_ package can lag behind a release: this guide needs
+_Authelia_ 4.40.0 or newer.
+{{< /gs-when >}}
+
+{{< gs-when install="freebsd" >}}
+You need a FreeBSD 14 host (or newer), or a jail or virtual machine, with ports `80` and `443` free on it, and a shell
+as `root` (for example through `su -`). Start from a fresh host: the scripts install packages with `pkg`, enable their
+services with `sysrc`, and replace NGINX's main configuration. _Authelia_ runs as `root`, as the port's service script
+starts it. The package can lag behind a release, and this guide needs _Authelia_ 4.40.0 or newer.
+{{< /gs-when >}}
 
 _Authelia_ is only ever served over `https`, even for testing; this guide sets up the certificate for you. Read the
 [Proxy Integration Important Notes](../proxies/introduction.md#important-notes) before adapting it to a different
@@ -129,13 +192,40 @@ proxy.
 
 ### Create the folders and secrets
 
+{{< gs-when deployment="docker" >}}
 Make an empty folder, change into it, save the following as `setup.sh`, and run `bash setup.sh`. It creates the
 folders and generates every secret into `secrets/` using the _Authelia_ image. It asks once for the password you'll log
 in with. It stops at the first problem, and it's safe to run again: anything that
 already exists is kept, so start from an empty folder if you change your domain or choices.
+{{< /gs-when >}}
 
-{{< gs-when certificates="local" >}}
+{{< gs-when deployment="docker" certificates="local" >}}
 It also makes a self-signed certificate for your domain in `certs/`.
+{{< /gs-when >}}
+
+{{< gs-when install="debian,arch" >}}
+Make an empty folder, change into it, save the following as `setup.sh`, and run `sudo bash setup.sh`. It installs
+_Authelia_ and everything else you picked, and generates every secret into `/var/lib/authelia/secrets`. It asks once
+for the password you'll log in with. It stops at the first problem, and it's safe to run again: anything that already
+exists is kept.
+{{< /gs-when >}}
+
+{{< gs-when install="freebsd" >}}
+Make an empty folder, change into it, save the following as `setup.sh`, and run `sh setup.sh` as `root`. It installs
+_Authelia_ and everything else you picked, and generates every secret into `/var/db/authelia/secrets`. It asks once
+for the password you'll log in with. It stops at the first problem, and it's safe to run again: anything that already
+exists is kept.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" >}}
+Make an empty folder, change into it, save the following as `setup.sh`, and run `sudo bash setup.sh`. It fetches
+_Authelia_ from your channel to generate every secret into `/etc/authelia/secrets`, readable only by `root`: NixOS
+hands each one to the service that needs it when it starts. It asks once for the password you'll log in with. It
+stops at the first problem, and it's safe to run again: anything that already exists is kept.
+{{< /gs-when >}}
+
+{{< gs-when deployment="bare-metal" certificates="local" >}}
+It also makes a self-signed certificate for your domain in `/etc/ssl/authelia`.
 {{< /gs-when >}}
 
 {{< gs-file name="setup" >}}
@@ -166,15 +256,63 @@ Save each of the following at the path in its title, relative to the folder.
 
 {{< gs-file name="lldap-authelia" >}}
 
+{{< gs-file name="lldap-config" >}}
+
+{{< gs-file name="lldap-systemd" >}}
+
+{{< gs-file name="lldap-bootstrap" >}}
+
+{{< gs-file name="lldap-env" >}}
+
+{{< gs-file name="systemd" >}}
+
+{{< gs-file name="authelia-env" >}}
+
+{{< gs-file name="nixos" >}}
+
 {{< gs-file name="configuration" >}}
 
 ### Start it
 
+{{< gs-when deployment="docker" >}}
 Save the following as `start.sh` and run `bash start.sh`.
+{{< /gs-when >}}
 
-{{< gs-when certificates="local" >}}
+{{< gs-when deployment="docker" certificates="local" >}}
 It adds your hostnames to `/etc/hosts` so this machine can reach them (it asks for your password through `sudo`), then
 starts everything. To reach them from another machine, point the same names at this host in its hosts file or your DNS.
+{{< /gs-when >}}
+
+{{< gs-when install="debian,arch" >}}
+Save the following as `start.sh` and run `sudo bash start.sh`. It copies the files above into place for _Authelia_ and
+the proxy, then enables and restarts their services. Run it again whenever you change one of the files.
+{{< /gs-when >}}
+
+{{< gs-when install="freebsd" >}}
+Save the following as `start.sh` and run `sh start.sh` as `root`. It copies the files above into place for _Authelia_
+and the proxy, then restarts their services. Run it again whenever you change one of the files.
+{{< /gs-when >}}
+
+{{< gs-when install="debian,arch,freebsd" certificates="local" >}}
+It also adds your hostnames to `/etc/hosts` so this machine can reach them. To reach them from another machine, point
+the same names at this host in its hosts file or your DNS.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" >}}
+First add the module to the `imports` in `/etc/nixos/configuration.nix`, next to your hardware configuration:
+
+```nix
+imports = [ ./hardware-configuration.nix ./authelia ];
+```
+
+Then save the following as `start.sh` and run `sudo bash start.sh`. It copies the files above into
+`/etc/nixos/authelia` and runs `nixos-rebuild switch`, which installs and starts everything. Run it again whenever you
+change one of the files.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" certificates="local" >}}
+The module also adds your hostnames to `/etc/hosts` so this machine can reach them. To reach them from another machine,
+point the same names at this host in its hosts file or your DNS.
 {{< /gs-when >}}
 
 {{< gs-when proxy="traefik,caddy" certificates="letsencrypt" >}}
@@ -182,14 +320,38 @@ It starts everything, and the proxy asks Let's Encrypt for a certificate for eac
 which takes a few seconds.
 {{< /gs-when >}}
 
-{{< gs-when proxy="nginx,envoy" certificates="letsencrypt" >}}
+{{< gs-when deployment="docker" proxy="nginx,envoy" certificates="letsencrypt" >}}
 The first time, it runs certbot to get a certificate for every name before starting everything, using port 80 while it
 does; after that it keeps the certificate it has.
 {{< /gs-when >}}
 
+{{< gs-when install="debian,arch,freebsd" proxy="nginx" certificates="letsencrypt" >}}
+The first time, it runs certbot to get a certificate for every name before starting everything, using port 80 while it
+does; after that it keeps the certificate it has.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" proxy="nginx" certificates="letsencrypt" >}}
+NGINX starts with a temporary certificate while NixOS asks Let's Encrypt for one for every name, using port 80, and
+reloads NGINX when it arrives, which takes a minute or so.
+{{< /gs-when >}}
+
 {{< gs-file name="start" >}}
 
+{{< gs-when deployment="docker" >}}
 Run `docker compose ps` to check every service is running, and `docker compose logs authelia` if one isn't.
+{{< /gs-when >}}
+
+{{< gs-when install="debian,arch" >}}
+Run `systemctl status authelia` to check it's running, and `journalctl -u authelia` to see why if it isn't.
+{{< /gs-when >}}
+
+{{< gs-when install="freebsd" >}}
+Run `service authelia status` to check it's running, and read `/var/log/authelia.log` to see why if it isn't.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" >}}
+Run `systemctl status authelia-main` to check it's running, and `journalctl -u authelia-main` to see why if it isn't.
+{{< /gs-when >}}
 
 ### Log in
 
@@ -202,12 +364,41 @@ Your browser warns about the certificate because it was made locally; accept it 
 You're sent to _Authelia_: log in as
 <code>{{< gs-value name="username" >}}</code> with the password you chose, and you're returned to the example site.
 
+{{< gs-when deployment="docker" >}}
 Registering a second factor sends a one-time code by email. This guide writes those messages to
 `authelia/notification.txt` instead of sending them, so read the code from that file:
 
 ```bash
 cat authelia/notification.txt
 ```
+{{< /gs-when >}}
+
+{{< gs-when install="debian,arch" >}}
+Registering a second factor sends a one-time code by email. This guide writes those messages to
+`/var/lib/authelia/notification.txt` instead of sending them, so read the code from that file:
+
+```bash
+sudo cat /var/lib/authelia/notification.txt
+```
+{{< /gs-when >}}
+
+{{< gs-when install="freebsd" >}}
+Registering a second factor sends a one-time code by email. This guide writes those messages to
+`/var/db/authelia/notification.txt` instead of sending them, so read the code from that file as `root`:
+
+```bash
+cat /var/db/authelia/notification.txt
+```
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" >}}
+Registering a second factor sends a one-time code by email. This guide writes those messages to
+`/var/lib/authelia-main/notification.txt` instead of sending them, so read the code from that file:
+
+```bash
+sudo cat /var/lib/authelia-main/notification.txt
+```
+{{< /gs-when >}}
 
 {{< gs-when oidc="on" >}}
 
@@ -239,6 +430,27 @@ is elsewhere.
 
 ### Renewal
 
+{{< /gs-when >}}
+
+{{< gs-when install="debian,arch" proxy="nginx" certificates="letsencrypt" >}}
+Let's Encrypt certificates last 90 days. certbot's timer renews the certificate once it's due, with NGINX serving the
+challenge from `/var/www/letsencrypt`, then reloads NGINX, so there's nothing to schedule. Run
+`sudo certbot renew --dry-run` to check it works.
+{{< /gs-when >}}
+
+{{< gs-when install="freebsd" proxy="nginx" certificates="letsencrypt" >}}
+Let's Encrypt certificates last 90 days. `periodic` runs certbot every week, which renews the certificate once it's
+due, with NGINX serving the challenge from `/usr/local/www/letsencrypt`, then reloads NGINX, so there's nothing to
+schedule. Run `certbot renew --dry-run` as `root` to check it works.
+{{< /gs-when >}}
+
+{{< gs-when install="nixos" proxy="nginx" certificates="letsencrypt" >}}
+Let's Encrypt certificates last 90 days. NixOS's ACME timer renews the certificate once it's due, with NGINX serving
+the challenge from `/var/www/letsencrypt`, then reloads NGINX, so there's nothing to schedule. Run
+`systemctl list-timers 'acme-*'` to see when it next runs.
+{{< /gs-when >}}
+
+{{< gs-when deployment="docker" proxy="nginx,envoy" certificates="letsencrypt" >}}
 Let's Encrypt certificates last 90 days. Save the following as `renew.sh`: it renews the certificate once it's due,
 with the proxy passing the challenge on to certbot, then reloads the proxy.
 
