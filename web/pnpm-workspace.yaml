@@ -6,7 +6,7 @@ overrides:
   brace-expansion: 5.1.6
   fast-uri: 4.2.4
   glob: 15.0.8
-  js-yaml: 5.6.0
+  js-yaml: 5.6.1
   minimatch: 11.0.18
   picomatch: 4.0.7
   qs: 6.17.2
