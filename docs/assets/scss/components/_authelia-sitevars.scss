@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Documentation variables panel (layouts/_shortcodes/sitevar-preferences.html).
 .au-sitevars {
   --bs-offcanvas-width: 100%;
   --bs-offcanvas-bg: var(--au-bg);
@@ -138,7 +137,6 @@
   }
 }
 
-// Doks blurs every backdrop; this one stays clear so the live preview is visible, and the page scrolls behind it.
 .au-sitevars-open .offcanvas-backdrop.show {
   background: rgb(0 0 0 / 8%);
   backdrop-filter: none;

@@ -4,11 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Put your custom SCSS variables here
-
-// Grid containers
-//
-// Define the breakpoints for different screen sizes.
 $grid-breakpoints: (
   xs: 0,
   sm: 576px,
@@ -18,8 +13,6 @@ $grid-breakpoints: (
   xxl: 2380px,
 );
 
-// Define the maximum width of `.container` for different screen sizes.
-
 $container-max-widths: (
   sm: 540px,
   md: 720px,
@@ -28,7 +21,6 @@ $container-max-widths: (
   xxl: 2240px,
 );
 
-// Authelia identity: logo indigo to navy, portal primary blue and pink-red accent.
 $au-indigo: #3f51b4;
 $au-navy: #113155;
 $au-primary: #2a73cc;

@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Get started guide: the picker, prose variants and assembled files (assets/js/get-started/page.js).
 .au-gs-picker {
   container-type: inline-size;
   display: grid;
@@ -34,8 +33,6 @@
   }
 }
 
-// One column when narrow; three when there's room, with no column narrower than its choices so each axis stays on
-// one line, and the axes with the most choices taking two columns.
 .au-gs-axes {
   display: grid;
   grid-template-columns: 1fr;
@@ -90,7 +87,6 @@
   box-shadow: 0 0 0 3px var(--au-ring);
 }
 
-// The OpenID Connect client chooser: a search over the client guides, showing the popular clients until something is typed.
 .au-gs-client-list {
   display: flex;
   flex-wrap: wrap;
@@ -152,7 +148,6 @@
   }
 }
 
-// Without JavaScript every variant shows with its label; once the script runs only matching ones show, without labels.
 .au-gs-when {
   margin: 0 0 16px;
   padding: 2px 0 2px 14px;

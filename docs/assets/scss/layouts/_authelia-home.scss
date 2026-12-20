@@ -4,8 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Home page: full-width hero with a sign in illustration, proxy strip, feature cards, certified banner.
-
 .home .wrap {
   max-width: none;
   padding-left: 0;
@@ -124,7 +122,6 @@
   }
 }
 
-// Doks gives `.content .svg-inline` a bottom margin meant for page icons.
 .content .au-hero-actions .svg-inline {
   flex: none;
   margin: 0;
@@ -417,8 +414,6 @@
   color: var(--au-heading);
 }
 
-// Blog cards: the byline sits above a footer row pinned to the card bottom, so the date and reading time line up
-// across cards whatever the summary, category or author lengths.
 .au-home-blog .au-card {
   display: flex;
   flex-direction: column;

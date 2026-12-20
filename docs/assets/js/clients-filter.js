@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Live filter for the OpenID Connect 1.0 client directory. Every card is visible without JS.
-
 export function matches(card, query, category) {
   if (category === "popular" && !card.popular) return false;
   if (category !== "all" && category !== "popular" && card.category !== category) return false;

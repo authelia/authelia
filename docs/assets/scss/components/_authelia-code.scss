@@ -4,10 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Code blocks: navy block in both color modes with a filename bar, the copy button in the bar and an Authelia
-// palette for the Chroma token classes.
-
-// Doks sets light code variables on `:root[data-bs-theme="light"] .expressive-code`; match and outrank it.
 :root[data-bs-theme] .expressive-code.au-code {
   --ec-brdRad: 10px;
   --ec-brdWd: 1px;
@@ -88,7 +84,6 @@
   }
 }
 
-// Doks hides the copy button until hover on hover-capable devices; keep it visible like the canvas.
 .expressive-code.au-code .copy button {
   opacity: 0.85;
 

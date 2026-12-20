@@ -4,8 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Status pills, configuration option chips, callouts and content tabs in the Authelia palette.
-
 .au-pill {
   display: inline-block;
   padding: 2px 9px;
@@ -41,7 +39,6 @@ a:has(> .au-pill) {
   background: var(--au-code-inline-bg);
 }
 
-// Configuration option chips. The old confkey-* classes stay on the markup; these rules restyle them.
 .au-confkey {
   display: flex;
   flex-wrap: wrap;
@@ -100,8 +97,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Callouts: tinted card with a full border, colored icon and title. Prefixed with :root[data-bs-theme] to outrank
-// Doks' `[data-bs-theme="dark"] .callout.callout-*` colors.
 :root[data-bs-theme] .callout.callout-note,
 :root[data-bs-theme] .callout.callout-tip,
 :root[data-bs-theme] .callout.callout-caution,
@@ -167,7 +162,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Content tabs: dark strip with an accent edge on the active tab, sitting on the code block below it.
 .docs-content .nav-tabs {
   gap: 4px;
   margin-top: 16px;
@@ -208,8 +202,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Tables: rounded outline, tinted header row. Also replaces Doks' dark `--bs-table-bg: $body-bg-dark`, which compiles
-// to the literal text and is invalid.
 .docs-content table {
   --bs-table-bg: transparent;
   --bs-table-color: inherit;
@@ -249,7 +241,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Inline code chips.
 .docs-content :not(pre) > code {
   padding: 1px 6px;
   font-size: 0.84375em;
@@ -259,7 +250,6 @@ a:has(> .au-pill) {
   border-radius: 5px;
 }
 
-// Step pills: a row of numbered links to a guide's sections.
 .docs-content .au-steps {
   display: flex;
   flex-wrap: wrap;
@@ -300,7 +290,6 @@ a:has(> .au-pill) {
     background: var(--au-chip-bg);
     border-color: var(--au-link);
 
-    // Fixed blue in both modes: white on #2a73cc is 4.75:1 (the dark link color would be 2.4:1).
     .au-step-n {
       color: #fff;
       background: #2a73cc;
@@ -308,16 +297,12 @@ a:has(> .au-pill) {
   }
 }
 
-// Assumptions: a "**Label:** value" list shown as label and value rows.
-// A raw <div class="au-facts"> around the list in markdown (a wrapper shortcode would escape nested sitevar spans,
-// and the markdown formatter indents a {.au-facts} block attribute into the last list item).
 .docs-content .au-facts > ul {
   padding: 0;
   margin: 12px 0 18px;
   list-style: none;
   border-top: 1px solid var(--au-border);
 
-  // The value stays one text flow (code, links and prose wrap together); from md up the label hangs in its own column.
   > li {
     display: flow-root;
     padding: 9px 0;
@@ -331,7 +316,6 @@ a:has(> .au-pill) {
     }
   }
 
-  // An item without a label spans the row.
   > li:not(:has(> strong:first-child)) {
     padding-left: 0;
   }
@@ -349,7 +333,6 @@ a:has(> .au-pill) {
     }
   }
 
-  // Notes under an item: muted, below the value and in its column.
   > li > ul {
     padding: 0;
     margin: 4px 0 0;
@@ -367,7 +350,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Link cards (Doks card-grid and link-card).
 .docs-content .card-nav {
   gap: 12px;
   margin: 12px 0 20px;
@@ -406,8 +388,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Side-by-side examples: a raw <div class="au-columns"> around code blocks in markdown. A last child in an even
-// position spans the full width.
 .docs-content .au-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -422,8 +402,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Specification support levels.
-// Fixed blue in both modes: white on #2a73cc is 4.75:1.
 .au-pill-certified {
   color: #fff;
   background-color: #2a73cc;
@@ -434,7 +412,6 @@ a:has(> .au-pill) {
   background-color: var(--au-ok-bg);
 }
 
-// OpenID Certified™ banner on the OpenID Connect 1.0 introduction (shares the home banner's base styles).
 .docs-content .au-certified-docs {
   margin: 12px 0 16px;
 
@@ -494,7 +471,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Client finder: a search box that opens the client directory, and popular guide chips.
 .docs-content .au-finder {
   display: flex;
   gap: 10px;
@@ -551,7 +527,6 @@ a:has(> .au-pill) {
   }
 }
 
-// Proxy matrix logos and lettered tiles.
 .au-proxy-logo,
 .au-proxy-tile {
   width: 20px;
@@ -574,7 +549,6 @@ a:has(> .au-pill) {
   background: #3f51b4;
 }
 
-// Notes as cards: raw <div class="au-note-cards"> and <div class="au-note-card"> around each h3 section.
 .docs-content .au-note-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -598,13 +572,11 @@ a:has(> .au-pill) {
     margin-bottom: 0;
   }
 
-  // Nested headings miss the direct-child scroll offset in _authelia-docs.scss.
   > h3[id] {
     scroll-margin-top: 5rem;
   }
 }
 
-// Dark mode: logos keep their colors on a small light tile, so dark artwork (HAProxy) stays visible.
 @include color-mode(dark) {
   .au-proxy-logo,
   .au-proxy-list img {

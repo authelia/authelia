@@ -84,7 +84,7 @@ The following section has important notes for integrating Authelia with your pro
 
 - When configuring Authelia on a subpath either by the
   [server address](../../configuration/miscellaneous/server.md#address) or the deprecated server `path` option it's
-  strongly recommended that when users are integrating the `/api/authz/*` or `/api/verify` endpoints do not include the
+  strongly recommended that when users are integrating the `/api/authz/* endpoints do not include the
   configured path within those URLs. This is because the handler will listen on both the root path and the configured
   path and several misconfiguration issues can be avoided by doing this.
 

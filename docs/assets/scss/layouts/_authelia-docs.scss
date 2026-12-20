@@ -4,8 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Documentation page chrome: tinted sidebar, breadcrumb, title and lead, h2 accent bar, contents rail.
-
 @include media-breakpoint-up(lg) {
   .docs-sidebar {
     background: var(--au-bg2);
@@ -49,8 +47,6 @@
     border-left: 0;
   }
 
-  // A group nested in a section (Kubernetes > Envoy) is a row of its parent list, not another section heading: its
-  // name reads like a page link and its pages sit indented behind a guide line.
   ul.list-nested details {
     padding-left: 0;
     margin: 0;
@@ -135,7 +131,6 @@
     color: var(--au-heading);
   }
 
-  // Doks offsets anchors with a 6rem h2/h3/h4 ::before; use scroll-margin instead so ::before can draw the bar.
   > h2[id],
   > h3[id],
   > h4[id] {

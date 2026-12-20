@@ -2,19 +2,14 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Builds the get started guide's files from the pieces in data/getstarted.yaml for a set of picks and values. Shared by
-// the page, the unit tests and the end to end runner, so it must not touch the DOM.
-
 import { DEFAULTS as SITE_DEFAULTS, normalize } from "../site-variables.js";
 import { oidcConfig } from "./oidc.js";
 
-const SITE_VALUES = ["domain", "subdomain-authelia"];
-
-// An axis or a choice with `requires` applies only when every named axis is picked with one of the listed values; a list
-// of such objects applies when any one of them does.
-const allMet = (requires, picks) => Object.entries(requires).every(([name, values]) => values.includes(picks[name]));
 export const requirementMet = (item, picks) => !item.requires || (Array.isArray(item.requires) ? item.requires.some((r) => allMet(r, picks)) : allMet(item.requires, picks));
 
+const SITE_VALUES = ["domain", "subdomain-authelia"];
+
+const allMet = (requires, picks) => Object.entries(requires).every(([name, values]) => values.includes(picks[name]));
 const available = (axis, picks) => axis.choices.filter((c) => c.available && requirementMet(c, picks)).map((c) => c.value);
 
 export function normalizePicks(data, picks = {}) {
@@ -58,9 +53,6 @@ export function values(data, raw = {}) {
   return out;
 }
 
-// Escapes a value for where a placeholder lands: @name:yaml@ inside a single-quoted YAML string, @name:json@ inside a
-// JSON string, @name:heredoc@ inside an unquoted shell heredoc, @name:nix@ inside a double-quoted Nix string. Formats
-// apply left to right.
 const FORMATS = {
   yaml: (v) => v.replaceAll("'", "''"),
   json: (v) => JSON.stringify(v).slice(1, -1),
@@ -68,7 +60,6 @@ const FORMATS = {
   nix: (v) => v.replace(/[\\"]/g, "\\$&").replaceAll("${", "\\${"),
 };
 
-// The picked OpenID Connect 1.0 client: its key when the client data has it, otherwise the guide's default client.
 export function normalizeClient(data, key) {
   return (data.clients || []).some((c) => c.key === key) ? key : data.oidc_default;
 }
@@ -79,8 +70,6 @@ function clientEntry(data, key) {
   return data.clients.find((c) => c.key === k);
 }
 
-// Values that follow from the picks rather than the reader, such as where a file lives on the chosen system: for each
-// name, the first entry whose `when` matches.
 function derived(data, picks) {
   const out = {};
   for (const [name, entries] of Object.entries(data.derived || {})) {
@@ -94,7 +83,6 @@ export function assemble(data, fileName, picks, raw = {}) {
   const file = data.files.find((f) => f.name === fileName);
   if (!file) throw new Error(`unknown file ${fileName}`);
   if (file.when && !matches(file.when, picks)) return null;
-  // Pieces can also depend on whether the picked client is public, which isn't an axis of its own.
   const client = picks.oidc === "on" ? clientEntry(data, picks.client) : null;
   const scope = client ? { ...picks, "oidc-client": client.config.oidc.clients[0].public === true ? "public" : "confidential" } : picks;
   const pieces = file.pieces.filter((p) => matches(p.when, scope));
@@ -104,7 +92,6 @@ export function assemble(data, fileName, picks, raw = {}) {
     .map((p) => p.text)
     .join("")
     .replace(/@([a-z][a-z0-9-]*)((?::[a-z]+)*)@/g, (match, name, fmts) => {
-      // Inserted whole: its text is never scanned for placeholders, so the client data can't name one.
       if (name === "oidc" && fmts === "" && client) return oidcConfig(client, filled);
       if (!(name in filled)) throw new Error(`unknown placeholder ${match}`);
       return fmts

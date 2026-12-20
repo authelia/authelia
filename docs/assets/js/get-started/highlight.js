@@ -20,7 +20,6 @@ const step = (line, rules, i, out) => {
   return i + 1;
 };
 
-// Scans one line from start to end, a token at a time.
 const scan = (line, rules, out, start = 0) => {
   let i = start;
   while (i < line.length) i = step(line, rules, i, out);
@@ -74,6 +73,7 @@ const SHELL = [
       : null,
   ],
 ];
+
 const shell = (line, out, index) => (index === 0 && line.startsWith("#!") ? out.push(["ch", line]) : scan(line, SHELL, out));
 
 const NGINX = [WS, TRAILING_COMMENT, SQ, DQ, [sticky(/\$\w+/.source), "nv"], [sticky(/[;{}]/.source), "p"], [sticky(/(?:on|off)(?=[\s;])/.source), "no"], [sticky(/[^\s;{}$"'#]+/.source), "s"]];
@@ -97,7 +97,6 @@ const caddyfile = (line, out) => {
 const JSON_RULES = [WS, [sticky(/"(?:[^"\\]|\\.)*"/.source), (s, line, i) => (/^\s*:/.test(line.slice(i + s.length)) ? "nt" : "s2")], [sticky(/(?:true|false|null)\b/.source), "kc"], [sticky(/-?\d+(?:\.\d+)?/.source), "m"], [sticky(/[{}[\],:]/.source), "p"]];
 const json = (line, out) => scan(line, JSON_RULES, out);
 
-// systemd units and drop-ins: [Section] lines, then key=value with the value taken whole.
 const ini = (line, out) => {
   if (/^\s*[#;]/.test(line)) return out.push(["c", line]);
   if (/^\[.*\]$/.test(line)) return out.push(["k", line]);
@@ -107,7 +106,6 @@ const ini = (line, out) => {
   if (m[3]) out.push(["s", m[3]]);
 };
 
-// Nix modules. An indented '' string runs across lines, so whether a line starts inside one carries over to the next.
 const NIX_KEYWORDS = new Set(["let", "in", "with", "inherit", "rec", "if", "then", "else", "import"]);
 const NIX = [WS, [sticky(/#.*/.source), "c"], DQ, [sticky(/(?:true|false|null)(?![\w'-])/.source), "kc"], [sticky(/\d+(?![\w.])/.source), "m"], [sticky(/\.{1,2}\/[\w./-]+|<[\w./-]+>/.source), "l"], [sticky(/[A-Za-z_][\w'-]*(?:\.[A-Za-z_][\w'-]*)*(?=\s*=(?!=))/.source), "na"], [sticky(/=/.source), "o"], [sticky(/\.\.\.|[;:,.{}[\]()@]/.source), "p"], [sticky(/[A-Za-z_][\w'-]*/.source), (w) => (NIX_KEYWORDS.has(w) ? "k" : null)]];
 let nixIndented = false;
@@ -131,7 +129,6 @@ const nix = (line, out, index) => {
 
 const LANGUAGES = { yaml, shell, nginx, caddyfile, json, ini, nix };
 
-// Returns [class, text] pairs for a whole file; class is null for plain text, and adjacent plain text is merged.
 export function tokens(lang, text) {
   const highlight = LANGUAGES[lang];
   if (!highlight) return [[null, text]];

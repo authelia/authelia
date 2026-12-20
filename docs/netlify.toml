@@ -27,6 +27,13 @@
 [context.next.environment]
   HUGO_ENV = "next"
 
+# Previews build as next so they show the adaptive get started guide; remove when 4.40.0 is released (see hugo.toml).
+[context.deploy-preview.environment]
+  HUGO_ENV = "next"
+
+[context.branch-deploy.environment]
+  HUGO_ENV = "next"
+
 [dev]
   framework = "#custom"
   command = "pnpm dev"

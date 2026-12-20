@@ -2,14 +2,10 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Wires the get started guide: reads the picks (shared URL, then this browser, then defaults), fills each file block
-// from assemble.js and shows only the prose for the current picks.
-
 import { assemble, matches, normalizeClient, normalizePicks, picksFromQuery, picksToQuery, requirementMet } from "./assemble.js";
 import { matches as clientMatches } from "../clients-filter.js";
 import { tokens } from "./highlight.js";
 
-// Fills a code block with highlighted spans built from text nodes, so a reader's values are never parsed as markup.
 const paint = (code, lang, text) =>
   code.replaceChildren(
     ...tokens(lang, text).map(([cls, part]) => {
@@ -47,7 +43,6 @@ export function initialPicks(data, search, storage) {
   return withClient(normalizePicks(data, Object.fromEntries(data.axes.map((a) => [a.name, read(storage, pickKey(a.name))]))), read(storage, pickKey("client")));
 }
 
-// The client isn't an axis, so it's carried across normalizing the picks, and only while OpenID Connect is on.
 const withClient = (picks, client) => (picks.oidc === "on" && client ? { ...picks, client } : picks);
 
 const clientLabel = (c) => c.label;
@@ -74,7 +69,6 @@ export function initGetStarted(root = document, storage = window.localStorage) {
   const search = root.getElementById("gs-client-search");
   const list = root.getElementById("gs-client-list");
 
-  // The client data is fetched the first time it's needed, then the page renders again with it.
   const loadClients = () => {
     if (data.clients || loading || !data.clientsUrl) return;
     loading = fetch(data.clientsUrl)
@@ -108,7 +102,6 @@ export function initGetStarted(root = document, storage = window.localStorage) {
     return button;
   };
 
-  // Shows the popular clients until something is typed, then the matching ones.
   const renderList = () => {
     if (!list || !data.clients) return;
     const query = search.value.trim();
@@ -200,7 +193,6 @@ export function initGetStarted(root = document, storage = window.localStorage) {
   list?.addEventListener("click", (ev) => {
     const button = ev.target.closest("[data-gs-client]");
     if (!button) return;
-    // A client ID typed for one client doesn't belong to the next.
     if (button.dataset.gsClient !== picks.client) write(storage, valueKey("oidc-client-id"), "");
     picks = { ...picks, client: button.dataset.gsClient };
     save();

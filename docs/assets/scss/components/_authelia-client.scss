@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// Client guide header: tile or logo, title, chips.
 .au-client-header {
   display: flex;
   flex-wrap: wrap;
@@ -83,7 +82,6 @@
   }
 }
 
-// Versions tested per variant (Nextcloud's two login apps): one row per group, led by its name.
 .au-client-group-name {
   font-size: 0.8125rem;
   font-weight: 600;
