@@ -54,6 +54,12 @@ These same rules apply to any off-site hosted proxy or load balancing solution t
 to it. This means a client can forge their remote IP address with the most widely accepted remote IP header out of the
 box.
 
+[Cloudflare] also passes other headers sent by the client through unchanged, including the headers
+**Authelia** uses to [identify the destination](../introduction.md#destination-identification) of a request such as
+`X-Forwarded-Host`, `X-Forwarded-URI` and `X-Forwarded-Method`. If one of these reaches **Authelia** with a value set by
+a client, the client chooses which [Access Control Rules](../../../configuration/security/access-control.md#rules)
+apply to the request. See [Remove Client Supplied Headers](#remove-client-supplied-headers).
+
 #### Remove Client IPs from X-Forwarded-For Header
 
 [Cloudflare] has managed rules with one of them removing client IPs from the X-Forwarded-For header. ***Please Note:** This is by no means an
@@ -106,6 +112,15 @@ title="Steps 4 - 10: Image of Cloudflare dashboard with steps 4 to 10 labeled fo
 Cloudflare publishes its IP address ranges publicly at the easy to remember address
 [https://www.cloudflare.com/ips/](https://www.cloudflare.com/ips/). You should use this with the trusted proxies section
 of your relevant proxy to ensure it's trusted if you intend to use Cloudflare.
+
+#### Remove Client Supplied Headers
+
+Create a Request Header Transform Rule as described in Method 2 above, matching all requests, which removes the
+`X-Forwarded-Host`, `X-Forwarded-URI`, `X-Forwarded-Method`, `X-Forwarded-Prefix`, `X-Original-URL`,
+`X-Original-Method`, and `X-Real-IP` headers, as well as any other `X-Forwarded-*`, `X-Original-*`, or `X-Real-*`
+header used by your proxies. Test the result using the
+[Validating Destination Rules](../../../reference/guides/validating-forwarded-authentication.md#validating-destination-rules)
+steps.
 
 [X-Forwarded-For]: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-For
 [Cloudflare]: https://www.cloudflare.com

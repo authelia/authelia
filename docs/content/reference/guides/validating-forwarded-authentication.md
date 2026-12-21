@@ -93,3 +93,44 @@ content-length: 119
 
 <a href="https://auth.example.com/?rd=https%3A%2F%2Fapp.example.com%2F&amp;rm=GET">302 Found</a>
 ```
+
+### Validating Destination Rules
+
+This validation is critical for everyone. These steps ensure your proxies do not arbitrarily trust the
+`X-Forwarded-Host`, `X-Forwarded-URI`, and `X-Forwarded-Method` headers as described in
+[Forwarded Headers](../../integration/proxies/forwarded-headers/index.md). Perform them from outside your network, via
+the same route your users take, for example via [Cloudflare](../../integration/proxies/forwarded-headers/index.md#cloudflare)
+if you use it.
+
+1. Ensure the checks in [Validating General Operation](#validating-general-operation) are complete.
+2. Identify an application that:
+   1. Uses the integration.
+   2. Requires authentication to be accessed.
+   3. You wish to validate.
+3. Assuming the application you identified in 2 is on the `app.example.com` domain, add the rules outlined below to the
+   very top of the Access Control Rules.
+4. Perform each of the following commands:
+   1. `curl -i -H 'X-Forwarded-Host: bypass.example.com' https://app.example.com`
+   2. `curl -i -H 'X-Forwarded-URI: /bypass' https://app.example.com`
+   3. `curl -i -H 'X-Forwarded-Method: OPTIONS' https://app.example.com`
+5. Ensure each response looks like the [example](#example-secure-output) above with `302` on the first line and
+   `302 Found` on the last line.
+6. Remove the rules we added in 3.
+
+#### Example Destination Rules Configuration
+
+```yaml
+access_control:
+  rules:
+    - domain: 'bypass.example.com'
+      policy: 'bypass'
+    - domain: 'app.example.com'
+      policy: 'bypass'
+      resources:
+        - '^/bypass$'
+    - domain: 'app.example.com'
+      policy: 'bypass'
+      methods:
+        - 'OPTIONS'
+    # Your normal rules here.
+```
