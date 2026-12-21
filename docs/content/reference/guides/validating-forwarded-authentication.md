@@ -97,7 +97,8 @@ content-length: 119
 ### Validating Destination Rules
 
 This validation is critical for everyone. These steps ensure your proxies do not arbitrarily trust the
-`X-Forwarded-Host`, `X-Forwarded-URI`, and `X-Forwarded-Method` headers as described in
+`X-Forwarded-Host`, `X-Forwarded-URI`, `X-Forwarded-Method`, `X-Original-URL`, and `X-Original-Method` headers as
+described in
 [Forwarded Headers](../../integration/proxies/forwarded-headers/index.md). Perform them from outside your network, via
 the same route your users take, for example via [Cloudflare](../../integration/proxies/forwarded-headers/index.md#cloudflare)
 if you use it.
@@ -108,14 +109,21 @@ if you use it.
    2. Requires authentication to be accessed.
    3. You wish to validate.
 3. Assuming the application you identified in 2 is on the `app.example.com` domain, add the rules outlined below to the
-   very top of the Access Control Rules.
+   very top of the Access Control Rules and restart Authelia.
 4. Perform each of the following commands:
    1. `curl -i -H 'X-Forwarded-Host: bypass.example.com' https://app.example.com`
    2. `curl -i -H 'X-Forwarded-URI: /bypass' https://app.example.com`
    3. `curl -i -H 'X-Forwarded-Method: OPTIONS' https://app.example.com`
+   4. `curl -i -H 'X-Original-URL: https://bypass.example.com/' https://app.example.com`
+   5. `curl -i -H 'X-Original-Method: OPTIONS' https://app.example.com`
 5. Ensure each response looks like the [example](#example-secure-output) above with `302` on the first line and
    `302 Found` on the last line.
-6. Remove the rules we added in 3.
+6. Remove the rules we added in 3 and restart Authelia.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+While the rules from 3 are active, anyone can request `/bypass` and send `OPTIONS` requests to `app.example.com`
+without authenticating. Perform this validation promptly, or against a test deployment, and remove the rules afterwards.
+{{< /callout >}}
 
 #### Example Destination Rules Configuration
 

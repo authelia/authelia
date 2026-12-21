@@ -118,7 +118,7 @@ of your relevant proxy to ensure it's trusted if you intend to use Cloudflare.
 Create a Request Header Transform Rule as described in Method 2 above, matching all requests, which removes the
 `X-Forwarded-Host`, `X-Forwarded-URI`, `X-Forwarded-Method`, `X-Forwarded-Prefix`, `X-Original-URL`,
 `X-Original-Method`, and `X-Real-IP` headers, as well as any other `X-Forwarded-*`, `X-Original-*`, or `X-Real-*`
-header used by your proxies. Test the result using the
+header used by your proxies, except `X-Forwarded-For` which is handled by the methods above. Test the result using the
 [Validating Destination Rules](../../../reference/guides/validating-forwarded-authentication.md#validating-destination-rules)
 steps.
 
