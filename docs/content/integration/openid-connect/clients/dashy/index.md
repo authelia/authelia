@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Dashy'
+      version: 'v3.1.1'
+      url: 'https://github.com/Lissy93/dashy/releases/tag/3.1.1'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,22 +35,19 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Dashy]
-  - [v3.1.1](https://github.com/Lissy93/dashy/releases/tag/3.1.1)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://dashy.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `dashy`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -50,7 +59,7 @@ Some of the values presented in this guide can automatically be replaced with do
 
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Dashy] which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -105,7 +114,6 @@ appConfig:
 
 - [Dashy OIDC Authentication Documentation](https://dashy.to/docs/authentication#oidc)
 
-[Authelia]: https://www.authelia.com
 [Dashy]: https://dashy.to/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

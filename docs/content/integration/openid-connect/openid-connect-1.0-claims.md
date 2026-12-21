@@ -33,7 +33,7 @@ Authelia supports several claims related features:
 1. The availability of the [Standard Claims] using the appropriate [scopes](#scope-definitions):
    - These claims come from the standard attributes available in the authentication backends, usually with the attribute
      of the same name.
-2. The availability of creating your own [custom claims](#custom-claims) and [custom scopes](#custom-scopes).
+2. The availability of creating your own [custom claims](#custom-claims) and [custom scopes](../../configuration/identity-providers/openid-connect/provider.md#scopes).
 3. The ability to create [Custom Attributes] to bolster the [custom claims](#custom-claims) functionality.
 4. The ability to request individual claims by clients with the [Claims Parameter] assuming the client is allowed to
    request the specified claim.
@@ -169,7 +169,7 @@ included in the [ID Token] by using the [Access Token] to obtain them from the [
 considered significantly more stable and forms the basis for the future guarantee. This option only exists as a
 break-glass measure and is only offered on a best-effort basis.
 
-```yaml
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     claims_policies:

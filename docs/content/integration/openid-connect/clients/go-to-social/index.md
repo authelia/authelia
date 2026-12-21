@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Chat and social'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.19'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.19'
+    - name: 'GoToSocial'
+      version: 'v0.19.1'
+      url: 'https://codeberg.org/superseriousbusiness/gotosocial/releases/tag/v0.19.1'
+logo: ~
 aliases:
   - '/integration/openid-connect/go-to-social/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.19](https://github.com/authelia/authelia/releases/tag/v4.38.19)
-- [GoToSocial]
-  - [v0.19.1](https://codeberg.org/superseriousbusiness/gotosocial/releases/tag/v0.19.1)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://gotosocial.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `gotosocial`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -53,7 +62,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [GoToSocial] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -113,7 +122,6 @@ oidc-admin-groups:
 
 - [GoToSocial OpenID Connect (OIDC) Documentation](https://docs.gotosocial.org/en/latest/configuration/oidc/)
 
-[Authelia]: https://www.authelia.com
 [GoToSocial]: https://gotosocial.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

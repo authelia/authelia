@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Networking and VPN'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'Tailscale'
+      version: 'v1.38.4'
+      url: 'https://github.com/tailscale/tailscale/releases/tag/v1.38.4'
+logo: ~
 aliases:
   - '/integration/openid-connect/tailscale/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [Tailscale]
-  - [v1.38.4](https://github.com/tailscale/tailscale/releases/tag/v1.38.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Domain Root URL:** `https://{{< sitevar name="domain" nojs="example.com" >}}`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Account:** `user@{{< sitevar name="domain" nojs="example.com" >}}`
 - **Client ID:** `tailscale`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -54,7 +63,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Tailscale] which will
 operate with the above example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -106,12 +115,12 @@ implementations). The following steps are necessary to get Tailscale working wit
    ```
 4. For any other users that you want to add to Tailscale, you will need to provide similar WebFinger replies (e.g. for `user2@{{< sitevar name="domain" nojs="example.com" >}}` or `user3@{{< sitevar name="domain" nojs="example.com" >}}`)
 5. Once you have the WebFinger reply set up and your [Authelia OpenID Connect Discovery endpoint](https://www.authelia.com/integration/openid-connect/introduction/#well-known-discovery-endpoints) is working (e.g. `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/.well-known/openid-configuration`), you can sign up for a **new Tailnet** (migration can only be done if the Tailnet is associated with a custom domain) via the link: [Sign up with OIDC](https://login.tailscale.com/start/oidc) where you will see the following screen: \
-   {{< figure src="tailscale_signup_1.png" alt="Tailscale Signup Screen 1" width="300" >}} \
+   {{< figure src="tailscale_signup_1.png" width="360" alt="Tailscale Signup Screen 1" >}} \
    **Note:** Even though the WebFinger URL displayed is `https://{{< sitevar name="domain" nojs="example.com" >}}/.well-known/webfinger`, the actual GET request will be including request parameters, most importantly `resource`.
 6. After clicking on **Get OIDC Issuer**, Tailscale will fetch the WebFinger reply via `https://{{< sitevar name="domain" nojs="example.com" >}}/.well-known/webfinger?resource=acct:user@{{< sitevar name="domain" nojs="example.com" >}}` and follow the set `href` to `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/.well-known/openid-configuration`. \
    **Note:** Make sure that the `href` URL matches the `issuer` URL returned from the Authelia OIDC discovery endpoint
 7. On the next screen you will need to add your client ID & secret configured in Authelia to finish the OIDC provider registration in [Tailscale]. See the following example screenshot: \
-   {{< figure src="tailscale_signup_2.png" alt="Tailscale Signup Screen 2" width="300" >}}
+   {{< figure src="tailscale_signup_2.png" width="360" alt="Tailscale Signup Screen 2" >}}
 
 ## See Also
 
@@ -119,7 +128,6 @@ implementations). The following steps are necessary to get Tailscale working wit
 - [RFC7033 Section 3.1] _WebFinger: Identity Provider Discovery for OpenID Connect_
 - [WebFinger example implementations](https://webfinger.net/code/)
 
-[Authelia]: https://www.authelia.com
 [Tailscale]: https://tailscale.com
 [Custom OIDC providers KB article]: https://tailscale.com/kb/1240/sso-custom-oidc/
 [RFC7033 Section 3.1]: https://datatracker.ietf.org/doc/html/rfc7033#section-3.1

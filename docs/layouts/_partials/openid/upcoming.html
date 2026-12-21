@@ -1,0 +1,12 @@
+{{- /* Profiles tested in CI which are yet to be certified, from data/openid/conformance.yaml. */ -}}
+{{- with hugo.Data.openid.conformance.tested -}}
+<div class="au-upcoming">
+  <p class="au-upcoming-title">Conformance Testing in Progress</p>
+  <p class="au-upcoming-text">Authelia is not certified for these profiles right now, but we already run and pass these conformance plans in our automated tests, and we're either planning to submit Authelia for certification or already have.</p>
+  <ul class="au-profiles" aria-label="Profiles with certification coming">
+    {{- range . }}
+    <li class="au-profile au-profile-tested">{{ . }}</li>
+    {{- end }}
+  </ul>
+</div>
+{{- end -}}

@@ -1,0 +1,224 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.au-navbar {
+  background-color: var(--au-nav);
+  border-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+
+  > div {
+    min-height: var(--au-header-height);
+  }
+
+  > div > .btn-link,
+  > div > .nav-link {
+    color: rgba(255, 255, 255, 0.85);
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+    }
+  }
+}
+
+.au-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--au-space-2);
+  margin-right: auto;
+  padding: var(--au-space-3) 0;
+  font-size: var(--au-text-2xl);
+  font-weight: 700;
+  color: #fff;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    text-decoration: none;
+  }
+}
+
+.au-brand-mark {
+  width: 30px;
+  height: 30px;
+}
+
+.au-navbar .au-nav-link {
+  display: block;
+  padding: var(--au-space-2) 0;
+  font-size: var(--au-text-base);
+  color: var(--au-ink);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--au-link);
+    text-decoration: none;
+  }
+
+  &.active {
+    color: var(--au-link);
+    font-weight: 600;
+  }
+}
+
+.au-search {
+  align-items: center;
+  gap: var(--au-space-2);
+  width: 230px;
+  padding: var(--au-space-2) var(--au-space-2);
+  font-size: var(--au-text-md);
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--au-radius-md);
+
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  kbd {
+    margin-left: auto;
+    padding: 1px var(--au-space-1-5);
+    font-family: inherit;
+    font-size: var(--au-text-xs);
+    color: inherit;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: var(--au-radius-sm);
+    box-shadow: none;
+  }
+}
+
+.btn-accent {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: #e51f50;
+  --bs-btn-border-color: #e51f50;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: #cc1b47;
+  --bs-btn-hover-border-color: #cc1b47;
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: #b3183e;
+  --bs-btn-active-border-color: #b3183e;
+  --bs-btn-font-weight: 600;
+  --bs-btn-border-radius: 0.5rem;
+}
+
+@include media-breakpoint-up(xl) {
+  .au-brand {
+    margin-right: var(--au-space-6);
+  }
+
+  .au-navbar .navbar-nav {
+    gap: 0 var(--au-space-6);
+
+    .nav-item {
+      margin: 0;
+    }
+  }
+
+  .au-navbar .au-nav-link {
+    display: flex;
+    align-items: center;
+    height: var(--au-header-height);
+    padding: 0;
+    color: rgba(255, 255, 255, 0.8);
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+    }
+
+    &.active {
+      color: #fff;
+      font-weight: 400;
+      box-shadow: inset 0 -3px 0 #fff;
+    }
+  }
+
+  .au-navbar .offcanvas-body > .btn-link,
+  .au-navbar .offcanvas-body .nav-link {
+    color: rgba(255, 255, 255, 0.85);
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+    }
+  }
+}
+
+.au-navbar .au-brand,
+.au-navbar .au-brand:hover {
+  color: #fff;
+}
+
+.btn.btn-accent {
+  color: var(--bs-btn-color);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--bs-btn-hover-color);
+  }
+}
+
+.au-navbar .au-search {
+  align-self: center;
+}
+
+.alert.au-alert {
+  margin: 0;
+  font-family: $font-family-sans-serif;
+  padding: var(--au-space-2) var(--au-space-4);
+  font-size: var(--au-text-md);
+  color: #dfe6ff;
+  background: linear-gradient(90deg, #3f51b4, #113155);
+  border: 0;
+  border-radius: 0;
+
+  a,
+  .alert-link {
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      text-decoration: underline;
+    }
+  }
+}
+
+@include media-breakpoint-up(xl) {
+  .au-navbar .offcanvas-body {
+    align-items: center;
+  }
+
+  .au-navbar #socialMenu {
+    flex-wrap: nowrap;
+  }
+
+  .au-navbar .btn-accent {
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .au-navbar .navbar-nav {
+    gap: 0 var(--au-space-4);
+  }
+
+  .au-search {
+    width: auto;
+
+    kbd {
+      display: none;
+    }
+  }
+}

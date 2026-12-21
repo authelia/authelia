@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: true
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.19'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.19'
+    - name: 'Jellyfin'
+      version: 'v10.10.7'
+      url: 'https://github.com/jellyfin/jellyfin/releases/tag/v10.10.7'
+    - name: 'Jellyfin SSO-Auth Plugin'
+      version: 'v4.0.0.3'
+      url: 'https://github.com/9p4/jellyfin-plugin-sso/releases/tag/v4.0.0.3'
+logo: ~
 aliases:
   - '/integration/openid-connect/jellyfin/'
 support:
@@ -24,25 +39,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.19](https://github.com/authelia/authelia/releases/tag/v4.39.19)
-- [Jellyfin]
-  - [v10.10.7](https://github.com/jellyfin/jellyfin/releases/tag/v10.10.7)
-- [Jellyfin SSO-Auth Plugin]
-  - [v4.0.0.3](https://github.com/9p4/jellyfin-plugin-sso/releases/tag/v4.0.0.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://jellyfin.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `jellyfin`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -70,7 +80,7 @@ To install the [Jellyfin SSO-Auth Plugin] for [Jellyfin] via the Web GUI:
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Jellyfin] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -213,7 +223,6 @@ The [Jellyfin SSO-Auth Plugin] has example instructions in the [README](https://
 
 - [Jellyfin SSO-Auth Plugin] Repository
 
-[Authelia]: https://www.authelia.com
 [Jellyfin]: https://jellyfin.org/
 [Jellyfin SSO-Auth Plugin]: https://github.com/9p4/jellyfin-plugin-sso
 [OpenID Connect 1.0]: ../../introduction.md

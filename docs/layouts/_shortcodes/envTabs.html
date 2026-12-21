@@ -3,22 +3,23 @@
 -->
 
 {{ if .Inner }}{{ end }}
-{{ $id := .Get 0 }}
-{{ $group := printf "env-tabs-%s" $id }}
+{{ $group := printf "env-tabs-%s" (.Get 0) }}
+{{ .Page.Store.Add "envTabs" 1 }}
+{{ $id := printf "env-%d" (.Page.Store.Get "envTabs") }}
 
 <nav>
-  <div class="nav nav-tabs" id="nav-tab" role="tablist">
+  <div class="nav nav-tabs" role="tablist" aria-label="{{ .Get 0 }}">
     {{ range $index, $tab := .Scratch.Get $group -}}
-    <button data-toggle-env-tab="{{ replace ($tab.Name | lower) " " "-" }}" class="nav-link{{ if not $index }} active{{ end }}" id="{{ printf "%s-%d" $group $index }}-tab" data-bs-toggle="tab" data-bs-target="#{{ printf "%s-%d" $group $index }}" type="button" role="tab" aria-controls="{{ printf "%s-%d" $group $index }}" aria-selected="true">
+    <button data-toggle-env-tab="{{ replace ($tab.Name | lower) " " "-" }}" data-env-block="{{ $id }}" class="nav-link{{ if not $index }} active{{ end }}" id="{{ printf "%s-%d" $id $index }}-tab" data-bs-toggle="tab" data-bs-target="#{{ printf "%s-%d" $id $index }}" type="button" role="tab" aria-controls="{{ printf "%s-%d" $id $index }}" aria-selected="{{ if not $index }}true{{ else }}false{{ end }}">
     {{ $tab.Name -}}
     </button>
     {{ end -}}
   </div>
 </nav>
 
-<div class="tab-content" id="nav-tabContent">
+<div class="tab-content">
   {{ range $index, $tab := .Scratch.Get $group -}}
-  <div data-env-pane="{{ replace ($tab.Name | lower) " " "-" }}" class="tab-pane fade{{ if not $index }} show active{{ end }}" id="{{ printf "%s-%d" $group $index }}" role="tabpanel" aria-labelledby="{{ printf "%s-%d" $group $index }}-tab" tabindex="0">
+  <div data-env-pane="{{ replace ($tab.Name | lower) " " "-" }}" data-env-block="{{ $id }}" class="tab-pane fade{{ if not $index }} show active{{ end }}" id="{{ printf "%s-%d" $id $index }}" role="tabpanel" aria-labelledby="{{ printf "%s-%d" $id $index }}-tab" tabindex="0">
   {{ .Content | $.Page.RenderString -}}
 </div>
 {{ end -}}

@@ -40,7 +40,7 @@ This is a summary of the features which are currently on the roadmap with links 
 
 The planning items are intended to be implemented but we're still in the very early planning stages.
 
-1. [OpenID Connect 1.0 Relying Party](../planning/openid-connect-1.0-relying-party.md)
+1. [OpenID Connect 1.0 Relying Party](../active/openid-connect-1.0-relying-party.md)
 2. [Security Assertion Markup Language (SAML) 2.0 Provider](../planning/security-assertion-markup-language-saml-2.0-identity-provider.md)
 
 ### Active

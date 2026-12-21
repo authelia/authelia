@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'Budibase'
+      version: 'v2.13.9'
+      url: 'https://github.com/Budibase/budibase/releases/tag/2.13.9'
+logo: ~
 aliases:
   - '/integration/openid-connect/budibase/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [Budibase]
-  - [v2.13.9](https://github.com/Budibase/budibase/releases/tag/2.13.9)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://budibase.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `budibase`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -53,7 +62,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Budibase] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -116,15 +125,14 @@ To configure [Budibase] to utilize Authelia as an [OpenID Connect 1.0] Provider,
    - Icon: `authelia.svg` (download available on the [authelia branding](https://www.authelia.com/reference/guides/branding/) guide)
 6. Click Save.
 
-{{< figure src="budibase_org.png" alt="Budibase" width="300" >}}
+{{< figure src="budibase_org.png" width="500" alt="Budibase" >}}
 
-{{< figure src="budibase_auth.png" alt="Budibase" width="300" >}}
+{{< figure src="budibase_auth.png" width="500" alt="Budibase" >}}
 
 ## See Also
 
 - [Budibase OpenID Connect Documentation](https://docs.budibase.com/docs/openid-connect)
 
-[Authelia]: https://www.authelia.com
 [Budibase]: https://budibase.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -1,0 +1,5 @@
+{{- /* Specification support pill for the OpenID Connect 1.0 support chart. Arg: level (certified|complete|partial|none). */ -}}
+{{- $level := .Get "level" -}}
+{{- if eq $level "none" }}{{ $level = "spec-none" }}{{ end -}}
+{{- $titles := dict "certified" "OpenID Certified™" "complete" "Complete" "partial" "Partial" "spec-none" "None" -}}
+{{- partial "authelia/support-pill" (dict "level" $level "title" (index $titles $level)) -}}

@@ -117,11 +117,13 @@ String. Configures the `<title />` element, the first `<h1 />` element, and the 
 
 #### description
 
-String. Configures the and the [Open Graph Protocol] `og:description` value.
+String. Configures the meta description and the [Open Graph Protocol] `og:description` value. It's also shown as the first
+paragraph of the page when the [lead](#lead) isn't set, so it should make sense to someone reading the page.
 
 #### lead
 
-String. Configures the first paragraph of a page which occurs directly after the [title](#title).
+String. Configures the first paragraph of a page which occurs directly after the [title](#title). If it's not set the
+[description](#description) is used instead.
 
 #### date
 
@@ -147,6 +149,63 @@ Boolean. Enables or disables the Table of Contents or `On This Page` section.
 
 Boolean. Enables or disables the Community page header. This value only has an effect in the Integration section at this
 stage.
+
+#### client
+
+Dictionary. Required for every [OpenID Connect 1.0 client guide](../../integration/openid-connect/clients/_index.md), and
+configures the header of the guide and how it's listed in the client directory. For example:
+
+```yaml
+client:
+  category: 'Monitoring'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Example App'
+      version: 'v1.2.3'
+      url: 'https://github.com/example/app/releases/tag/v1.2.3'
+```
+
+|       Key       |                                                          Description                                                          |
+| :-------------: | :---------------------------------------------------------------------------------------------------------------------------: |
+|    category     |       The `name` of a category in `docs/data/clients/categories.yaml`, the build fails if it doesn't match one of them        |
+|     popular     |                           Lists the guide in the navigation menu and with the other popular guides                            |
+|      flows      |                                    The flows and features the guide uses, shown as labels                                     |
+| tested_versions | The versions the guide was tested with. The `url` is optional, and versions with the same optional `group` are shown together |
+
+## Client Guide Assumptions
+
+The list of assumptions in a client guide is wrapped in a `div` element with the `au-facts` class, which shows it as a
+table. Each item must start with the label in bold, and the blank lines around the list are required:
+
+```markdown
+<div class="au-facts">
+
+- **Application Root URL:** `https://app.example.com/`
+- **Client ID:** `example`
+
+</div>
+```
+
+## Configuration Examples
+
+A `yaml` code block with the title `configuration.yaml` or `users-database.yaml` automatically has a tab with the same
+example in TOML. Any other `yaml` or `json` code block can list the formats to show using the `formats`
+attribute, which are shown in the order given:
+
+````markdown
+```yaml {title="configuration.yaml" formats="yaml,toml,json"}
+log:
+  level: 'info'
+```
+````
+
+Use `formats="yaml"` to only show the original example. Examples which contain template syntax are never converted.
+Comments are kept in the TOML example when they're above a key or after its value, but comments on the items of a list are
+not, so place those above the key of the list instead.
 
 [docs folder on GitHub]: https://github.com/authelia/authelia/tree/master/docs
 [Hugo]: https://gohugo.io/

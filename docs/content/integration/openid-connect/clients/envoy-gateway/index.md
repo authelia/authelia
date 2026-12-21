@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Access proxies'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Envoy Gateway'
+      version: 'v1.4.1'
+      url: 'https://github.com/envoyproxy/gateway/releases/tag/v1.4.1'
+logo: ~
 aliases:
   - '/integration/openid-connect/envoy-gateway/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Envoy Gateway]
-  - [v1.4.1](https://github.com/envoyproxy/gateway/releases/tag/v1.4.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://envoy.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `envoy`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -52,7 +61,7 @@ Some of the values presented in this guide can automatically be replaced with do
 
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Envoy Gateway] which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -68,6 +77,7 @@ identity_providers:
         pkce_challenge_method: ''
         redirect_uris:
           - 'https://envoy.{{< sitevar name="domain" nojs="example.com" >}}/authelia/openid_connect/callback'
+          ## Only required for the Apply to an entire Gateway example.
           - 'https://envoy-oidc.{{< sitevar name="domain" nojs="example.com" >}}/authelia/openid_connect/callback'
         scopes:
           - 'openid'
@@ -133,7 +143,7 @@ spec:
 The following [SecurityPolicy] requires [OpenID Connect 1.0] authorization for just the `envoy` [HTTPRoute] as
 described above, the important factors are the `targetRefs` which indicates what resource to apply this to.
 
-```yaml
+```yaml {title="securitypolicy.yaml"}
 ---
 apiVersion: 'gateway.envoyproxy.io/v1alpha1'
 kind: 'SecurityPolicy'
@@ -153,9 +163,6 @@ spec:
     clientSecret:
       name: 'envoy-oidc-client-secret'
     cookieDomain: 'envoy.{{< sitevar name="domain" nojs="example.com" >}}'
-    cookieNames:
-      idToken: ''
-      accessToken: ''
     scopes:
       - 'openid'
       - 'offline_access'
@@ -171,12 +178,14 @@ To configure [Envoy Gateway] to utilize Authelia as an [OpenID Connect 1.0] Prov
 following instructions:
 
 1. Use `kubectl` to create the secret:
-
-- `kubectl create secret generic envoy-oidc-client-secret --from-literal=client-secret=insecure_secret`
-
+   - `kubectl create secret generic envoy-oidc-client-secret --from-literal=client-secret=insecure_secret`
 2. Apply the below manifests for the `eg` [Gateway].
 
-The following example [HTTPRoute] is a fake application just for the redirection behavior.
+The following example [HTTPRoute] is a fake application just for the redirection behavior. Every [HTTPRoute] on the
+[Gateway] uses the `envoy-oidc.{{< sitevar name="domain" nojs="example.com" >}}` host for the redirect URL, so the `cookieDomain` in the
+[SecurityPolicy] below must be the parent domain of all of the [HTTPRoute] hosts. This means the ID Token and Access Token
+cookies are sent to every subdomain of the parent domain, which is contrary to the recommendations in the
+[Important Notes](#configuration-file) above, so you should only use this method if every subdomain is trusted.
 
 ```yaml {title="httproute.yaml"}
 ---
@@ -200,7 +209,7 @@ spec:
 The following [SecurityPolicy] requires [OpenID Connect 1.0] authorization for every [HTTPRoute] on the `eg` [Gateway],
 the important factors are the `targetRefs` which indicates what resource to apply this to.
 
-```yaml
+```yaml {title="securitypolicy.yaml"}
 ---
 apiVersion: 'gateway.envoyproxy.io/v1alpha1'
 kind: 'SecurityPolicy'
@@ -219,10 +228,7 @@ spec:
     clientID: 'envoy'
     clientSecret:
       name: 'envoy-oidc-client-secret'
-    cookieDomain: 'envoy-oidc.{{< sitevar name="domain" nojs="example.com" >}}'
-    cookieNames:
-      idToken: ''
-      accessToken: ''
+    cookieDomain: '{{< sitevar name="domain" nojs="example.com" >}}'
     scopes:
       - 'openid'
       - 'offline_access'
@@ -237,7 +243,6 @@ spec:
 - [Envoy Gateway]
 - [OIDC Authentication Security Tasks](https://gateway.envoyproxy.io/latest/tasks/security/oidc/)
 
-[Authelia]: https://www.authelia.com
 [Envoy Gateway]: https://gateway.envoyproxy.io/
 [Gateway API]: https://gateway-api.sigs.k8s.io/
 [SecurityPolicy]: https://gateway.envoyproxy.io/contributions/design/security-policy/

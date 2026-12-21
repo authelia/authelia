@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.18'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.18'
+    - name: 'DokuWiki'
+      version: 'v55.2'
+      url: 'https://github.com/dokuwiki/dokuwiki/releases/tag/release-2024-02-06b'
+logo: ~
 aliases:
   - '/integration/openid-connect/dokuwiki/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.18](https://github.com/authelia/authelia/releases/tag/v4.38.18)
-- [DokuWiki]
-  - [v55.2](https://github.com/dokuwiki/dokuwiki/releases/tag/release-2024-02-06b)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://dokuwiki.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `dokuwiki`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +64,7 @@ Some of the values presented in this guide can automatically be replaced with do
 
 The following YAML configuration is an example **Authelia** [client configuration] for use with [DokuWiki] which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -114,7 +123,6 @@ instructions:
    - `plugin»oauthgeneric»json-grps`: `groups`.
    - `plugin»oauthgeneric»label`: `Authelia`.
 
-[Authelia]: https://www.authelia.com
 [DokuWiki]: https://www.dokuwiki.org/dokuwiki
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

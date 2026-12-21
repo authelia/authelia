@@ -1,0 +1,68 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.au-skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2000;
+  padding: 8px 16px;
+  font-weight: 600;
+  color: #113155;
+  background: #fff;
+  border-radius: 8px;
+
+  &:not(:focus) {
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+:where(a, button, summary, input, [tabindex]):focus-visible,
+.btn:focus-visible,
+.nav-link:focus-visible {
+  outline: 2px solid var(--au-link);
+  outline-offset: 2px;
+}
+
+.au-directory .au-directory-search input:focus-visible,
+.docs-content .au-finder input:focus-visible {
+  outline: none;
+}
+
+.au-navbar > div > a:focus-visible,
+.au-navbar > div > button:focus-visible,
+.alert.au-alert a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@include media-breakpoint-up(xl) {
+  .au-navbar #offcanvasNavMain a:focus-visible,
+  .au-navbar #offcanvasNavMain button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  .au-navbar #offcanvasNavMain .au-nav-link:focus-visible {
+    padding: 0 8px;
+    margin: 0 -8px;
+    outline-offset: -4px;
+  }
+}
+
+.docs-sidebar .section-nav :is(a, summary):focus-visible,
+.docs-toc a:focus-visible {
+  outline-offset: -2px;
+}

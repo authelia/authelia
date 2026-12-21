@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'filex'
+      version: 'v0.60.0'
+      url: 'https://github.com/BRF-Tech/filex/releases/tag/v0.60.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [filex]
-  - [v0.60.0](https://github.com/BRF-Tech/filex/releases/tag/v0.60.0)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://filex.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `filex`
 - **Client Secret:** `insecure_secret`
 - **Administrators Group:** `filex-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +64,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [filex] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -118,7 +127,7 @@ FILEX_OIDC_CLIENT_SECRET=insecure_secret
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   filex:
     environment:
@@ -153,7 +162,6 @@ To configure [filex] to utilize Authelia as an [OpenID Connect 1.0] Provider, us
 - [filex Single Sign-On (OIDC) Documentation](https://docs.filex.sh/SSO)
 - [filex Configuration Documentation](https://docs.filex.sh/CONFIGURATION)
 
-[Authelia]: https://www.authelia.com
 [filex]: https://filex.sh/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

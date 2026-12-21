@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Wakapi'
+      version: 'v2.18.2'
+      url: 'https://github.com/muety/wakapi/releases/tag/2.18.2'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Wakapi]
-  - [v2.18.2](https://github.com/muety/wakapi/releases/tag/2.18.2)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://wakapi.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -47,6 +54,8 @@ This example makes the following assumptions:
     `https://wakapi.{{< sitevar name="domain" nojs="example.com" >}}/oidc/authelia/callback`.
     This means if you change this value, you need to update the redirect URI.
 
+</div>
+
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
 {{< sitevar-preferences >}}
@@ -58,7 +67,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Wakapi] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -136,7 +145,7 @@ WAKAPI_OIDC_PROVIDERS_0_ENDPOINT=https://{{< sitevar name="subdomain-authelia" n
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   wakapi:
     environment:
@@ -154,7 +163,6 @@ services:
 - [Wakapi OpenID Connect Login (SSO) Documentation](<https://github.com/muety/wakapi/wiki/OpenID-Connect-login-(SSO)>)
 - [Wakapi Configuration Options Documentation](https://github.com/muety/wakapi#-configuration-options)
 
-[Authelia]: https://www.authelia.com
 [Wakapi]: https://wakapi.dev
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -1,0 +1,50 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.footer {
+  padding: var(--au-space-4) 0;
+
+  .row {
+    row-gap: var(--au-space-2);
+    align-items: center;
+  }
+
+  .list-inline,
+  .list-inline-item {
+    font-size: var(--au-text-md);
+    line-height: 1.5;
+    vertical-align: middle;
+  }
+
+  .list-inline-item {
+    margin-top: 0;
+  }
+
+  .dropdown-toggle {
+    padding: 0;
+    font-size: inherit;
+    line-height: inherit;
+    vertical-align: baseline;
+  }
+}
+
+.au-to-top {
+  position: sticky;
+  bottom: 0;
+  z-index: $zindex-dropdown;
+  height: 0;
+
+  .fixed-bottom-right {
+    position: absolute;
+    padding-bottom: var(--au-space-4) !important;
+  }
+}
+
+@include media-breakpoint-down(xl) {
+  .page-nav {
+    margin-bottom: var(--au-space-16);
+  }
+}

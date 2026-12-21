@@ -23,10 +23,12 @@ seo:
 
 [Traefik] v1 is a reverse proxy formally supported by **Authelia**.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 Traefik formally has removed support for this version of Traefik. As such we no longer formally support it either. This
@@ -47,13 +49,17 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
-_**Important:** The included example is **NOT** meant for production use. It's used expressly as an example to showcase
+{{< callout context="caution" title="Important: Non-Production Example" icon="outline/alert-triangle" >}}
+The included example is **NOT** meant for production use. It's used expressly as an example to showcase
 how you can configure multiple IP ranges. You should customize this example to fit your specific architecture and needs.
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
-trust entire subnets unless that subnet only has trusted proxies and no other services._
+trust entire subnets unless that subnet only has trusted proxies and no other services.
+{{< /callout >}}
 
 [Traefik] by default doesn't trust any other proxies requiring explicit configuration of which proxies are trusted
 and removes potentially fabricated headers that are likely to lead to security issues, and it is difficult to configure
@@ -104,7 +110,7 @@ The examples below assume you are using the default
 [Authz Endpoints Configuration](../../configuration/miscellaneous/server-endpoints-authz.md) or one similar to the
 following minimal configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:
@@ -112,33 +118,17 @@ server:
         implementation: 'ForwardAuth'
 ```
 
-The examples below also assume you are using the modern
+The examples below also assume you are using a
 [Session Configuration](../../configuration/session/introduction.md) which includes the `domain`, `authelia_url`, and
-`default_redirection_url` as a subkey of the `session.cookies` key as a list item. Below is an example of the modern
-configuration as well as the legacy configuration for context.
+`default_redirection_url` as a subkey of the `session.cookies` key as a list item, similar to the following example:
 
-{{< sessionTabs "Generate Random Password" >}}
-{{< sessionTab "Modern" >}}
-
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
-    - domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-      authelia_url: 'https://{{</* sitevar name="subdomain-authelia" nojs="auth" */>}}.{{</* sitevar name="domain" nojs="example.com" */>}}'
-      default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
+    - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
+      authelia_url: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'
+      default_redirection_url: 'https://www.{{< sitevar name="domain" nojs="example.com" >}}'
 ```
-
-{{< /sessionTab >}}
-{{< sessionTab "Legacy" >}}
-
-```yaml {title="configuration.yml"}
-default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
-session:
-  domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-```
-
-{{< /sessionTab >}}
-{{< /sessionTabs >}}
 
 ## Configuration
 
@@ -158,12 +148,30 @@ for your [Traefik] setup as this is not covered in the example below.
 ### Basic Authentication
 
 Authelia provides the means to be able to authenticate your first factor via the `Proxy-Authorization` header.
-Given that this is not compatible with [Traefik] 1.x you can call the **Authelia** `/api/verify` endpoint with the
-`auth=basic` query parameter to force a switch to the `Authentication` header.
+Given that this is not compatible with [Traefik] 1.x the Heimdall example below uses an
+[authz endpoint](../../configuration/miscellaneous/server-endpoints-authz.md) named `forward-auth/basic` with the
+`ForwardAuth` implementation and only the `HeaderAuthorization` strategy, which uses the `Authorization` header and
+responds with a `401` status code and the `WWW-Authenticate` header when it's absent or invalid. Configuring any authz
+endpoint replaces the default endpoints, so the default `forward-auth` endpoint used by the Nextcloud example must also
+be configured:
 
-#### compose.yml
+```yaml {title="configuration.yaml"}
+server:
+  endpoints:
+    authz:
+      forward-auth:
+        implementation: 'ForwardAuth'
+      forward-auth/basic:
+        implementation: 'ForwardAuth'
+        authn_strategies:
+          - name: 'HeaderAuthorization'
+            schemes:
+              - 'Basic'
+```
 
-```yaml {title="compose.yml"}
+#### compose.yaml
+
+```yaml {title="compose.yaml"}
 networks:
   net:
     driver: 'bridge'

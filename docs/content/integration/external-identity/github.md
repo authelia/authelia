@@ -62,7 +62,7 @@ permissions which this guide does not describe.
 The following YAML configuration is an example **Authelia** [external identity configuration] for use with [GitHub],
 where the `client_id` and `client_secret` are the values copied from GitHub:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -113,7 +113,7 @@ To decide the Authentication Method References yourself, configure the
 place of the password values. For example, the following treats a sign in with GitHub as a multi-factor sign in, which
 satisfies the `two_factor` policy on GitHub's authentication alone:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -129,7 +129,7 @@ The fields of the GitHub user are available to
 The `read:user` scope is required for the private fields of the user, such as
 `claims.github.two_factor_authentication`, so test for them with `has()`. For example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -223,7 +223,7 @@ With one of these scopes a sign in fails if the list can't be retrieved in full,
 scopes they granted. Email addresses can contain uppercase characters, so normalize them with `lowerAscii()` before
 comparing them. For example, the following only allows users with a verified address at a domain to sign in:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -239,7 +239,7 @@ organizations and teams of the user are retrieved as the `claims.github.organiza
 and a sign in fails if they can't be retrieved in full. They're absent without the scope. For example, the following
 only allows the members of a team to sign in:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:

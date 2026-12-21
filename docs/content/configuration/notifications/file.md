@@ -29,7 +29,7 @@ This method will use the plain text email template for readability purposes.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 notifier:
   disable_startup_check: false
   filesystem:

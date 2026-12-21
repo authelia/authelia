@@ -1,0 +1,8 @@
+<article class="au-card au-section-card">
+  <h3><a class="stretched-link" href="{{ .RelPermalink }}">{{ if eq .Title .Parent.Title }}Overview{{ else }}{{ .Title }}{{ end }}</a></h3>
+  {{- if .IsNode }}
+  <p>{{ len .RegularPagesRecursive }} guides</p>
+  {{- else }}{{ with .Description }}
+  <p>{{ . }}</p>
+  {{- end }}{{ end }}
+</article>

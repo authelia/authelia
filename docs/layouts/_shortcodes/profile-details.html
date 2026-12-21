@@ -17,7 +17,7 @@
        class="rounded-circle img-fluid" style="width: 100px;" />
 </div>
 {{- if $team }}
-<p class="text-muted mb-4"><a href="{{ printf "%s#%s-team" (absURL "information/about") ($profile.team | lower) }}" target="_self">{{ $team.display }} Team</a></p>
+<p class="text-muted mb-4"><a href="{{ printf "%s#%s" (absURL "policies/governance/") (cond (eq ($profile.team | lower) "core") "core-team" $profile.team) }}" target="_self">{{ $team.display }} Team</a></p>
 {{- end }}
 <p class="text-muted mb-4">
   <i class="bi bi-geo-alt"></i> {{ $profile.location }}

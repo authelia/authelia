@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Access proxies'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Pomerium'
+      version: 'v0.34.1'
+      url: 'https://github.com/pomerium/pomerium/releases/tag/v0.34.1'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Pomerium]
-  - [v0.34.1](https://github.com/pomerium/pomerium/releases/tag/v0.34.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://authenticate.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This is the [Pomerium] authenticate service URL and it determines the redirect URI in the format of
@@ -42,6 +49,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `pomerium`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -54,7 +63,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Pomerium] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -119,7 +128,7 @@ IDP_CLIENT_SECRET=insecure_secret
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   pomerium:
     environment:
@@ -135,7 +144,6 @@ services:
 - [Pomerium OIDC Identity Provider Documentation](https://www.pomerium.com/docs/integrations/user-identity/oidc)
 - [Pomerium Identity Provider Settings Documentation](https://www.pomerium.com/docs/reference/identity-provider-settings)
 
-[Authelia]: https://www.authelia.com
 [Pomerium]: https://www.pomerium.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

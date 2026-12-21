@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.0'
+    - name: 'Seafile'
+      version: 'v10.0.1'
+      url: 'https://manual.seafile.com/latest/changelog/server-changelog/#1001-2023-04-11'
+logo: ~
 aliases:
   - '/integration/openid-connect/seafile/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.0](https://github.com/authelia/authelia/releases/tag/v4.38.0)
-- [Seafile] Server
-  - [v10.0.1](https://manual.seafile.com/latest/changelog/server-changelog/#1001-2023-04-11)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://seafile.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `seafile`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Seafile] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -146,7 +155,6 @@ basic auth.
 - [Seafile's WebDAV extension](https://manual.seafile.com/latest/extension/webdav/)
 - [Migrate from local user database to OAuth](https://manual.seafile.com/11.0/deploy/auth_switch/#migrating-from-local-user-database-to-external-authentication)
 
-[Authelia]: https://www.authelia.com
 [Seafile]: https://www.seafile.com/
 [Seafile's WebDAV extension]: https://manual.seafile.com/extension/webdav/
 [OpenID Connect 1.0]: ../../introduction.md

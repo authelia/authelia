@@ -21,16 +21,42 @@ seo:
 ---
 
 The [Security Assertion Markup Language (SAML) 2.0] Provider implementation has many of the same benefits of the
-[OpenID Connect 1.0 Provider](../active/openid-connect-1.0-provider.md) implementation but obviously supports clients
+[OpenID Connect 1.0 Provider](../active/openid-connect-1.0-provider.md) implementation, but for applications which
 support it instead of [OpenID Connect 1.0].
+
+## Stages
+
+This section represents the stages involved in implementation of this feature. The stages are either in order of
+implementation due to there being an underlying requirement to implement them in this order, or in their likely order
+due to how important or difficult to implement they are.
 
 ### Decide On a Library
 
-{{< roadmap-status stage="in-progress" >}}
+{{< roadmap-status stage="complete" >}}
 
-While there are not many effectively operation libraries for this, it's important we consider all our options. There are
-many pitfalls with [Security Assertion Markup Language (SAML) 2.0] due to the choice to base the protocol on XML and we
-need to be very mindful of these.
+We have decided to use [authelia.com/provider/saml], which is a library we maintain. The source code is available in the
+[authelia/saml-provider] repository.
+
+There are many pitfalls with [Security Assertion Markup Language (SAML) 2.0] due to the choice to base the protocol on
+XML, and maintaining the library ourselves means we can address these directly. The library supports the Identity
+Provider role, which is the role Authelia will perform, including:
+
+- Web Browser Single Sign-On started by either the application or Authelia
+- Single Logout
+- Signed and encrypted assertions
+- The HTTP Redirect, HTTP POST, and HTTP Artifact bindings
+
+See the [package documentation](https://pkg.go.dev/authelia.com/provider/saml) for everything it supports and its
+limitations.
+
+### Initial Implementation
+
+{{< roadmap-status >}}
+
+Integrate the library with Authelia so that applications can be registered and users can sign in to them with
+[Security Assertion Markup Language (SAML) 2.0].
 
 [Security Assertion Markup Language (SAML) 2.0]: https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-tech-overview-2.0.html
 [OpenID Connect 1.0]: https://openid.net/connect/
+[authelia.com/provider/saml]: https://pkg.go.dev/authelia.com/provider/saml
+[authelia/saml-provider]: https://github.com/authelia/saml-provider

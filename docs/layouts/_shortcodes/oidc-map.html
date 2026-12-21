@@ -1,0 +1,37 @@
+{{- /* OpenID Connect 1.0 protocol suite map. Places linked, filled boxes behind the unmodified upstream image (which is transparent), colored by the same levels as the specification support chart (certified|complete|partial|none). Coordinates are in image pixels. */ -}}
+{{- $titles := dict "certified" "OpenID Certified™" "complete" "Supported" "partial" "Partially supported" "none" "Not supported" -}}
+{{- $specs := slice
+  (dict "name" "Core" "level" "certified" "x" 93.5 "y" 110.5 "w" 131 "h" 59 "href" "https://openid.net/specs/openid-connect-core-1_0.html")
+  (dict "name" "Discovery" "level" "certified" "x" 294.5 "y" 110.5 "w" 109 "h" 59 "href" "https://openid.net/specs/openid-connect-discovery-1_0.html")
+  (dict "name" "Dynamic Client Registration" "level" "none" "x" 436.5 "y" 110.5 "w" 121 "h" 59 "href" "https://openid.net/specs/openid-connect-registration-1_0.html")
+  (dict "name" "Session Management" "level" "none" "x" 127.5 "y" 240.5 "w" 131 "h" 59 "href" "https://openid.net/specs/openid-connect-session-1_0.html")
+  (dict "name" "Form Post Response Mode" "level" "certified" "x" 363.5 "y" 240.5 "w" 131 "h" 59 "href" "https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html")
+  (dict "name" "OAuth 2.0 Core" "level" "certified" "x" 42.5 "y" 411.5 "w" 95 "h" 52 "href" "https://datatracker.ietf.org/doc/html/rfc6749")
+  (dict "name" "OAuth 2.0 Bearer" "level" "complete" "x" 150.5 "y" 411.5 "w" 88 "h" 52 "href" "https://datatracker.ietf.org/doc/html/rfc6750")
+  (dict "name" "OAuth 2.0 Assertions" "level" "complete" "x" 251.5 "y" 411.5 "w" 95 "h" 52 "href" "https://datatracker.ietf.org/doc/html/rfc7521")
+  (dict "name" "OAuth 2.0 JWT Profile" "level" "partial" "x" 358.5 "y" 411.5 "w" 95 "h" 52 "href" "https://datatracker.ietf.org/doc/html/rfc7523")
+  (dict "name" "OAuth 2.0 Responses" "level" "certified" "x" 466.5 "y" 411.5 "w" 104 "h" 52 "href" "https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html")
+  (dict "name" "JWT" "level" "complete" "x" 42.5 "y" 480.5 "w" 79 "h" 39 "href" "https://datatracker.ietf.org/doc/html/rfc7519")
+  (dict "name" "JWS" "level" "complete" "x" 130.5 "y" 480.5 "w" 72 "h" 39 "href" "https://datatracker.ietf.org/doc/html/rfc7515")
+  (dict "name" "JWE" "level" "complete" "x" 211.5 "y" 480.5 "w" 79 "h" 39 "href" "https://datatracker.ietf.org/doc/html/rfc7516")
+  (dict "name" "JWK" "level" "complete" "x" 298.5 "y" 480.5 "w" 79 "h" 39 "href" "https://datatracker.ietf.org/doc/html/rfc7517")
+  (dict "name" "JWA" "level" "complete" "x" 386.5 "y" 480.5 "w" 79 "h" 39 "href" "https://datatracker.ietf.org/doc/html/rfc7518")
+  (dict "name" "WebFinger" "level" "none" "x" 473.5 "y" 480.5 "w" 96 "h" 39 "href" "https://datatracker.ietf.org/doc/html/rfc7033")
+-}}
+<figure class="au-oidc-map">
+  <div class="au-oidc-map-canvas">
+    <img src="{{ "images/oid-map.png" | relURL }}" alt="OpenID Connect Spec Map" width="623" height="531" loading="lazy">
+    <svg viewBox="0 0 623 531" role="group" aria-label="OpenID Connect specifications by support level">
+      {{- range $specs }}
+      {{- $label := printf "%s: %s" .name (index $titles .level) }}
+      <a href="{{ .href }}" target="_blank" rel="noopener" aria-label="{{ $label }}"><title>{{ $label }}</title><rect class="au-oidc-map-{{ .level }}" x="{{ .x }}" y="{{ .y }}" width="{{ .w }}" height="{{ .h }}" rx="2"/></a>
+      {{- end }}
+    </svg>
+  </div>
+  <ul class="au-oidc-map-legend">
+    {{- range slice "certified" "complete" "partial" "none" }}
+    <li><span class="au-oidc-map-key au-oidc-map-{{ . }}" aria-hidden="true"></span>{{ index $titles . }}</li>
+    {{- end }}
+  </ul>
+  <figcaption class="center"><a href="https://openid.net/developers/how-connect-works/" target="_blank" rel="noopener">The OpenID Connect 1.0 Protocol Suite, image is a trademark of the OpenID Foundation, click here for the source of this image, click the individual specifications to view them.</a> The colored fills are added by Authelia to show our support for each specification and are not part of the original image.</figcaption>
+</figure>

@@ -23,15 +23,15 @@ seo:
 
 ## What is Authelia?
 
-Authelia is a project with several open source developers who contribute to the project in their free time. We are not
-a company or another type of incorporated entity, and do not have any monetization model. Individuals and Organizations
-are free to contribute [financially](../contributing/prologue/financial.md) or with their time to the
-[documentation](../contributing/prologue/documentation-contributions.md) or
+Authelia is an open source organization which includes several projects built and maintained by volunteer developers in
+their free time. We are not a company or another type of incorporated entity, and do not have any monetization model.
+Both individuals and organizations are free to contribute [financially](../contributing/prologue/financial.md) or with
+their time to the [documentation](../contributing/prologue/documentation-contributions.md) or
 [code base](../contributing/development/introduction.md).
 
 ## Teams
 
-The Authelia project has two teams: the [Core Team](../policies/governance.md#core-team) and the
+The Authelia organization has two teams: the [Core Team](../policies/governance.md#core-team) and the
 [Maintainers Team](../policies/governance.md#maintainers). For detailed descriptions of each team's roles,
 responsibilities, and access to sensitive resources see the [governance policy](../policies/governance.md).
 
@@ -43,14 +43,6 @@ require either of those things.
 
 Please see the [sponsorship section](../contributing/prologue/financial.md#sponsorship) of the financial contributing
 page for more information on how to become a sponsor.
-
-### Balto
-
-Our [apt repository](https://apt.authelia.com) was previously hosted thanks to Balto. We now host it ourselves on
-[Netlify](#netlify) due to the unfortunate fact that Balto has shut down. We graciously want to thank Balto for their
-support of and generosity towards the Authelia project.
-
-{{< inline-svg src="svgs/logos/balto.svg" alt="Balto" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
 
 ### Buildkite
 
@@ -65,24 +57,21 @@ Our [localization platform](https://translate.authelia.com) is hosted by [Crowdi
 
 Our development IDE's are provided by [JetBrains](https://www.jetbrains.com/?from=Authelia).
 
-{{< inline-svg src="svgs/logos/jetbrains.svg" alt="JetBrains" width="50" height="50" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
+{{< inline-svg src="svgs/logos/jetbrains.svg" alt="JetBrains" width="196" height="50" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
 {{< inline-svg src="svgs/logos/goland.svg" alt="GoLand" width="50" height="50" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
 {{< inline-svg src="svgs/logos/intellij-idea.svg" alt="IntelliJ IDEA" width="50" height="50" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
 {{< inline-svg src="svgs/logos/webstorm.svg" alt="WebStorm" width="50" height="50" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
-
-### Microsoft
-
-Our pipeline agents which we rely on for productivity are hosted on [Azure](https://azure.microsoft.com/?from=Authelia)
-and our [git repositories](https://github.com/authelia) are hosted on [GitHub](https://github.com/?from=Authela)
-which are both [Microsoft](https://www.microsoft.com/?from=Authelia) products.
-
-{{< inline-svg src="svgs/logos/microsoft.svg" alt="Microsoft" width="234" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
-{{< inline-svg src="svgs/logos/azure.svg" alt="Azure" width="173" style="padding-right: 10px" class="svg-inline-custom" ignoreStaticImages="false" >}}
 
 ### Netlify
 
 Our [website and documentation](https://www.authelia.com) are built and hosted by
 [Netlify](https://www.netlify.com/?from=Authelia).
+
+### Balto
+
+Our [apt repository](https://apt.authelia.com) was previously hosted thanks to Balto. We now host it ourselves on
+[Netlify](#netlify) due to the unfortunate fact that Balto has shut down. We graciously want to thank Balto for their
+support of and generosity towards the Authelia organization.
 
 [Open Collective]: https://opencollective.com/authelia-sponsors
 
@@ -92,7 +81,8 @@ The following section contains various compliance related information.
 
 ### Key Individuals
 
-There is no key individual who if they were incapacitated or unavailable would prevent future operations of the project.
+There is no key individual who if they were incapacitated or unavailable would prevent future operations of the
+organization.
 
 All of the following areas can be reset or are otherwise accessible to all of the members of the [Core Team](../policies/governance.md#core-team):
 
@@ -102,5 +92,5 @@ All of the following areas can be reset or are otherwise accessible to all of th
 
 ### Bus Factor
 
-The Authelia team has a bus factor of 3. Meaning that the project would stall if 3 team members were suddenly hit by a
-bus.
+The Authelia team has a bus factor of 3. Meaning that the organization would stall if 3 team members were suddenly hit
+by a bus.

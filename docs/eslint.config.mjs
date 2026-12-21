@@ -5,14 +5,21 @@
 import css from "@eslint/css";
 import json from "@eslint/json";
 import markdown from "@eslint/markdown";
+import stylistic from "@stylistic/eslint-plugin";
 import prettier from "eslint-plugin-prettier";
 
-// The @eslint/* packages below are parsers, not linters: ESLint has to build an AST before any
-// rule can run, even one like prettier/prettier that works on the raw source text. None of their
-// own rule sets are enabled, so Prettier remains the only thing with an opinion about formatting
-// and prettier.config.mjs remains the only place it is configured. Do not replace a bare language
-// reference with that plugin's `recommended` config: those bring rules of their own.
+// The @eslint/* packages are only here as parsers. Prettier does the formatting, so don't enable their
+// `recommended` configs. The scriptRules must only cover what Prettier leaves alone.
 const rules = { "prettier/prettier": "error" };
+
+const scriptRules = {
+  "@stylistic/padding-line-between-statements": ["error", { blankLine: "always", prev: ["const", "let"], next: "*" }, { blankLine: "any", prev: ["const", "let"], next: ["const", "let"] }, { blankLine: "always", prev: "*", next: ["block-like", "return"] }, { blankLine: "always", prev: "block-like", next: "*" }],
+  "curly": ["error", "all"],
+  "eqeqeq": "error",
+  "no-var": "error",
+  "object-shorthand": "error",
+  "prefer-const": "error",
+};
 
 export default [
   {
@@ -42,5 +49,10 @@ export default [
     files: ["**/*.{js,cjs,mjs}"],
     plugins: { prettier },
     rules,
+  },
+  {
+    files: ["assets/js/**/*.js"],
+    plugins: { "@stylistic": stylistic },
+    rules: scriptRules,
   },
 ];

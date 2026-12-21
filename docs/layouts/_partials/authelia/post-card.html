@@ -1,0 +1,28 @@
+{{- /* Card for a blog post. Args: page, id (unique within the page), heading (element name), cover (whether to show the cover image). */ -}}
+{{- $id := .id -}}
+{{- $heading := .heading | default "h2" -}}
+{{- $cover := .cover | default false -}}
+{{- with .page -}}
+{{- $post := . -}}
+{{- $contributors := .Params.contributors | default (slice) -}}
+{{- $last := sub (len $contributors) 1 -}}
+<article class="au-card">
+  {{- if and $cover site.Params.doks.imageList }}
+  {{- $images := .Resources.ByType "image" }}
+  {{- $featured := $images.GetMatch "*feature*" }}
+  {{- if not $featured }}{{ $featured = $images.GetMatch "{*cover*,*thumbnail*}" }}{{ end }}
+  {{- with $featured }}
+  {{ partial "img" (dict "page" $post "src" . "alt" "" "class" "au-card-cover") }}
+  {{- end }}
+  {{- end }}
+  {{ printf "<%s>" $heading | safeHTML }}<a class="stretched-link" href="{{ .RelPermalink }}">{{ .Params.title }}</a>{{ printf "</%s>" $heading | safeHTML }}
+  <p>{{ .Params.summary | safeHTML }}</p>
+  {{- if or .Params.categories $contributors }}
+  <p class="au-card-byline">
+    {{- with .Params.categories }}{{ i18n "in" | strings.FirstUpper }} {{ range $i, $c := . }}{{ if $i }}, {{ end }}<a class="position-relative" href="{{ "/categories/" | relLangURL }}{{ $c | urlize }}/">{{ $c }}</a>{{ end }}{{ end }}
+    {{- with $contributors }}{{ if $post.Params.categories }} {{ end }}{{ i18n "by" }} {{ range $i, $c := . }}{{ if $i }}{{ if eq $i $last }} and {{ else }}, {{ end }}{{ end }}<a class="position-relative" href="{{ "/contributors/" | relLangURL }}{{ $c | urlize }}/">{{ $c }}</a>{{ end }}{{ end -}}
+  </p>
+  {{- end }}
+  <div class="au-card-foot"><span class="au-card-date">{{ time.Format (default ":date_long" site.Params.dateFormat) .PublishDate }}</span><span class="au-card-time" title="{{ i18n "reading_time" }}">{{ partial "inline-svg" (dict "src" "outline/clock" "id" (printf "blog-clock-%v" $id) "width" "16" "height" "16" "aria-hidden" "true") }}{{ .ReadingTime }}&nbsp;{{ i18n "minute" .ReadingTime }}</span></div>
+</article>
+{{- end -}}

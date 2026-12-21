@@ -32,7 +32,7 @@ This provider connects to a single [redis] server. See [Redis Sentinel](redis-se
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis:
     address: 'tcp://redis:6379'
@@ -93,19 +93,19 @@ included when using a `tcp` scheme as no port is assumed on your behalf.
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis:
     address: 'tcp://127.0.0.1:6379'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis:
     address: 'tcp://[fd00:1111:2222:3333::1]:6379'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis:
     address: 'unix:///var/run/redis.sock'

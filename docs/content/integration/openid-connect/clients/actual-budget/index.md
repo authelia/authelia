@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.18'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.18'
+    - name: 'Actual Budget'
+      version: 'v25.1.0'
+      url: 'https://github.com/actualbudget/actual/releases/tag/v25.1.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/actual-budget/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.18](https://github.com/authelia/authelia/releases/tag/v4.38.18)
-- [Actual Budget]
-  - [v25.1.0](https://github.com/actualbudget/actual/releases/tag/v25.1.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://actual-budget.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `actual-budget`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Actual Budget] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -124,7 +133,7 @@ ACTUAL_OPENID_AUTH_METHOD=oauth2
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   actual-budget:
     environment:
@@ -153,7 +162,6 @@ To configure [Actual Budget] to utilize Authelia as an [OpenID Connect 1.0] Prov
 
 - [Actual Budget Authenticating With an OpenID Provider Documentation](https://actualbudget.org/docs/config/oauth-auth)
 
-[Authelia]: https://www.authelia.com
 [Actual Budget]: https://actualbudget.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

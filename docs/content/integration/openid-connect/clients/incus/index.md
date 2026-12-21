@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token', 'Device Authorization', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.10'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.10'
+    - name: 'Incus'
+      version: 'v6.0.1'
+      url: 'https://github.com/lxc/incus/releases/tag/v6.0.1'
+logo: ~
 aliases:
   - '/integration/openid-connect/incus/'
 support:
@@ -24,22 +36,19 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.10](https://github.com/authelia/authelia/releases/tag/v4.38.10)
-- [Incus]
-  - [v6.0.1](https://github.com/lxc/incus/releases/tag/v6.0.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://incus.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `incus`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -52,7 +61,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Incus]
 which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -114,7 +123,6 @@ config:
 
 - [Incus OpenID Connect Documentation](https://linuxcontainers.org/incus/docs/main/authentication/#authentication-openid)
 
-[Authelia]: https://www.authelia.com
 [Incus]: https://github.com/lxc/incus
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

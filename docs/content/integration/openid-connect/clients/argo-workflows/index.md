@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Argo Workflows'
+      version: 'v4.1.6'
+      url: 'https://github.com/argoproj/argo-workflows/releases/tag/v4.1.6'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Argo Workflows]
-  - [v4.1.6](https://github.com/argoproj/argo-workflows/releases/tag/v4.1.6)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://argo-workflows.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `argo-workflows`
 - **Client Secret:** `insecure_secret`
 - **Namespace:** `argo`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +64,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Argo Workflows]
 which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -141,7 +150,6 @@ To configure [Argo Workflows] to utilize Authelia as an [OpenID Connect 1.0] Pro
 - [Argo Workflows Argo Server SSO Documentation](https://argo-workflows.readthedocs.io/en/latest/argo-server-sso/)
 - [Argo Workflows Workflow Controller ConfigMap Documentation](https://argo-workflows.readthedocs.io/en/latest/workflow-controller-configmap/)
 
-[Authelia]: https://www.authelia.com
 [Argo Workflows]: https://argoproj.github.io/workflows/
 [Kubernetes]: https://kubernetes.io/
 [OpenID Connect 1.0]: ../../introduction.md

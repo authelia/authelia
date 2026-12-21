@@ -51,7 +51,7 @@ To register Authelia with [Discord]:
 The following YAML configuration is an example **Authelia** [external identity configuration] for use with [Discord],
 where the `client_id` and `client_secret` are the values copied from the Discord Developer Portal:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -100,7 +100,7 @@ To decide the Authentication Method References yourself, configure the
 place of the password values. For example, the following treats a sign in with Discord as a multi-factor sign in, which
 satisfies the `two_factor` policy on Discord's authentication alone:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -117,7 +117,7 @@ This includes `claims.discord.mfa_enabled`, which is whether the account has mul
 `claims.discord.email`, which may not be verified unless `claims.discord.verified` is true. For example, the following
 only treats a sign in as a multi-factor sign in for an account which has it enabled:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:

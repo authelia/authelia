@@ -34,17 +34,13 @@ This page is intended as an integration reference point for any implementers who
 
 ## OpenID Certified™
 
-Authelia is [OpenID Certified™] to the Basic OP / Implicit OP / Hybrid OP / Form Post OP / Config OP profiles of the
-[OpenID Connect™ protocol].
-
-{{< figure src="/images/oid-certification.jpg" class="center" sizes="50dvh" >}}
+{{< oidc-certified >}}
 
 For more information on certified implementations please see the [OpenID Foundations](https://openid.net/foundation/)
 publicized [Certified OpenID Providers & Profiles] and [Certified OpenID Providers for Logout Profiles] tables. We will
 actively perform the tests on each version of Authelia to maintain the latest conformance standard.
 
-You can view our published conformance tests at [Certified OpenID Providers & Profiles] and
-[Certified OpenID Providers for Logout Profiles].
+You can view our published conformance tests at [Certified OpenID Providers & Profiles].
 
 In addition to the published conformance tests, all commits that change any part of the code run integration tests
 against every module of the conformance plans that Authelia is certified for or is planning to get certified for. These
@@ -54,31 +50,17 @@ implementation against normal use cases.
 
 ### OpenID Connect Protocol Suite
 
-<figure>
-  <map name="GraffleExport">
-    <area coords="127,240,258,299" shape="rect" href="https://openid.net/specs/openid-connect-session-1_0.html" target="_blank">
-    <area coords="385,480,465,519" shape="rect" href="https://tools.ietf.org/html/rfc7518" target="_blank">
-    <area coords="250,411,346,463" shape="rect" href="https://tools.ietf.org/html/rfc7521" target="_blank">
-    <area coords="465,411,570,463" shape="rect" href="https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html" target="_blank">
-    <area coords="358,411,453,463" shape="rect" href="https://tools.ietf.org/html/rfc7523" target="_blank">
-    <area coords="149,411,238,463" shape="rect" href="https://tools.ietf.org/html/rfc6750" target="_blank">
-    <area coords="42,480,121,519" shape="rect" href="https://tools.ietf.org/html/rfc7519" target="_blank">
-    <area coords="129,480,202,519" shape="rect" href="https://tools.ietf.org/html/rfc7515" target="_blank">
-    <area coords="298,480,377,519" shape="rect" href="https://tools.ietf.org/html/rfc7517" target="_blank">
-    <area coords="211,480,290,519" shape="rect" href="https://tools.ietf.org/html/rfc7516" target="_blank">
-    <area coords="473,480,569,519" shape="rect" href="https://tools.ietf.org/html/rfc7033" target="_blank">
-    <area coords="42,411,137,463" shape="rect" href="https://tools.ietf.org/html/rfc6749" target="_blank">
-    <area coords="93,110,224,168" shape="rect" href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank">
-    <area coords="363,240,493,299" shape="rect" href="https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html" target="_blank">
-    <area coords="293,110,403,168" shape="rect" href="https://openid.net/specs/openid-connect-discovery-1_0.html" target="_blank">
-    <area coords="436,110,557,168" shape="rect" href="https://openid.net/specs/openid-connect-registration-1_0.html" target="_blank">
-  </map>
-  <img decoding="async" src="/images/oid-map.png" alt="OpenID Connect Spec Map" usemap="#GraffleExport" border="0" fetchpriority="auto" loading="lazy" class="blur-up center lazyautosizes lazyloaded">
-  <figcaption class="center"><a href="https://openid.net/developers/how-connect-works/" target="_blank">The OpenID Connect 1.0 Protocol Suite, image is a trademark of the OpenID Foundation, click here for the source of this image, click the individual specifications to view them.</a></figcaption>
-</figure>
+{{< oidc-map >}}
 
 The elements we support are Core, Discovery, and the Form Post Response Mode; as well as all the underpinnings except
 WebFinger. This leaves Dynamic Client Registration and Session Management as obvious goals which are both planned.
+
+## Start with Your Application
+
+Most people arrive here to connect one application. Pick it from the [client guides](/integration/openid-connect/clients/); each one has
+tested Authelia and application configuration.
+
+{{< client-finder >}}
 
 ## Request Subset Rules
 
@@ -622,69 +604,69 @@ The advantages of this approach are as follows:
 The following support chart is a list of various specifications in the OpenID Connect 1.0 and OAuth 2.0 space that we've
 either implemented, have our eye on, or are refusing to implement.
 
-|                                                        Name                                                        |    Support    |                                      Additional Documentation                                       |
-| :----------------------------------------------------------------------------------------------------------------: | :-----------: | :-------------------------------------------------------------------------------------------------: |
-|                                             [OpenID Connect Core 1.0]                                              |   Certified   |                                                 N/A                                                 |
-|                                           [OpenID Connect Discovery 1.0]                                           |   Certified   |                                                 N/A                                                 |
-|                                        [OAuth 2.0 Multiple Response Types]                                         |   Certified   |                                                 N/A                                                 |
-|                                        [OAuth 2.0 Form Post Response Mode]                                         |   Certified   |                                                 N/A                                                 |
-|                                  [OpenID Connect Dynamic Client Registration 1.0]                                  |     None      |                                                 N/A                                                 |
-|                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     None      |                                                 N/A                                                 |
-|                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |     None      |                                                 N/A                                                 |
-|                                      [OpenID Connect Session Management 1.0]                                       |     None      |                                                 N/A                                                 |
-|                                     [OpenID Connect Front-Channel Logout 1.0]                                      |     None      |                                                 N/A                                                 |
-|                                      [OpenID Connect Back-Channel Logout 1.0]                                      |     None      |                                                 N/A                                                 |
-|                                       [OpenID Connect 1.0 User Registration]                                       |     None      |                                                 N/A                                                 |
-|                [OpenID Connect Client-Initiated Backchannel Authentication Flow - Core 1.0] (CIBA)                 |     None      |                                                 N/A                                                 |
-|                                    [OpenID Shared Signals Framework 1.0] (SSF)                                     |     None      |                                                 N/A                                                 |
-|                                     [CAEP Interoperability Profile 1.0] (SSF)                                      |     None      |                                                 N/A                                                 |
-|                           [OpenID Continuous Access Evaluation Profile 1.0] (CAEP - SSF)                           |     None      |                                                 N/A                                                 |
-|                                    [OpenID Connect for Identity Assurance 1.0]                                     |     None      |                                                 N/A                                                 |
-|                                           [Proof Key for Code Exchange]                                            | Certified[^3] |            [RFC7636], [OAuth 2.0 Simplified](https://www.oauth.com/oauth2-servers/pkce/)            |
-|                                                  [OAuth 2.0 Core]                                                  | Certified[^3] |                                              [RFC6749]                                              |
-|                                            [OAuth 2.0 Token Revocation]                                            |   Complete    |                                              [RFC7009]                                              |
-|                                          [OAuth 2.0 Token Introspection]                                           |   Complete    |                                              [RFC7662]                                              |
-|                                   JWT Response for OAuth 2.0 Token Introspection                                   |   Complete    |                                              [RFC9701]                                              |
-|                                             [OAuth 2.0 Token Exchange]                                             |    Partial    |                                              [RFC8693]                                              |
-|                                    [Identity Assertion JWT Authorization Grant]                                    |   Complete    | [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant) |
-|                                      [OAuth 2.0 Dynamic Client Registration]                                       |     None      |                                              [RFC7591]                                              |
-|                                 [OAuth 2.0 Dynamic Client Registration Management]                                 |     None      |                                              [RFC7592]                                              |
-|                                   OAuth 2.0 Resource Owner Password Credentials                                    |   None[^4]    |        [RFC6749 Section 1.3.3](https://datatracker.ietf.org/doc/html/rfc6749#section-1.3.3)         |
-|                                     [OAuth 2.0 Authorization Server Metadata]                                      |   Complete    |                                              [RFC8414]                                              |
-|                                     [OAuth 2.0 Pushed Authorization Requests]                                      |   Complete    |                                              [RFC9126]                                              |
-|                                [OAuth 2.0 Demonstrating Proof of Possession (DPoP)]                                |   Complete    |                                              [RFC9449]                                              |
-|                  [OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens]                  |   Complete    |                                              [RFC8705]                                              |
-|                                            [OAuth 2.0 for Native Apps]                                             |   Complete    |                                              [RFC8252]                                              |
-|                           [OAuth 2.0 Device Flow / OAuth 2.0 Device Authorization Grant]                           |   Complete    |                                              [RFC8628]                                              |
-|                                     [OAuth 2.0 JWT Profile for Access Tokens]                                      |   Complete    |                                              [RFC9068]                                              |
-|                                      [OAuth 2.0 Rich Authorization Requests]                                       |     None      |                                              [RFC9396]                                              |
-|                      OAuth 2.0 JWT Profile for Client Authentication and Authorization Grants                      |    Partial    |                                              [RFC7523]                                              |
-|                                OAuth 2.0 Step-up Authentication Challenge Protocol                                 |     None      |                                              [RFC9470]                                              |
-|                                          OAuth 2.0 for Browser-Based Apps                                          |   Complete    |       [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps)       |
-|                                                 Transaction Tokens                                                 |    Partial    |     [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11)      |
-|                                  SD-JWT-based Verifiable Credentials (SD-JWT VC)                                   |     None      |           [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc)            |
-|                                       Selective Disclosure for JWTs (SD-JWT)                                       |     None      |    [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-selective-disclosure-jwt)    |
-|                                         Resource Indicators for OAuth 2.0                                          |   Complete    |                                              [RFC8707]                                              |
-|                                             [OAuth 2.0 Bearer Tokens]                                              |   Complete    |                                              [RFC6750]                                              |
-|                 [OAuth 2.0 Assertion Framework for Client Authentication and Authorization Grants]                 |   Complete    |                                              [RFC7521]                                              |
-|                                            [OAuth 2.0 Private Key JWT]                                             |   Complete    |                                              [RFC7523]                                              |
-|                                    OAuth 2.0 JWT-Secured Authorization Request                                     |   Complete    |                                              [RFC9101]                                              |
-|                                OAuth 2.0 Authorization Server Issuer Identification                                |   Complete    |                                              [RFC9207]                                              |
-|                                       OAuth 2.0 Protected Resource Metadata                                        |     None      |                                              [RFC9728]                                              |
-|                                 OAuth 2.0 JWT Secured Authorization Response Mode                                  |   Complete    |                                          [OpenID 1.0 JARM]                                          |
-|                                                [FAPI 1.0] Baseline                                                 | Complete[^8]  |                                   [OpenID 1.0 FAPI 1.0 Baseline]                                    |
-|                                                [FAPI 1.0] Advanced                                                 | Complete[^9]  |                                   [OpenID 1.0 FAPI 1.0 Advanced]                                    |
-|                                            [FAPI 2.0] Security Profile                                             | Complete[^6]  |                               [OpenID 1.0 FAPI 2.0 Security Profile]                                |
-|                                             [FAPI 2.0] Message Signing                                             | Complete[^6]  |                                [OpenID 1.0 FAPI 2.0 Message Signing]                                |
-|                                             [FAPI 2.0] Attacker Model                                              | Complete[^7]  |                                [OpenID 1.0 FAPI 2.0 Attacker Model]                                 |
-|                                       Authentication Method Reference Values                                       |   Complete    |                                              [RFC8176]                                              |
-| Security Assertion Markup Language (SAML) 2.0 Profile for OAuth 2.0 Client Authentication and Authorization Grants |     None      |                                              [RFC7522]                                              |
-|                                                JSON Web Token (JWT)                                                |   Complete    |                                              [RFC7519]                                              |
-|                                              JSON Web Signature (JWS)                                              |   Complete    |                                              [RFC7515]                                              |
-|                                             JSON Web Encryption (JWE)                                              |   Complete    |                                              [RFC7516]                                              |
-|                                                 JSON Web Key (JWK)                                                 |   Complete    |                                              [RFC7517]                                              |
-|                                       JSON Web Token Best Current Practices                                        |   Complete    |                                              [RFC8725]                                              |
-|                                  JSON Web Token Best Current Practices (Revised)                                   |   Complete    |           [RFC8725bis](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc8725bis)           |
+|                                                        Name                                                        |                  Support                   |                                      Additional Documentation                                       |
+| :----------------------------------------------------------------------------------------------------------------: | :----------------------------------------: | :-------------------------------------------------------------------------------------------------: |
+|                                             [OpenID Connect Core 1.0]                                              |   {{< spec-support level="certified" >}}   |                                                 N/A                                                 |
+|                                           [OpenID Connect Discovery 1.0]                                           |   {{< spec-support level="certified" >}}   |                                                 N/A                                                 |
+|                                        [OAuth 2.0 Multiple Response Types]                                         |   {{< spec-support level="certified" >}}   |                                                 N/A                                                 |
+|                                        [OAuth 2.0 Form Post Response Mode]                                         |   {{< spec-support level="certified" >}}   |                                                 N/A                                                 |
+|                                  [OpenID Connect Dynamic Client Registration 1.0]                                  |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                      [OpenID Connect Session Management 1.0]                                       |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                     [OpenID Connect Front-Channel Logout 1.0]                                      |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                      [OpenID Connect Back-Channel Logout 1.0]                                      |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                       [OpenID Connect 1.0 User Registration]                                       |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                [OpenID Connect Client-Initiated Backchannel Authentication Flow - Core 1.0] (CIBA)                 |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                    [OpenID Shared Signals Framework 1.0] (SSF)                                     |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                     [CAEP Interoperability Profile 1.0] (SSF)                                      |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                           [OpenID Continuous Access Evaluation Profile 1.0] (CAEP - SSF)                           |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                    [OpenID Connect for Identity Assurance 1.0]                                     |     {{< spec-support level="none" >}}      |                                                 N/A                                                 |
+|                                           [Proof Key for Code Exchange]                                            | {{< spec-support level="certified" >}}[^3] |            [RFC7636], [OAuth 2.0 Simplified](https://www.oauth.com/oauth2-servers/pkce/)            |
+|                                                  [OAuth 2.0 Core]                                                  | {{< spec-support level="certified" >}}[^3] |                                              [RFC6749]                                              |
+|                                            [OAuth 2.0 Token Revocation]                                            |   {{< spec-support level="complete" >}}    |                                              [RFC7009]                                              |
+|                                          [OAuth 2.0 Token Introspection]                                           |   {{< spec-support level="complete" >}}    |                                              [RFC7662]                                              |
+|                                   JWT Response for OAuth 2.0 Token Introspection                                   |   {{< spec-support level="complete" >}}    |                                              [RFC9701]                                              |
+|                                             [OAuth 2.0 Token Exchange]                                             |    {{< spec-support level="partial" >}}    |                                              [RFC8693]                                              |
+|                                    [Identity Assertion JWT Authorization Grant]                                    |   {{< spec-support level="complete" >}}    | [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant) |
+|                                      [OAuth 2.0 Dynamic Client Registration]                                       |     {{< spec-support level="none" >}}      |                                              [RFC7591]                                              |
+|                                 [OAuth 2.0 Dynamic Client Registration Management]                                 |     {{< spec-support level="none" >}}      |                                              [RFC7592]                                              |
+|                                   OAuth 2.0 Resource Owner Password Credentials                                    |   {{< spec-support level="none" >}}[^4]    |        [RFC6749 Section 1.3.3](https://datatracker.ietf.org/doc/html/rfc6749#section-1.3.3)         |
+|                                     [OAuth 2.0 Authorization Server Metadata]                                      |   {{< spec-support level="complete" >}}    |                                              [RFC8414]                                              |
+|                                     [OAuth 2.0 Pushed Authorization Requests]                                      |   {{< spec-support level="complete" >}}    |                                              [RFC9126]                                              |
+|                                [OAuth 2.0 Demonstrating Proof of Possession (DPoP)]                                |   {{< spec-support level="complete" >}}    |                                              [RFC9449]                                              |
+|                  [OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens]                  |   {{< spec-support level="complete" >}}    |                                              [RFC8705]                                              |
+|                                            [OAuth 2.0 for Native Apps]                                             |   {{< spec-support level="complete" >}}    |                                              [RFC8252]                                              |
+|                           [OAuth 2.0 Device Flow / OAuth 2.0 Device Authorization Grant]                           |   {{< spec-support level="complete" >}}    |                                              [RFC8628]                                              |
+|                                     [OAuth 2.0 JWT Profile for Access Tokens]                                      |   {{< spec-support level="complete" >}}    |                                              [RFC9068]                                              |
+|                                      [OAuth 2.0 Rich Authorization Requests]                                       |     {{< spec-support level="none" >}}      |                                              [RFC9396]                                              |
+|                      OAuth 2.0 JWT Profile for Client Authentication and Authorization Grants                      |    {{< spec-support level="partial" >}}    |                                              [RFC7523]                                              |
+|                                OAuth 2.0 Step-up Authentication Challenge Protocol                                 |     {{< spec-support level="none" >}}      |                                              [RFC9470]                                              |
+|                                          OAuth 2.0 for Browser-Based Apps                                          |   {{< spec-support level="complete" >}}    |       [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps)       |
+|                                                 Transaction Tokens                                                 |    {{< spec-support level="partial" >}}    |     [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11)      |
+|                                  SD-JWT-based Verifiable Credentials (SD-JWT VC)                                   |     {{< spec-support level="none" >}}      |           [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-sd-jwt-vc)            |
+|                                       Selective Disclosure for JWTs (SD-JWT)                                       |     {{< spec-support level="none" >}}      |    [IETF Draft](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-selective-disclosure-jwt)    |
+|                                         Resource Indicators for OAuth 2.0                                          |   {{< spec-support level="complete" >}}    |                                              [RFC8707]                                              |
+|                                             [OAuth 2.0 Bearer Tokens]                                              |   {{< spec-support level="complete" >}}    |                                              [RFC6750]                                              |
+|                 [OAuth 2.0 Assertion Framework for Client Authentication and Authorization Grants]                 |   {{< spec-support level="complete" >}}    |                                              [RFC7521]                                              |
+|                                            [OAuth 2.0 Private Key JWT]                                             |   {{< spec-support level="complete" >}}    |                                              [RFC7523]                                              |
+|                                    OAuth 2.0 JWT-Secured Authorization Request                                     |   {{< spec-support level="complete" >}}    |                                              [RFC9101]                                              |
+|                                OAuth 2.0 Authorization Server Issuer Identification                                |   {{< spec-support level="complete" >}}    |                                              [RFC9207]                                              |
+|                                       OAuth 2.0 Protected Resource Metadata                                        |     {{< spec-support level="none" >}}      |                                              [RFC9728]                                              |
+|                                 OAuth 2.0 JWT Secured Authorization Response Mode                                  |   {{< spec-support level="complete" >}}    |                                          [OpenID 1.0 JARM]                                          |
+|                                                [FAPI 1.0] Baseline                                                 | {{< spec-support level="complete" >}}[^8]  |                                   [OpenID 1.0 FAPI 1.0 Baseline]                                    |
+|                                                [FAPI 1.0] Advanced                                                 | {{< spec-support level="complete" >}}[^9]  |                                   [OpenID 1.0 FAPI 1.0 Advanced]                                    |
+|                                            [FAPI 2.0] Security Profile                                             | {{< spec-support level="complete" >}}[^6]  |                               [OpenID 1.0 FAPI 2.0 Security Profile]                                |
+|                                             [FAPI 2.0] Message Signing                                             | {{< spec-support level="complete" >}}[^6]  |                                [OpenID 1.0 FAPI 2.0 Message Signing]                                |
+|                                             [FAPI 2.0] Attacker Model                                              | {{< spec-support level="complete" >}}[^7]  |                                [OpenID 1.0 FAPI 2.0 Attacker Model]                                 |
+|                                       Authentication Method Reference Values                                       |   {{< spec-support level="complete" >}}    |                                              [RFC8176]                                              |
+| Security Assertion Markup Language (SAML) 2.0 Profile for OAuth 2.0 Client Authentication and Authorization Grants |     {{< spec-support level="none" >}}      |                                              [RFC7522]                                              |
+|                                                JSON Web Token (JWT)                                                |   {{< spec-support level="complete" >}}    |                                              [RFC7519]                                              |
+|                                              JSON Web Signature (JWS)                                              |   {{< spec-support level="complete" >}}    |                                              [RFC7515]                                              |
+|                                             JSON Web Encryption (JWE)                                              |   {{< spec-support level="complete" >}}    |                                              [RFC7516]                                              |
+|                                                 JSON Web Key (JWK)                                                 |   {{< spec-support level="complete" >}}    |                                              [RFC7517]                                              |
+|                                       JSON Web Token Best Current Practices                                        |   {{< spec-support level="complete" >}}    |                                              [RFC8725]                                              |
+|                                  JSON Web Token Best Current Practices (Revised)                                   |   {{< spec-support level="complete" >}}    |           [RFC8725bis](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc8725bis)           |
 
 ## Footnotes
 
@@ -845,7 +827,7 @@ either implemented, have our eye on, or are refusing to implement.
 [RFC9728]: https://datatracker.ietf.org/doc/html/rfc9728
 [RFC8037]: https://datatracker.ietf.org/doc/html/rfc8037
 [RFC9864]: https://datatracker.ietf.org/doc/html/rfc9864
-[Certified OpenID Providers & Profiles]: https://openid.net/certification/#OPENID-OP-P
-[Certified OpenID Providers for Logout Profiles]: https://openid.net/certification/#OPENID-OP-LP
+[Certified OpenID Providers & Profiles]: https://openid.net/certification/certified-openid-providers-profiles/
+[Certified OpenID Providers for Logout Profiles]: https://openid.net/certification/certified-openid-providers-for-logout-profiles/
 [OpenID Certified™]: https://openid.net/certification/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/

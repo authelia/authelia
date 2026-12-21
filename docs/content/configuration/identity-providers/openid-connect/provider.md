@@ -34,14 +34,14 @@ this moment in time.
 This section covers the [OpenID Connect 1.0] Provider configuration. For information on configuring individual
 registered clients see the [OpenID Connect 1.0 Clients](clients.md) documentation.
 
-More information about the beta can be found in the [roadmap](../../../roadmap/active/openid-connect.md) and in the
+More information about the beta can be found in the [roadmap](../../../roadmap/active/openid-connect-1.0-provider.md) and in the
 [integration](../../../integration/openid-connect/introduction.md) documentation.
 
 ## OpenID Certified™
 
 Authelia is [OpenID Certified™] to conform to the [OpenID Connect™ protocol].
 
-{{< figure src="/images/oid-certification.jpg" class="center" sizes="40dvh" >}}
+{{< figure src="/images/oid-certification.jpg" width="240" class="center" >}}
 
 For more information please see the
 [OpenID Connect 1.0 Integration Documentation](../../../integration/openid-connect/introduction.md#openid-certified).
@@ -56,7 +56,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     hmac_secret: 'this_is_a_secret_abc123abc123abc'
@@ -237,7 +237,7 @@ key in this list is used.
 
 The following is a contextual example (see below for information regarding each option):
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     jwks:
@@ -338,7 +338,7 @@ It is recommended that you use a file to specify this particular option. In part
 `template` [file filter](../../methods/files.md#file-filters) and using the following example to assuming the path to
 the file is `/config/secrets/oidc/jwks/rsa.2048.key`:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     jwks:
@@ -678,7 +678,7 @@ The follow example shows a policy named `policy_name` which will `deny` access t
 a default policy of `two_factor` for everyone else. This policy is applied to the client with id
 `client_with_policy_name`. You should refer to the below headings which describe each configuration key in more detail.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     authorization_policies:
@@ -867,7 +867,7 @@ The following is an exhaustive example of all of the options available. Each of 
 same rules as the [access_token](#access_token), [authorize_code](#authorize_code), [id_token](#id_token), and
 [refresh_token](#refresh_token) global default options. The global lifespan options are included for reference purposes.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     lifespans:
@@ -1094,7 +1094,7 @@ Authorization Server which it has a [relationship](clients.md#identity_assertion
 with. This option may only be configured, and must be configured, when the
 [token_exchange: token_types](#token_types) option includes `urn:ietf:params:oauth:token-type:id-jag`.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     token_exchange:
@@ -1192,7 +1192,7 @@ client certificate, the grant is bound to that certificate. When this option is 
 The external issuers whose grants this provider accepts. A grant can only be redeemed by a client listed in the
 `clients` option of the issuer of the grant.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     identity_assertion_authorization_grant:
@@ -1293,7 +1293,7 @@ The expression has a single variable, `claims`, which is a map of the verified c
 a `list(string)`. The type is checked when the configuration is loaded, and `claims.amr` on its own has the dynamic type
 so it is rejected; produce the list explicitly.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_methods_references: >-
   has(claims.amr) && 'mfa' in claims.amr ? ['pwd', 'otp'] : ['pwd']
 ```
@@ -1619,7 +1619,7 @@ Authelia is in connection mode with the [client_authentication](../../miscellane
 option configured as `verify_if_given` and [client_certificates](../../miscellaneous/server.md#client_certificates)
 configured. See the [integration guide](../../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#pki-client-authentication).
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     mtls:
@@ -1713,14 +1713,14 @@ In addition to an Origin URI, you may specify the wildcard origin in the allowed
 and the [allowed_origins_from_client_redirect_uris](#allowed_origins_from_client_redirect_uris) MUST NOT be enabled. The
 wildcard origin is denoted as `*`. Examples:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     cors:
       allowed_origins: "*"
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     cors:

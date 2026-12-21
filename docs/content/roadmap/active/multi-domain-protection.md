@@ -66,4 +66,4 @@ as outlined in the [initial implementation](#initial-implementation), it's possi
 like [OpenID Connect 1.0](openid-connect-1.0-provider.md) to perform Single-Sign On transparently for users.
 
 This will very likely be implemented at the same time as
-[OpenID Connect 1.0 Relying Party](../planning/openid-connect-1.0-relying-party.md) support.
+[OpenID Connect 1.0 Relying Party](openid-connect-1.0-relying-party.md) support.

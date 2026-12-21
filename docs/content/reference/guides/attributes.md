@@ -33,7 +33,7 @@ come from, and the [File Backend](../../configuration/first-factor/file.md) dire
 All of the standard attributes have a 1:1 mapping with the internal attribute name. For example with LDAP if you
 configure the following then the LDAP property named `l` will be mapped to the Authelia attribute `locality`:
 
-```yaml
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     attributes:
@@ -88,7 +88,7 @@ Attributes can have the following types:
 The following example loads the LDAP property `ldapAttributeName` into the Authelia attribute `autheliaAttributeName`,
 treats it as a single-valued property, and considers it a string.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     attributes:
@@ -102,7 +102,7 @@ authentication_backend:
 The following example loads the YAML property `autheliaAttributeName` into the Authelia attribute of the same name,
 treats it as a single-valued property, and considers it a string.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   file:
     extra_attributes:
@@ -120,7 +120,7 @@ of a specific group.
 The following example creates a custom attribute named `is_admin` which returns a boolean if the user is in the group
 `admin`.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     is_admin:

@@ -32,7 +32,7 @@ There are two ways to integrate _Authelia_ with an authentication backend:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   refresh_interval: '5m'
   password_reset:
@@ -120,7 +120,7 @@ The attribute is normally one you define in
 [definitions.user_attributes](../definitions/user-attributes.md), which is what lets this work across directory
 servers that signal the same thing differently:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     must_change_password:
@@ -141,7 +141,7 @@ rather than in Authelia. An [extra attribute](file.md#extra_attributes) which is
 expression at all and can be named here directly, which is how the [file](file.md) provider usually carries this in
 the `extra` section of a user:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   password_change:
     required_attribute: 'pwd_reset'
@@ -173,7 +173,7 @@ Most directory servers clear the signal themselves: OpenLDAP removes `pwdReset` 
 the ones which do not, most notably the [file](file.md) provider, where the attribute is a static value in the
 user's `extra` section and the user would otherwise be held again on their next sign in.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   password_change:
     required_attribute: 'pwd_reset'

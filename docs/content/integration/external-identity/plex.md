@@ -48,7 +48,7 @@ authelia crypto rand --length 32 --charset alphanumeric
 The following YAML configuration is an example **Authelia** [external identity configuration] for use with [Plex],
 where the `client_id` is the value generated above:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:
@@ -100,7 +100,7 @@ To decide the Authentication Method References yourself, configure the
 place of the password values. For example, the following treats a sign in with Plex as a multi-factor sign in, which
 satisfies the `two_factor` policy on Plex's authentication alone:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   external_identity:
     providers:

@@ -30,7 +30,7 @@ fails.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis_sentinel:
     master_name: 'mysentinel'
@@ -138,7 +138,7 @@ using a `tcp` scheme as no port is assumed on your behalf. The standard Sentinel
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 cache:
   redis_sentinel:
     addresses:

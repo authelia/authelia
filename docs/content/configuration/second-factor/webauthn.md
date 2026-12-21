@@ -25,7 +25,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 webauthn:
   disable: false
   enable_passkey_login: false
@@ -254,7 +254,7 @@ written exactly as the client conveys it, and each value must begin with one of 
 For example the value for an Android application is the base64url encoding, without padding, of the SHA-256 digest of
 the signing certificate of the APK:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 webauthn:
   relying_parties:
     example.com:

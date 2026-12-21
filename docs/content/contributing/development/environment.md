@@ -127,5 +127,5 @@ this for you and creates the relevant hosts entries. This is automatically execu
 [gcc]: https://gcc.gnu.org/
 [bash]: https://www.gnu.org/software/bash/
 [delve]: https://github.com/go-delve/delve
-[core team]: https://www.authelia.com/information/about/#core-team
+[core team]: ../../policies/governance.md#core-team
 [bootstrap.sh]: https://github.com/authelia/authelia/blob/master/bootstrap.sh

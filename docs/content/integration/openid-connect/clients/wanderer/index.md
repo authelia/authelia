@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Wanderer'
+      version: 'v0.18.4'
+      url: 'https://github.com/open-wanderer/wanderer/releases/tag/v0.18.4'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,24 +35,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Wanderer]
-  - [v0.18.4](https://github.com/open-wanderer/wanderer/releases/tag/v0.18.4)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://wanderer.{{< sitevar name="domain" nojs="example.com" >}}/`
   - Wanderer uses the `ORIGIN` environment variable as the public URL. The redirect URL is `${ORIGIN}/login/redirect`.
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `wanderer`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -53,7 +62,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Wanderer] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -112,7 +121,6 @@ present in the Authelia `redirect_uris` list.
 
 - [Wanderer OAuth2 Documentation](https://wanderer.to/run/backend-configuration/oauth2/)
 
-[Authelia]: https://www.authelia.com
 [Wanderer]: https://wanderer.to/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

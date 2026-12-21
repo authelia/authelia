@@ -260,13 +260,13 @@ no quotes or double quotes.
 
 Good Example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 domain_regex: '^(admin|secure)\.example\.com$'
 ```
 
 Bad Example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 domain_regex: "^(admin|secure)\.example\.com$"
 ```
 
@@ -298,7 +298,7 @@ system certificate trust for TLS certificate verification but you can augment th
 [certificates_directory](../miscellaneous/introduction.md#certificates_directory) option, and can disable TLS
 certificate verification entirely with the [skip_verify](#skip_verify) option.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 tls:
   server_name: '{{< sitevar name="domain" nojs="example.com" >}}'
   skip_verify: false
@@ -383,7 +383,7 @@ buffers. Notably the [server](../miscellaneous/server.md#buffers) and
 [metrics telemetry](../telemetry/metrics.md#buffers) sections. This section documents the common parts of this
 structure.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 buffers:
   read: 4096
   write: 4096
@@ -408,7 +408,7 @@ timeouts. Notably the [server](../miscellaneous/server.md#timeouts) and
 [metrics telemetry](../telemetry/metrics.md#timeouts) sections. This section documents the common parts of this
 structure.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 timeouts:
   read: '6s'
   write: '6s'

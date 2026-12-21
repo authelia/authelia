@@ -54,7 +54,7 @@ instead.
 
 ##### Fully Expressed
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - - 'a'
     - 'b'
@@ -63,7 +63,7 @@ rule:
 
 ##### Omitted Level
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - - 'a'
     - 'b'
@@ -72,7 +72,7 @@ rule:
 
 ##### Compact
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - ['a', 'b']
   - ['c']
@@ -80,7 +80,7 @@ rule:
 
 ##### Compact with Omitted Level
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - ['a', 'b']
   - 'c'
@@ -88,7 +88,7 @@ rule:
 
 ##### Super Compact
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule: [['a', 'b'], ['c']]
 ```
 
@@ -100,7 +100,7 @@ objects where the key is named `value`. This format should only be used for the 
 
 ##### Fully Expressed
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - - value: 'a'
     - value: 'b'
@@ -109,7 +109,7 @@ rule:
 
 ##### Omitted Level
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - - 'a'
     - 'b'
@@ -118,7 +118,7 @@ rule:
 
 ##### Compact
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - ['a', 'b']
   - ['c']
@@ -126,7 +126,7 @@ rule:
 
 ##### Compact with Omitted Level
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule:
   - ['a', 'b']
   - 'c'
@@ -134,6 +134,6 @@ rule:
 
 ##### Super Compact
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 rule: [['a', 'b'], ['c']]
 ```

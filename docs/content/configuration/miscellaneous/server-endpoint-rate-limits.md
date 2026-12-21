@@ -27,11 +27,16 @@ seo:
 consuming too many resources or using brute-force to potentially compromise security. This should not be confused with
 [Regulation](../security/regulation.md) which is used to silently ban users from using the username / password form.
 
+The limits apply to each remote IP, which is determined from the `X-Forwarded-For` header. By default this is the left
+most value, which a client can choose if your proxy appends to the header rather than overwriting it, allowing them to
+avoid the limits entirely. See [Forwarded Headers](../../integration/proxies/forwarded-headers/index.md) for how to
+ensure this isn't possible.
+
 ## Configuration
 
 {{< config-alert-example >}}
 
-```yaml {title=configuration.yml}
+```yaml {title=configuration.yaml}
 server:
   endpoints:
     rate_limits:

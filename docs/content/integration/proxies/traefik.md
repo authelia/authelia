@@ -23,10 +23,12 @@ seo:
 
 [Traefik] is a reverse proxy supported by **Authelia**.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## Requirements
 
@@ -56,13 +58,17 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
-_**Important:** The included example is **NOT** meant for production use. It's used expressly as an example to showcase
+{{< callout context="caution" title="Important: Non-Production Example" icon="outline/alert-triangle" >}}
+The included example is **NOT** meant for production use. It's used expressly as an example to showcase
 how you can configure multiple IP ranges. You should customize this example to fit your specific architecture and needs.
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
-trust entire subnets unless that subnet only has trusted proxies and no other services._
+trust entire subnets unless that subnet only has trusted proxies and no other services.
+{{< /callout >}}
 
 [Traefik] by default doesn't trust any other proxies requiring explicit configuration of which proxies are trusted
 and removes potentially fabricated headers that are likely to lead to security issues, and it is difficult to configure
@@ -93,7 +99,7 @@ The examples below assume you are using the default
 [Authz Endpoints Configuration](../../configuration/miscellaneous/server-endpoints-authz.md) or one similar to the
 following minimal configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:
@@ -101,33 +107,17 @@ server:
         implementation: 'ForwardAuth'
 ```
 
-The examples below also assume you are using the modern
+The examples below also assume you are using a
 [Session Configuration](../../configuration/session/introduction.md) which includes the `domain`, `authelia_url`, and
-`default_redirection_url` as a subkey of the `session.cookies` key as a list item. Below is an example of the modern
-configuration as well as the legacy configuration for context.
+`default_redirection_url` as a subkey of the `session.cookies` key as a list item, similar to the following example:
 
-{{< sessionTabs "Generate Random Password" >}}
-{{< sessionTab "Modern" >}}
-
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
-    - domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-      authelia_url: 'https://{{</* sitevar name="subdomain-authelia" nojs="auth" */>}}.{{</* sitevar name="domain" nojs="example.com" */>}}'
-      default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
+    - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
+      authelia_url: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'
+      default_redirection_url: 'https://www.{{< sitevar name="domain" nojs="example.com" >}}'
 ```
-
-{{< /sessionTab >}}
-{{< sessionTab "Legacy" >}}
-
-```yaml {title="configuration.yml"}
-default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
-session:
-  domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-```
-
-{{< /sessionTab >}}
-{{< /sessionTabs >}}
 
 ## Configuration
 
@@ -136,7 +126,8 @@ Below you will find commented examples of the following docker deployment:
 - [Traefik]
 - Authelia portal
 - Protected endpoint (Nextcloud)
-- Protected endpoint with [Authorization] header for basic authentication (Heimdall)
+- Protected endpoint with [Authorization] header for basic authentication (Heimdall), which requires the
+  `forward-auth/basic` endpoint described in the [Basic Authentication](#basic-authentication) section
 
 The below configuration looks to provide examples of running [Traefik] 3.x with labels to protect your endpoint
 (Nextcloud in this case).
@@ -176,7 +167,7 @@ The following are the assumptions we make:
 
 This is an example configuration using [docker compose] labels:
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 ---
 networks:
   net:
@@ -251,6 +242,11 @@ services:
       traefik.http.middlewares.authelia.forwardAuth.trustForwardHeader: 'true'
       traefik.http.middlewares.authelia.forwardAuth.maxResponseBodySize: '8192'
       traefik.http.middlewares.authelia.forwardAuth.authResponseHeaders: 'Remote-User,Remote-Groups,Remote-Email,Remote-Name'
+      ## The following middleware requires the forward-auth/basic authz endpoint, see the Basic Authentication section.
+      traefik.http.middlewares.authelia-basic.forwardAuth.address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth/basic'
+      traefik.http.middlewares.authelia-basic.forwardAuth.trustForwardHeader: 'true'
+      traefik.http.middlewares.authelia-basic.forwardAuth.maxResponseBodySize: '8192'
+      traefik.http.middlewares.authelia-basic.forwardAuth.authResponseHeaders: 'Remote-User,Remote-Groups,Remote-Email,Remote-Name'
   nextcloud:
     container_name: 'nextcloud'
     image: 'linuxserver/nextcloud'
@@ -293,9 +289,9 @@ services:
 
 ### YAML
 
-This example uses a `compose.yml` similar to the one above however it has two major differences:
+This example uses a `compose.yaml` similar to the one above however it has two major differences:
 
-1. A majority of the configuration is in YAML instead of the `labels` section of the `compose.yml` file.
+1. A majority of the configuration is in YAML instead of the `labels` section of the `compose.yaml` file.
 2. It connects to **Authelia** over TLS with client certificates which ensures that [Traefik] is a proxy
    authorized to communicate with **Authelia**. This expects that the
    [Server TLS](../../configuration/miscellaneous/server.md#tls) section is configured correctly.
@@ -305,7 +301,7 @@ This example uses a `compose.yml` similar to the one above however it has two ma
      all `forwardAuth` middlewares, adjusting the `authelia` router in the `http.routers` section to use the
      `authelia-net@docker` service, and commenting the `authelia` service in the `http.service` section.
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 ---
 networks:
   net:
@@ -403,10 +399,10 @@ services:
 ```
 
 This file is part of the dynamic configuration and should have the path
-`${PWD}/data/traefik/config/dynamic/traefik.yml`. Please see the [Traefik] service and the volume that mounts the
+`${PWD}/data/traefik/config/dynamic/traefik.yaml`. Please see the [Traefik] service and the volume that mounts the
 `${PWD}/data/traefik/config` in the docker compose above.
 
-```yaml {title="traefik.yml"}
+```yaml {title="traefik.yaml"}
 ---
 entryPoints:
   web:
@@ -455,9 +451,10 @@ http:
           ca: '/certificates/ca.public.crt'
           cert: '/certificates/traefik.public.crt'
           key: '/certificates/traefik.private.pem'
+    ## The following middleware requires the forward-auth/basic authz endpoint, see the Basic Authentication section.
     authelia-basic:
       forwardAuth:
-        address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/verify?auth=basic'
+        address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth/basic'
         trustForwardHeader: true
         maxResponseBodySize: 8192
         authResponseHeaders:
@@ -562,7 +559,27 @@ Authelia provides the means to be able to authenticate your first factor via the
 is compatible with [Traefik].
 
 If you have a use-case which requires the use of the [Authorization] header/basic authentication login prompt you can
-call Authelia's `/api/verify?auth=basic` endpoint to force a switch to the [Authorization] header.
+configure an [authz endpoint](../../configuration/miscellaneous/server-endpoints-authz.md) named `forward-auth/basic`
+with the `ForwardAuth` implementation and only the `HeaderAuthorization` strategy, which responds with a `401` status
+code and the `WWW-Authenticate` header when the [Authorization] header is absent or invalid. Configuring any authz
+endpoint replaces the default endpoints, so the default `forward-auth` endpoint must also be configured if it's used by
+other middlewares. For example:
+
+```yaml {title="configuration.yaml"}
+server:
+  endpoints:
+    authz:
+      forward-auth:
+        implementation: 'ForwardAuth'
+      forward-auth/basic:
+        implementation: 'ForwardAuth'
+        authn_strategies:
+          - name: 'HeaderAuthorization'
+            schemes:
+              - 'Basic'
+```
+
+The `authelia-basic` middleware in the examples above uses this endpoint.
 
 ### Middleware authelia@docker not found
 
@@ -575,7 +592,7 @@ This can be avoided a couple different ways:
    - Utilize the [depends_on](https://docs.docker.com/compose/compose-file/#depends_on) option
 2. Define the **Authelia** middleware on your [Traefik] container. See the below example.
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 traefik.http.middlewares.authelia.forwardAuth.address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth'
 ## The following commented line is for configuring the Authelia URL in the proxy. We strongly suggest this is
 ## configured in the Session Cookies section of the Authelia configuration.

@@ -85,7 +85,7 @@ The `dpop` and `mtls` options are Issuer-wide. They apply to every client regist
 the clients which are held to the profile. Clients which do not support these requirements will stop working.
 {{< /callout >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     hmac_secret: 'insecure_secret_replace_me'
@@ -152,7 +152,7 @@ requests the client makes the profile enforces that:
 - Authorization responses include the `iss` parameter when an issuer is configured.
 - Authorization codes last at most 60 seconds.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -215,7 +215,7 @@ to send the header.
 authorization responses (JARM). It requires the same provider configuration, and the following options in addition to
 the [Client Configuration](#fapi2-client-configuration) above:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -260,7 +260,7 @@ endpoint is never included as it's called by the browser. The suite uses `https:
 its plans use the userinfo endpoint of this hostname as the protected resource, so the access token is presented with
 the certificate it's bound to.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   headers:
     trusted_proxies:
@@ -292,7 +292,7 @@ The clients use the following options in place of the `private_key_jwt` and DPoP
 [Client Configuration](#fapi2-client-configuration) above. The `jwks` are still required for the
 [Message Signing](#fapi2-message-signing) plan, as the client signs its Request Objects with them.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -362,7 +362,7 @@ The `fapi1_baseline` value of the `security_profile` option holds the client to 
 - Confidential clients authenticate with `tls_client_auth`, `self_signed_tls_client_auth`, `client_secret_jwt`, or
   `private_key_jwt`, and public clients may use `none`.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -415,7 +415,7 @@ The suite tests the four combinations of the following variants, with certificat
 
 The client for a plain response, which sends `code id_token` in the fragment:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -456,7 +456,7 @@ identity_providers:
 The client for a signed JWT secured authorization response (JARM) uses the following in place of the response options
 above:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:

@@ -62,7 +62,7 @@ The [Middleware](#middleware) should be applied to an [Ingress](https://kubernet
 **SHOULD NOT** be applied to the Authelia [Ingress](https://kubernetes.io/docs/concepts/services-networking/ingress/) / [IngressRoute](https://doc.traefik.io/traefik/providers/kubernetes-crd/) itself.
 {{< /callout >}}
 
-```yaml {title="middleware.yml"}
+```yaml {title="middleware.yaml"}
 ---
 apiVersion: 'traefik.containo.us/v1alpha1'
 kind: 'Middleware'
@@ -91,7 +91,7 @@ This is an example [Ingress] manifest which uses the above [Middleware](#middlew
 application you wish to serve on `https://app.{{< sitevar name="domain" nojs="example.com" >}}` and there is a Kubernetes [Service] with the name `app` in
 the `default` [Namespace] with TCP port `80` configured to route to the application [Pod]'s HTTP port.
 
-```yaml {title="ingress.yml"}
+```yaml {title="ingress.yaml"}
 ---
 apiVersion: 'networking.k8s.io/v1'
 kind: 'Ingress'
@@ -100,7 +100,7 @@ metadata:
   namespace: 'default'
   annotations:
     traefik.ingress.kubernetes.io/router.entryPoints: 'websecure' # name of your https entry point (default is 'websecure')
-    traefik.ingress.kubernetes.io/router.middlewares: 'default-forwardauth-authelia@kubernetescrd' # name of your middleware, as defined in your middleware.yml
+    traefik.ingress.kubernetes.io/router.middlewares: 'default-forwardauth-authelia@kubernetescrd' # name of your middleware, as defined in your middleware.yaml
     traefik.ingress.kubernetes.io/router.tls: 'true'
 spec:
   rules:
@@ -124,7 +124,7 @@ an application you wish to serve on `https://app.{{< sitevar name="domain" nojs=
 Kubernetes [Service] with the name `app` in the `default` [Namespace] with TCP port `80` configured to route to the
 application [Pod]'s HTTP port.
 
-```yaml {title="ingressRoute.yml"}
+```yaml {title="ingressRoute.yaml"}
 ---
 apiVersion: 'traefik.containo.us/v1alpha1'
 kind: 'IngressRoute'
@@ -138,7 +138,7 @@ spec:
     - kind: 'Rule'
       match: 'Host(`app.{{< sitevar name="domain" nojs="example.com" >}}`)'
       middlewares:
-        - name: 'forwardauth-authelia' # name of your middleware, as defined in your middleware.yml
+        - name: 'forwardauth-authelia' # name of your middleware, as defined in your middleware.yaml
           namespace: 'default'
       services:
         - kind: 'Service'

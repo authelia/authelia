@@ -85,61 +85,27 @@ signal, and log rotation configurations which send `SIGHUP` must be updated acco
 
 ## Formats
 
-The supported configuration file formats are [YAML](#yaml), [TOML](#toml), and [JSON](#json). The format of each file
-is determined by its extension:
+The supported configuration file formats are [YAML](https://yaml.org/), [TOML](https://toml.io/), and
+[JSON](https://www.json.org/). The format of each file is determined by its extension:
 
-|    Format     |   Extensions    |
-| :-----------: | :-------------: |
-| [YAML](#yaml) | `.yml`, `.yaml` |
-| [TOML](#toml) |     `.toml`     |
-| [JSON](#json) |     `.json`     |
+| Format |   Extensions    |
+| :----: | :-------------: |
+|  YAML  | `.yml`, `.yaml` |
+|  TOML  |     `.toml`     |
+|  JSON  |     `.json`     |
 
-Files with any other extension are parsed as [YAML](#yaml) for backwards compatibility when they are explicitly
-specified, and are skipped entirely when they are discovered within a directory.
+Files with any other extension are parsed as YAML for backwards compatibility when they are explicitly specified, and
+are skipped entirely when they are discovered within a directory.
 
 Formats can be freely mixed. Multiple configuration files of differing formats are merged exactly the same way as
 multiple files of the same format, see [Multiple Configuration Files](#multiple-configuration-files).
 
-It's important that you sufficiently validate your configuration file. While we produce console errors for users in many
-misconfiguration scenarios it's not perfect. Each file type has recommended methods for validation.
+### Using a Format
 
-### YAML
+_Authelia_ loads `configuration.yml` as the configuration if you just run it. To use another file, or another format,
+pass its path with `--config`; the extension decides which parser reads it:
 
-_Authelia_ loads `configuration.yml` as the configuration if you just run it. You can override this behavior with the
-following syntax:
-
-{{< envTabs "Validate Configuration" >}}
-{{< envTab "Docker" >}}
-
-```bash
-docker run authelia/authelia:latest authelia --config config.custom.yml
-```
-
-{{< /envTab >}}
-{{< envTab "Bare-Metal" >}}
-
-```bash
-authelia --config config.custom.yml
-```
-
-{{< /envTab >}}
-{{< /envTabs >}}
-
-#### YAML Validation
-
-We recommend utilizing [VSCodium](https://vscodium.com/) or [VSCode](https://code.visualstudio.com/), both with the
-[YAML Extension](https://open-vsx.org/extension/redhat/vscode-yaml) by RedHat to validate this file type.
-
-This extension allows validation of the format and schema of a YAML file. To facilitate schema validation we publish
-a set of JSON schemas which you can include as a special comment in order to validate the YAML file further. See the
-[JSON Schema reference guide](../../reference/guides/schemas.md#json-schema) for more information including instructions
-on how to utilize the schemas.
-
-### TOML
-
-_Authelia_ loads a configuration file with the `.toml` extension using the [TOML](https://toml.io/) parser. For example:
-
-{{< envTabs "Run With TOML Configuration" >}}
+{{< envTabs "Run With a Configuration File" >}}
 {{< envTab "Docker" >}}
 
 ```bash
@@ -156,31 +122,31 @@ authelia --config configuration.toml
 {{< /envTab >}}
 {{< /envTabs >}}
 
-### JSON
+The same configuration looks like this in each format:
 
-_Authelia_ loads a configuration file with the `.json` extension using the JSON parser. For example:
-
-{{< envTabs "Run With JSON Configuration" >}}
-{{< envTab "Docker" >}}
-
-```bash
-docker run authelia/authelia:latest authelia --config configuration.json
+```yaml {title="configuration.yaml" formats="yaml,toml,json"}
+server:
+  address: 'tcp://:9091'
+log:
+  level: 'info'
+  format: 'text'
 ```
 
-{{< /envTab >}}
-{{< envTab "Bare-Metal" >}}
+### Validation
 
-```bash
-authelia --config configuration.json
-```
+It's important that you sufficiently validate your configuration file. While we produce console errors for users in many
+misconfiguration scenarios it's not perfect.
 
-{{< /envTab >}}
-{{< /envTabs >}}
+For YAML we recommend utilizing [VSCodium](https://vscodium.com/) or [VSCode](https://code.visualstudio.com/), both
+with the [YAML Extension](https://open-vsx.org/extension/redhat/vscode-yaml) by RedHat. This extension allows
+validation of the format and schema of a YAML file. To facilitate schema validation we publish a set of JSON schemas
+which you can include as a special comment in order to validate the YAML file further.
 
-#### JSON Validation
+For JSON the same schemas can be referenced directly from the file via the `$schema` property, which most editors will
+use to validate the file as you edit it.
 
-The [JSON schemas](../../reference/guides/schemas.md#json-schema) we publish can be referenced directly from a JSON
-configuration file via the `$schema` property, which most editors will use to validate the file as you edit it.
+See the [JSON Schema reference guide](../../reference/guides/schemas.md#json-schema) for more information including
+instructions on how to utilize the schemas.
 
 ## Multiple Configuration Files
 
@@ -240,7 +206,7 @@ See the [Docker Documentation](https://docs.docker.com/engine/reference/commandl
 
 An excerpt from a docker compose that allows you to specify multiple configuration files is as follows:
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   authelia:
     container_name: '{{< sitevar name="host" nojs="authelia" >}}'

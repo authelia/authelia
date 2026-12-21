@@ -444,7 +444,7 @@ The Device Authorization flow is the only 2FA method that requires additional se
 
 Add the following blocks to your Authelia configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     claims_policies:
@@ -508,7 +508,7 @@ On success the helper writes `device identity verified: claim "authelia.pam.user
 
 The comparison is case-sensitive because Linux usernames are. If your Authelia identity store holds usernames in a shape that doesn't match the Linux account verbatim (mixed case, an `@realm` suffix, an email, etc.) you must normalize on the Authelia side before the claim is emitted. The cleanest path is to define a derived [user attribute](../../../configuration/definitions/user-attributes.md) via Authelia's expression engine and anchor the claim at that derived attribute instead of the raw `username`:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     pam_username:
@@ -525,7 +525,7 @@ identity_providers:
 
 Strip an `@domain` suffix the same way:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     pam_username:

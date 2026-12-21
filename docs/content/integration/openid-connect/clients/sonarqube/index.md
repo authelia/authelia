@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'SonarQube'
+      version: '26.11.0.134175'
+      url: 'https://github.com/SonarSource/sonarqube/releases/tag/26.11.0.134175'
+    - name: 'sonar-auth-oidc'
+      version: 'v3.0.0'
+      url: 'https://github.com/sonar-auth-oidc/sonar-auth-oidc/releases/tag/v3.0.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,20 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [SonarQube]
-  - [26.11.0.134175](https://github.com/SonarSource/sonarqube/releases/tag/26.11.0.134175)
-- [sonar-auth-oidc]
-  - [v3.0.0](https://github.com/sonar-auth-oidc/sonar-auth-oidc/releases/tag/v3.0.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://sonarqube.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +52,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `sonarqube`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +66,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [SonarQube] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -126,7 +136,6 @@ their Authelia groups, for example members of the `sonar-administrators` group i
 
 - [sonar-auth-oidc Configuration Documentation](https://github.com/sonar-auth-oidc/sonar-auth-oidc#configuration)
 
-[Authelia]: https://www.authelia.com
 [SonarQube]: https://www.sonarsource.com/products/sonarqube/
 [sonar-auth-oidc]: https://github.com/sonar-auth-oidc/sonar-auth-oidc
 [OpenID Connect 1.0]: ../../introduction.md

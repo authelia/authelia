@@ -677,7 +677,7 @@ docker run --user 8000:9000 -v /authelia:/config authelia/authelia:latest
 
 Example for docker compose:
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   authelia:
     image: authelia/authelia
@@ -709,7 +709,7 @@ docker run -e PUID=8000 -e PGID=9000 -v /authelia:/config authelia/authelia:late
 
 Example for docker compose:
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   authelia:
     image: authelia/authelia
@@ -727,7 +727,7 @@ services:
 
 Where possible we utilize opaque identifiers which link to user accounts. The primary example at this time is
 [OpenID Connect](../../integration/openid-connect/introduction.md) which utilizes an opaque identifier for the
-[subject claim](../../integration/openid-connect/introduction.md#openid).
+[subject claim](../../integration/openid-connect/openid-connect-1.0-claims.md#openid).
 
 This will also be utilized in the future for the [WebAuthn](../authentication/security-key) passwordless flow
 (discoverable logins).

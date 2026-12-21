@@ -20,7 +20,7 @@ seo:
   noindex: false # false (default) or true
 ---
 
-{{< figure src="1FA.png" caption="An example of the first factor sign in portal" alt="First Factor Authentication View" sizes="10vh" class="center" >}}
+{{< figure src="1FA.png" width="360" caption="An example of the first factor sign in portal" alt="First Factor Authentication View" class="center" >}}
 
 _**IMPORTANT:** This is currently the only method available for first factor authentication._
 

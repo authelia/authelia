@@ -34,7 +34,7 @@ be represented in [YAML] as a dictionary i.e. it's indented.
 
 In our table `server.host` with a value of `0.0.0.0` is represented in [YAML] like this:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   host: '0.0.0.0'
 ```

@@ -11,6 +11,15 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+logo: ~
 support:
   level: community
   versions: true
@@ -21,12 +30,6 @@ seo:
   canonical: "" # custom canonical URL (optional)
   noindex: false # false (default) or true
 ---
-
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [ChatGPT]
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 [ChatGPT] single sign-on requires a ChatGPT Business, Enterprise, or Edu workspace, a Global Admin or workspace owner,
@@ -40,9 +43,13 @@ from the public internet.
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `chatgpt`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +62,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [ChatGPT] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -113,7 +120,6 @@ To configure [ChatGPT] to utilize Authelia as an [OpenID Connect 1.0] Provider, 
 - [OpenAI Configuring SSO Documentation](https://help.openai.com/en/articles/9534785-configuring-sso)
 - [OpenAI SSO in ChatGPT Business Documentation](https://help.openai.com/en/articles/10468051-sso-in-chatgpt-business)
 
-[Authelia]: https://www.authelia.com
 [ChatGPT]: https://chatgpt.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

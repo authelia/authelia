@@ -1,0 +1,17 @@
+{{ define "main" }}
+<div class="au-page">
+  <h1>Page not found</h1>
+  <p class="au-lead">The page you are looking for doesn't exist or has been moved. Try searching for it, or start from one of the sections below.</p>
+  <p><button type="button" id="searchToggleNotFound" class="btn btn-primary">Search docs</button></p>
+  <div class="au-card-grid">
+    {{- range site.Menus.main }}
+    <article class="au-card">
+      <h2><a class="stretched-link" href="{{ .URL | relURL }}">{{ .Name }}</a></h2>
+      {{- with site.GetPage (printf "/%s" .Identifier) }}{{ with .Description }}
+      <p>{{ . }}</p>
+      {{- end }}{{ end }}
+    </article>
+    {{- end }}
+  </div>
+</div>
+{{ end }}

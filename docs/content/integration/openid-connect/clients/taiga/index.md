@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Taiga'
+      version: '6.10.2'
+      url: 'https://github.com/taigaio/taiga-back/releases/tag/6.10.2'
+    - name: 'taiga-contrib-oidc-auth'
+      version: '0.3'
+      url: 'https://github.com/taigaio/taiga-contrib-oidc-auth'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,20 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Taiga]
-  - [6.10.2](https://github.com/taigaio/taiga-back/releases/tag/6.10.2)
-- [taiga-contrib-oidc-auth]
-  - [0.3](https://github.com/taigaio/taiga-contrib-oidc-auth)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://taiga.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -48,6 +56,8 @@ This example makes the following assumptions:
   - This option determines the redirect URI. Mounting the plugin inside the `/api` path means requests are routed to
     the Taiga backend by the standard reverse proxy configuration.
 
+</div>
+
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
 {{< sitevar-preferences >}}
@@ -59,7 +69,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Taiga] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -153,7 +163,6 @@ To configure [Taiga] to utilize Authelia as an [OpenID Connect 1.0] Provider, us
 - [taiga-contrib-oidc-auth Documentation](https://github.com/taigaio/taiga-contrib-oidc-auth)
 - [mozilla-django-oidc Settings Documentation](https://mozilla-django-oidc.readthedocs.io/en/stable/settings.html)
 
-[Authelia]: https://www.authelia.com
 [Taiga]: https://taiga.io
 [taiga-contrib-oidc-auth]: https://github.com/taigaio/taiga-contrib-oidc-auth
 [OpenID Connect 1.0]: ../../introduction.md

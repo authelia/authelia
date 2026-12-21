@@ -65,10 +65,11 @@
 @import "bootstrap/scss/utilities/api";
 
 // 8. Add additional custom code here
-@import "common/fonts";
+@import "common/authelia-fonts";
 @import "common/global";
 @import "common/syntax";
 @import "common/dark";
+@import "common/authelia-tokens";
 @import "components/alerts";
 @import "components/buttons";
 @import "components/callouts";
@@ -85,11 +86,22 @@
 @import "components/steps";
 @import "components/tables";
 @import "components/tabs";
+@import "components/authelia-code";
+@import "components/authelia-components";
+@import "components/authelia-client";
+@import "components/authelia-directory";
+@import "components/authelia-focus";
+@import "components/authelia-sitevars";
 @import "layouts/footer";
 @import "layouts/header";
 @import "layouts/pages";
 @import "layouts/posts";
 @import "layouts/sidebar";
+@import "layouts/authelia-header";
+@import "layouts/authelia-footer";
+@import "layouts/authelia-home";
+@import "layouts/authelia-docs";
+@import "layouts/authelia-pages";
 
 /*
 body {

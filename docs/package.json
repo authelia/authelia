@@ -10,11 +10,14 @@
     "ci": "hugo server --disableFastRender --noHTTPCache --disableLiveReload",
     "lint": "eslint --format visualstudio --no-warn-ignored --fix",
     "build": "hugo --minify --gc",
-    "preview": "vite preview --outDir public"
+    "preview": "vite preview --outDir public",
+    "test:tabs": "node --test tests/tabs/"
   },
   "dependencies": {
     "@docsearch/css": "5.3.0",
     "@docsearch/js": "5.3.0",
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@tabler/icons": "3.60.0",
     "@thulite/core": "2.0.4",
     "@thulite/doks-core": "1.9.4",
@@ -31,6 +34,7 @@
     "@eslint/json": "2.1.2",
     "@eslint/markdown": "9.0.0",
     "@fullhuman/postcss-purgecss": "9.1.0",
+    "@stylistic/eslint-plugin": "6.1.0",
     "autoprefixer": "10.7.1",
     "basiclightbox": "5.0.4",
     "bootstrap": "5.3.9",

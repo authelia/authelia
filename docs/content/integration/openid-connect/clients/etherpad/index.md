@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Etherpad'
+      version: 'v3.3.17'
+      url: 'https://github.com/ether/etherpad-lite/releases/tag/v3.3.17'
+    - name: 'ep_openid_connect'
+      version: 'v3.0.54'
+      url: 'https://github.com/ether/ep_openid_connect/tags'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,20 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Etherpad]
-  - [v3.3.17](https://github.com/ether/etherpad-lite/releases/tag/v3.3.17)
-- [ep_openid_connect]
-  - [v3.0.54](https://github.com/ether/ep_openid_connect/tags)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://etherpad.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +52,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `etherpad`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +66,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Etherpad] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -115,7 +125,6 @@ To configure [Etherpad] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 
 - [Etherpad ep_openid_connect Documentation](https://github.com/ether/ep_openid_connect#readme)
 
-[Authelia]: https://www.authelia.com
 [Etherpad]: https://etherpad.org/
 [ep_openid_connect]: https://github.com/ether/ep_openid_connect
 [OpenID Connect 1.0]: ../../introduction.md
