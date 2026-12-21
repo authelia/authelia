@@ -1,7 +1,7 @@
-{{- $requiredClass := "confkey-required" }}{{ $requiredText := "required" }}
+{{- $requiredClass := "confkey-required au-chip-required" }}{{ $requiredText := "required" }}
 {{- with .Get "required" }}
-{{- if (eq . "no") }}{{ $requiredClass = "confkey-notrequired" }}{{ $requiredText = "not required" }}
-{{- else if (eq . "situational") }}{{ $requiredClass = "confkey-situational" }}{{ $requiredText = "situational" }}
+{{- if (eq . "no") }}{{ $requiredClass = "confkey-notrequired au-chip-optional" }}{{ $requiredText = "not required" }}
+{{- else if (eq . "situational") }}{{ $requiredClass = "confkey-situational au-chip-situational" }}{{ $requiredText = "situational" }}
 {{ end }}{{- end }}
 {{- $type := "string" }}{{ with .Get "type" }}{{ $type = . }}{{ end }}
 {{- $syntax := "" }}{{ with .Get "syntax" }}{{ $syntax = . }}{{ end }}
@@ -15,26 +15,26 @@
 {{- else if eq $syntax "network" }}{{ $ref = "network" }}
 {{- end }}
 {{- end }}
-<div class="mb-3">
+<div class="au-confkey mb-3">
   {{- range $t := (split $type ",") }}
-  <span class="badge confkey-type" data-bs-toggle="tooltip" data-bs-placement="top" title="The value type">{{ $t }}</span>
+  <span class="badge confkey-type au-chip-type" data-bs-toggle="tooltip" data-bs-placement="top" title="The value type">{{ $t }}</span>
   {{- end }}
   {{- with $syntax }}
   {{- if $ref }}
-  <a href="/configuration/prologue/common/#{{ $ref }}" class="badge confkey-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common syntax name">{{ $syntax }}</a>
+  <a href="/configuration/prologue/common/#{{ $ref }}" class="badge confkey-syntax au-chip-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common syntax name">{{ $syntax }}</a>
   {{- else }}
-  <span class="badge confkey-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common syntax name">{{ $syntax }}</span>
+  <span class="badge confkey-syntax au-chip-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common syntax name">{{ $syntax }}</span>
   {{- end }}
   {{- end }}
   {{- with $structure }}
   {{- if $ref }}
-  <a href="/configuration/prologue/common/#{{ $ref }}" class="badge confkey-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common structure name">{{ $structure }}</a>
+  <a href="/configuration/prologue/common/#{{ $ref }}" class="badge confkey-syntax au-chip-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common structure name">{{ $structure }}</a>
   {{- else }}
-  <span class="badge confkey-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common structure name">{{ $structure }}</span>
+  <span class="badge confkey-syntax au-chip-syntax" data-bs-toggle="tooltip" data-bs-placement="top" title="The common structure name">{{ $structure }}</span>
   {{- end }}
   {{- end }}
   {{- with .Get "default" }}
-  <span class="badge confkey-default" data-bs-toggle="tooltip" title="The default value">{{ . }}</span>
+  <span class="badge confkey-default au-chip-default" data-bs-toggle="tooltip" title="The default value">{{ . }}</span>
   {{- end }}
   <span class="badge {{ $requiredClass }}" data-bs-toggle="tooltip" title="If this option is required or not">{{ $requiredText }}</span>
 </div>

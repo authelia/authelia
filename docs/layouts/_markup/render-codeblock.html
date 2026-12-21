@@ -1,0 +1,247 @@
+{{- /* A yaml or json block can also be shown in other formats, converted here at build time, one tab each in the
+order given (see assets/js/tabs.js for the tab group). Blocks titled configuration.yaml or users-database.yaml get YAML
+and TOML automatically; any yaml or json block lists its own with formats="yaml,toml,json", and formats="yaml" turns the
+tabs off. Each converted tab is named after the block's title with the format's extension. A json block's top level
+$schema member is dropped from the other formats, and becomes the yaml-language-server comment in the YAML tab. The
+YAML tab is written by au-yaml.html below rather than Remarshal, so strings are single quoted as in the rest of the docs. Blocks
+that don't convert, or that hold Go template syntax, render as a single block. */ -}}
+{{- $terminalLanguages := slice "bash" "sh" "shell" "powershell" }}
+{{- $terminalClass := "" }}
+{{- $frame := .Attributes.frame }}
+{{- if and (ne $frame "none") (in $terminalLanguages .Type) }}
+  {{- $terminalClass = " is-terminal" }}
+{{- end }}
+
+{{- $title := .Attributes.title }}
+
+{{- $result := transform.HighlightCodeBlock . }}
+{{- $code := partial "inline/au-code-frame.html" (dict "class" $terminalClass "title" $title "code" $result.Wrapped) }}
+
+{{- $formats := slice }}
+{{- if .Attributes.formats }}
+  {{- range split .Attributes.formats "," }}
+    {{- $formats = $formats | append (strings.TrimSpace .) }}
+  {{- end }}
+{{- else if in (slice "configuration.yaml" "users-database.yaml") $title }}
+  {{- $formats = slice "yaml" "toml" }}
+{{- end }}
+
+{{- $panes := slice }}
+{{- $source := .Type }}
+{{- if and (in (slice "yaml" "json") $source) (gt (len $formats) 1) (not (strings.Contains .Inner "{{")) }}
+  {{- with try (transform.Unmarshal (dict "format" $source) .Inner) }}
+    {{- if and (not .Err) (reflect.IsMap .Value) }}
+      {{- $data := dict }}
+      {{- $schema := "" }}
+      {{- range $k, $v := .Value }}
+        {{- if and (eq $source "json") (eq $k "$schema") }}
+          {{- $schema = $v }}
+        {{- else }}
+          {{- $data = merge $data (dict $k $v) }}
+        {{- end }}
+      {{- end }}
+      {{- range $f := $formats }}
+        {{- if eq $f $source }}
+          {{- $panes = $panes | append (dict "value" $f "code" $code) }}
+        {{- else }}
+          {{- $out := dict }}
+          {{- if eq $f "yaml" }}
+            {{- $out = dict "Value" (partial "inline/au-yaml.html" (dict "value" $data "indent" 0)) }}
+          {{- else }}
+            {{- $out = try (transform.Remarshal $f $data) }}
+            {{- if and (eq $source "yaml") (eq $f "toml") (not $out.Err) (findRE `(?m)(^|\s)#` $.Inner 1) }}
+              {{- with partial "inline/au-toml-comments.html" (dict "yaml" $.Inner "data" $data) }}
+                {{- $out = dict "Value" . }}
+              {{- end }}
+            {{- end }}
+          {{- end }}
+          {{- if $out.Err }}
+            {{- $panes = $panes | append (dict "error" true) }}
+          {{- else }}
+            {{- $paneTitle := "" }}
+            {{- with $title }}
+              {{- $paneTitle = printf "%s.%s" (strings.TrimSuffix (path.Ext .) .) $f }}
+            {{- end }}
+            {{- $text := $out.Value }}
+            {{- if and $schema (eq $f "yaml") }}
+              {{- $text = printf "# yaml-language-server: $schema=%s\n%s" $schema $text }}
+            {{- end }}
+            {{- $frame := partial "inline/au-code-frame.html" (dict "class" "" "title" $paneTitle "code" (transform.Highlight $text $f $.Options)) }}
+            {{- $panes = $panes | append (dict "value" $f "code" $frame) }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
+{{- if and (gt (len $panes) 1) (not (where $panes "error" true)) }}
+  {{- .Page.Store.Add "configTabs" 1 }}
+  {{- $id := printf "config-%d" (.Page.Store.Get "configTabs") }}
+<div class="au-code-tabs">
+<nav>
+  <div class="nav nav-tabs" role="tablist">
+  {{- range $i, $p := $panes }}
+    <button data-toggle-config-tab="{{ $p.value }}" data-config-block="{{ $id }}" class="nav-link{{ if not $i }} active{{ end }}" id="{{ $id }}-{{ $p.value }}-tab" data-bs-toggle="tab" data-bs-target="#{{ $id }}-{{ $p.value }}" type="button" role="tab" aria-controls="{{ $id }}-{{ $p.value }}" aria-selected="{{ if not $i }}true{{ else }}false{{ end }}">{{ upper $p.value }}</button>
+  {{- end }}
+  </div>
+</nav>
+<div class="tab-content">
+  {{- range $i, $p := $panes }}
+  <div data-config-pane="{{ $p.value }}" data-config-block="{{ $id }}" class="tab-pane fade{{ if not $i }} show active{{ end }}" id="{{ $id }}-{{ $p.value }}" role="tabpanel" aria-labelledby="{{ $id }}-{{ $p.value }}-tab" tabindex="0">
+  {{ $p.code }}
+  </div>
+  {{- end }}
+</div>
+</div>
+{{- else }}
+{{ $code }}
+{{- end }}
+
+{{- define "_partials/inline/au-code-frame.html" }}
+<div class="expressive-code au-code">
+  <figure class="frame{{ .class }}{{ with .title }} has-title{{ end }} not-content">
+  <figcaption class="header">
+    <span class="title">
+      {{- with .title -}}{{ . }}{{- end -}}
+    </span>
+  </figcaption>
+  {{ .code }}
+  </figure>
+</div>
+{{- end }}
+
+{{- /* Writes a value as YAML in the docs' style: strings single quoted (multi-line strings as literal blocks), sequences
+indented under their key, and keys in sorted order. */ -}}
+{{- define "_partials/inline/au-yaml.html" }}
+  {{- $pad := strings.Repeat .indent " " }}
+  {{- $out := "" }}
+  {{- if reflect.IsMap .value }}
+    {{- range $k, $v := .value }}
+      {{- $key := $k }}
+      {{- if not (findRE `^[A-Za-z0-9_.-]+$` $k) }}
+        {{- $key = printf "'%s'" (replace $k "'" "''") }}
+      {{- end }}
+      {{- $out = printf "%s%s%s:%s" $out $pad $key (partial "inline/au-yaml-child.html" (dict "value" $v "indent" (add $.indent 2))) }}
+    {{- end }}
+  {{- else if reflect.IsSlice .value }}
+    {{- range $v := .value }}
+      {{- if and (reflect.IsMap $v) (gt (len $v) 0) }}
+        {{- $inner := partial "inline/au-yaml.html" (dict "value" $v "indent" (add $.indent 2)) }}
+        {{- $out = printf "%s%s- %s" $out $pad (strings.TrimPrefix (printf "%s  " $pad) $inner) }}
+      {{- else }}
+        {{- $out = printf "%s%s-%s" $out $pad (partial "inline/au-yaml-child.html" (dict "value" $v "indent" (add $.indent 2))) }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+  {{- return $out }}
+{{- end }}
+
+{{- /* The part of a YAML line after "key:" or "-": a scalar on the same line, or a newline and the nested block. */ -}}
+{{- define "_partials/inline/au-yaml-child.html" }}
+  {{- $v := .value }}
+  {{- $pad := strings.Repeat .indent " " }}
+  {{- $out := "" }}
+  {{- if and (or (reflect.IsMap $v) (reflect.IsSlice $v)) (gt (len $v) 0) }}
+    {{- $out = printf "\n%s" (partial "inline/au-yaml.html" (dict "value" $v "indent" .indent)) }}
+  {{- else if reflect.IsMap $v }}
+    {{- $out = " {}\n" }}
+  {{- else if reflect.IsSlice $v }}
+    {{- $out = " []\n" }}
+  {{- else if eq $v nil }}
+    {{- $out = " null\n" }}
+  {{- else if eq (printf "%T" $v) "string" }}
+    {{- if strings.Contains $v "\n" }}
+      {{- $style := cond (strings.HasSuffix $v "\n") "|" "|-" }}
+      {{- $out = printf " %s\n" $style }}
+      {{- range split (strings.TrimSuffix "\n" $v) "\n" }}
+        {{- $out = printf "%s%s\n" $out (cond (eq . "") "" (printf "%s%s" $pad .)) }}
+      {{- end }}
+    {{- else }}
+      {{- $out = printf " '%s'\n" (replace $v "'" "''") }}
+    {{- end }}
+  {{- else if and (in (slice "float64" "float32") (printf "%T" $v)) (eq $v (math.Floor $v)) }}
+    {{- $out = printf " %d\n" (int $v) }}
+  {{- else }}
+    {{- $out = printf " %v\n" $v }}
+  {{- end }}
+  {{- return $out }}
+{{- end }}
+
+{{- /* Remarshal drops comments, so each one is put in the YAML as a placeholder key next to the key it belongs to, and the
+placeholders become comments again in the TOML. Returns an empty string, so the caller keeps the plain conversion, unless
+the result holds exactly the same data. Comments with no key after them, i.e. between plain list items, are dropped, and so is the yaml-language-server one. */ -}}
+{{- define "_partials/inline/au-toml-comments.html" }}
+  {{- $comments := slice }}
+  {{- $pending := slice }}
+  {{- $lines := slice }}
+  {{- range split .yaml "\n" }}
+    {{- $line := . }}
+    {{- with findRESubmatch `^\s*#+ ?(.*)$` $line 1 }}
+      {{- if not (hasPrefix (index . 0 1) "yaml-language-server:") }}{{ $pending = $pending | append (index . 0 1) }}{{ end }}
+    {{- else }}
+      {{- with findRESubmatch `^(\s*(?:- +)*)([A-Za-z0-9_-]+):(?:\s+(?:'[^']*'|"[^"]*"|[^'"#\s][^'"#]*?)?)?(?:\s+#+ ?(.*))?$` $line 1 }}
+        {{- $prefix := index . 0 1 }}
+        {{- $key := index . 0 2 }}
+        {{- $keys := slice }}
+        {{- range $pending }}
+          {{- $keys = $keys | append (printf "%s__au%03dlead" $key (len $comments)) }}
+          {{- $comments = $comments | append . }}
+        {{- end }}
+        {{- $pending = slice }}
+        {{- with index . 0 3 }}
+          {{- $keys = $keys | append (printf "%s__au%03dtail" $key (len $comments)) }}
+          {{- $comments = $comments | append . }}
+        {{- end }}
+        {{- range $keys }}
+          {{- $lines = $lines | append (printf "%s%s: 'x'" $prefix .) }}
+          {{- $prefix = replace $prefix "-" " " }}
+        {{- end }}
+        {{- $line = printf "%s%s" $prefix (strings.TrimPrefix (index . 0 1) $line) }}
+      {{- else }}
+        {{- if strings.TrimSpace $line }}{{ $pending = slice }}{{ end }}
+      {{- end }}
+      {{- $lines = $lines | append $line }}
+    {{- end }}
+  {{- end }}
+  {{- $result := "" }}
+  {{- with try (transform.Unmarshal (dict "format" "yaml") (delimit $lines "\n")) }}
+    {{- if not .Err }}
+      {{- with try (transform.Remarshal "toml" .Value) }}
+        {{- if not .Err }}
+          {{- $out := slice }}
+          {{- range split .Value "\n" }}
+            {{- $line := . }}
+            {{- with findRESubmatch `^(\s*)([A-Za-z0-9_-]+)__au(\d+)(lead|tail) = ` $line 1 }}
+              {{- $indent := index . 0 1 }}
+              {{- $key := index . 0 2 }}
+              {{- $comment := index $comments (int (strings.TrimLeft "0" (index . 0 3) | default "0")) }}
+              {{- $n := len $out }}
+              {{- $last := "" }}
+              {{- if $n }}{{ $last = index $out (sub $n 1) }}{{ end }}
+              {{- if hasPrefix $last (printf "%s%s = " $indent $key) }}
+                {{- $out = first (sub $n 1) $out }}
+                {{- if eq (index . 0 4) "tail" }}
+                  {{- $out = $out | append (printf "%s # %s" $last $comment) }}
+                {{- else }}
+                  {{- $out = $out | append (printf "%s# %s" $indent $comment) | append $last }}
+                {{- end }}
+              {{- else }}
+                {{- $out = $out | append (strings.TrimRight " " (printf "%s# %s" $indent $comment)) }}
+              {{- end }}
+            {{- else }}
+              {{- $out = $out | append $line }}
+            {{- end }}
+          {{- end }}
+          {{- $result = delimit $out "\n" }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+  {{- if $result }}
+    {{- $check := try (transform.Unmarshal (dict "format" "toml") $result) }}
+    {{- $plain := transform.Unmarshal (dict "format" "toml") (transform.Remarshal "toml" .data) }}
+    {{- if or $check.Err (ne (jsonify $check.Value) (jsonify $plain)) }}{{ $result = "" }}{{ end }}
+  {{- end }}
+  {{- return $result }}
+{{- end }}

@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 title: "OpenID Connect 1.0 Sessions"
-description: "A guide on how the Authelia OpenID Connect 1.0 Provider tracks sessions and how it attempts to end them, covering RP-Initiated Logout, Back-Channel Logout, Front-Channel Logout, and Session Management."
+description: "A guide on how the Authelia OpenID Connect 1.0 Provider tracks and ends sessions, and notifies clients via the logout and session management mechanisms."
 summary: "An introduction into how Authelia tracks OpenID Connect 1.0 sessions and notifies clients when they end."
 date: 2026-12-18T00:00:00+11:00
 draft: false

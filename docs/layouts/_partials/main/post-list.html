@@ -1,0 +1,11 @@
+<div class="au-page">
+  <h1>{{ .Params.headline | default .Title }}</h1>
+  {{ with .Params.summary }}<p class="au-lead">{{ . }}</p>{{ end }}
+  {{ .Content }}
+  <div class="au-card-grid">
+    {{- range $index, $page := (.Paginate .Data.Pages).Pages }}
+    {{ partial "authelia/post-card.html" (dict "page" $page "id" $index "heading" "h2" "cover" true) }}
+    {{- end }}
+  </div>
+  {{ template "_internal/pagination.html" . }}
+</div>

@@ -1,0 +1,16 @@
+{{- /* OpenID Certified™ banner and stat cards for the OpenID Connect 1.0 introduction. */ -}}
+{{- $guides := len (site.GetPage "/integration/openid-connect/clients").RegularPages -}}
+{{- $profiles := hugo.Data.openid.conformance.certified -}}
+<div class="au-certified au-certified-docs">
+  <div class="au-certified-ring" aria-hidden="true"></div>
+  <img src="{{ "images/oid-certification.jpg" | relURL }}" alt="OpenID Certified" width="138" height="72" loading="lazy">
+  <div class="au-certified-text">
+    <p>Authelia is <a href="https://openid.net/certification/">OpenID Certified™</a> to the {{ delimit $profiles " / " }} profiles of the <a href="https://openid.net/developers/how-connect-works/">OpenID Connect™ protocol</a>.</p>
+    {{ partial "openid/profiles.html" . }}
+  </div>
+</div>
+{{ partial "openid/upcoming.html" . }}
+<div class="au-stats">
+  <div class="au-stat"><div class="au-stat-big">{{ mul (div $guides 100) 100 }}+</div><div class="au-stat-small">client integration guides</div></div>
+  <div class="au-stat"><div class="au-stat-big">{{ len $profiles }}</div><div class="au-stat-small">certified OP profiles</div></div>
+</div>

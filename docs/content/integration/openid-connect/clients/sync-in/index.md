@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Sync-in'
+      version: 'v2.6.3'
+      url: 'https://github.com/Sync-in/server/releases/tag/v2.6.3'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Sync-in]
-  - [v2.6.3](https://github.com/Sync-in/server/releases/tag/v2.6.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://sync-in.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **Groups:** the `sync-in-admins` group exists and members of this group are expected to be administrators in
   [Sync-in].
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Sync-in] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -118,7 +127,6 @@ auth:
 - [Sync-in OpenID Connect Documentation](https://github.com/Sync-in/server/blob/main/backend/src/authentication/providers/oidc/oidc.md)
 - [Sync-in Example Configuration](https://github.com/Sync-in/server/blob/main/environment/environment.dist.yaml)
 
-[Authelia]: https://www.authelia.com
 [Sync-in]: https://sync-in.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

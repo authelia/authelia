@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'AirTrail'
+      version: 'v3.14.0'
+      url: 'https://github.com/johanohly/AirTrail/releases/tag/v3.14.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [AirTrail]
-  - [v3.14.0](https://github.com/johanohly/AirTrail/releases/tag/v3.14.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://airtrail.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -42,6 +49,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `airtrail`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -54,7 +63,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [AirTrail] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -108,7 +117,7 @@ OAUTH_BUTTON_TEXT=Log in with Authelia
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   airtrail:
     environment:
@@ -147,7 +156,6 @@ To configure [AirTrail] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 
 - [AirTrail OAuth Authentication Documentation](https://airtrail.johan.ohly.dk/docs/features/oauth)
 
-[Authelia]: https://www.authelia.com
 [AirTrail]: https://airtrail.johan.ohly.dk/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -264,7 +264,7 @@ The following example configures [NGINX](#nginx) as the TLS terminating proxy at
 hostname, and a client using the `tls_client_auth` method which receives certificate-bound Access Tokens. The
 [intermediates] option is required as NGINX forwards only the leaf certificate.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   headers:
     trusted_proxies:
@@ -307,7 +307,7 @@ The NGINX `server` block of `mtls.{{< sitevar name="domain" nojs="example.com" >
 The following example has Authelia terminate TLS itself and verify client certificates which are presented, for clients
 connecting to Authelia directly.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   tls:
     certificate: '/config/tls/server.crt'

@@ -18,11 +18,28 @@ seo:
   noindex: false # false (default) or true
 ---
 
+{{< callout context="danger" title="Experimental Feature" icon="outline/alert-octagon" >}}
+The administration features, including the user management interface, are experimental. The features, their appearance,
+and the options on this page may change in any release, including changes which would normally be considered breaking.
+See the [Versioning Policy](../../policies/versioning.md#experimental-features) for more information.
+
+The following breaking change is planned. We intend to allow the user portal and the admin portal to be served
+separately. When this is implemented:
+
+- The listeners will not serve the admin portal by default. Administrators will have to explicitly configure which ones
+  do.
+- The [enabled](#enabled) option will be removed.
+
+Please check the
+[roadmap](../../roadmap/active/dashboard-control-panel-and-cli-for-admins.md#design-element-segregation) before you
+enable these features and before each upgrade.
+{{< /callout >}}
+
 ## Configuration
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 administration:
   enabled: false
   admin_group: 'authelia-admin'
@@ -44,7 +61,11 @@ This section describes the individual configuration options.
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
-Enables administration interface features.
+Enables the [experimental](../../policies/versioning.md#experimental-features) administration interface features.
+
+This option will be removed when the user portal and the admin portal can be served separately. See the
+[roadmap](../../roadmap/active/dashboard-control-panel-and-cli-for-admins.md#design-element-segregation) for more
+information.
 
 ### admin_group
 

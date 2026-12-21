@@ -82,7 +82,7 @@
 
 [[redirects]]
   from = "/*"
-  to = "/404/"
+  to = "/404.html"
   status = 404
 
 [[headers]]
@@ -96,8 +96,32 @@
     X-Frame-Options = "SAMEORIGIN"
     Referrer-Policy = "strict-origin"
     Permissions-Policy = "geolocation=(self), microphone=(), camera=()"
-    Cache-Control = "no-cache"
     Access-Control-Allow-Origin = "*"
+
+[[headers]]
+  for = "/logo-header.svg"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+[[headers]]
+  for = "/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800, stale-while-revalidate=86400"
+
+[[headers]]
+  for = "/scss/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
 [[headers]]
   for = "/client/*"

@@ -52,7 +52,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   identity_providers:
     clients:
@@ -427,7 +427,7 @@ with an empty value, and to request other behavior configure it with any value t
 example `select_account` or `login consent`. A sign in is rejected when the external provider was asked to authenticate
 the user again and reports that it didn't, see [Authentication Time](#authentication-time).
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   identity_providers:
     clients:
@@ -853,7 +853,7 @@ The expressions have access to the following variables:
 - `amr`: the values decided by [authentication_methods_reference](#authentication_methods_reference), which are the
   values adopted when the `amr` claim is not configured.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   identity_providers:
     clients:

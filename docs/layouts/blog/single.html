@@ -1,0 +1,42 @@
+{{ define "main" }}
+<article class="docs-content au-article">
+  <h1>{{ .Title }}</h1>
+  {{ with .Params.summary }}<p class="au-lead">{{ . }}</p>{{ end }}
+  <div class="au-article-meta">{{ partial "main/blog-meta.html" . }}</div>
+  {{- if site.Params.doks.imageSingle -}}
+  {{- $images := .Resources.ByType "image" -}}
+  {{- $featured := $images.GetMatch "*feature*" -}}
+  {{- if not $featured }}{{ $featured = $images.GetMatch "{*cover*,*thumbnail*}" }}{{ end -}}
+  {{- with $featured }}
+  {{ partial "picture" (dict "page" $ "src" . "alt" $.Title "class" "img-post-single rounded-0") }}
+  {{- end }}
+  {{- end }}
+  {{ .Content }}
+  {{ with .Params.tags -}}
+  <div class="tag-list-single">
+    {{ range . -}}
+    <a class="btn btn-light" href="{{ "/tags/" | relLangURL }}{{ . | urlize }}/" role="button">{{ . }}</a>
+    {{ end -}}
+  </div>
+  {{ end -}}
+</article>
+{{ end }}
+
+{{ define "sidebar-footer" }}
+{{ if site.Params.doks.relatedPosts -}}
+{{ with .Site.RegularPages.Related . | first 3 -}}
+<section class="au-related">
+  <div class="container-xl">
+    <div class="au-page">
+      <h2>Related posts</h2>
+      <div class="au-card-grid">
+        {{- range $index, $page := . }}
+        {{ partial "authelia/post-card.html" (dict "page" $page "id" $index "heading" "h3") }}
+        {{- end }}
+      </div>
+    </div>
+  </div>
+</section>
+{{ end -}}
+{{ end -}}
+{{ end }}

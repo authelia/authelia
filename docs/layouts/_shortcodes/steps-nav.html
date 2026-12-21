@@ -1,0 +1,7 @@
+{{- /* Numbered step pills linking to sections. Positional args: "anchor|Label". */ -}}
+<nav class="au-steps" aria-label="Steps">
+  {{- range $i, $p := .Params }}
+  {{- $parts := split $p "|" }}
+  <a class="au-step" href="#{{ index $parts 0 }}"><span class="au-step-n">{{ add $i 1 }}</span>{{ index $parts 1 }}</a>
+  {{- end }}
+</nav>

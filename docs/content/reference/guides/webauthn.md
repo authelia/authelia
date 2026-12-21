@@ -28,7 +28,7 @@ recommended configurations.
 
 The following is a configuration that's compliant with NIST recommendations.
 
-```yaml
+```yaml {title="configuration.yaml"}
 # yaml-language-server: $schema=https://www.authelia.com/schemas/latest/json-schema/configuration.json
 webauthn:
   enable_passkey_login: true

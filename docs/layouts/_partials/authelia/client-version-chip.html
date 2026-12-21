@@ -1,0 +1,7 @@
+{{- /* One tested version pill: a link when the entry has a url. */ -}}
+{{- $label := cond (eq .name "Authelia") (printf "✓ Tested with Authelia %s" .version) (printf "✓ %s %s" .name .version) -}}
+{{- with .url }}
+<a class="au-chip au-chip-tested" href="{{ . }}">{{ $label }}</a>
+{{- else }}
+<span class="au-chip au-chip-tested">{{ $label }}</span>
+{{- end }}

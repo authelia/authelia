@@ -38,7 +38,7 @@ issues.
 
 Authelia is [OpenID Certified™] to conform to the [OpenID Connect™ protocol].
 
-{{< figure src="/images/oid-certification.jpg" class="center" sizes="100px" >}}
+{{< figure src="/images/oid-certification.jpg" width="240" class="center" >}}
 
 For more information read the
 [Integration Documentation](../../integration/openid-connect/introduction.md#openid-certified).
@@ -192,12 +192,45 @@ See [OpenID Connect Core 1.0 (Mandatory to Implement Features for All OpenID Pro
 
 {{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
+{{< callout context="danger" title="Important Notes" icon="outline/alert-octagon" >}}
+This version will contain one or more breaking changes per our
+[Versioning Policy](../../policies/versioning.md#experimental-features).
+{{< /callout >}}
+
 Breaking Changes:
 
 - Removal of plaintext passwords except in cases that explicitly require them (HMAC-based client auth methods)
+- Client Configuration:
+  - Removal of the `pushed_authorization_request_endpoint_auth_method` and
+    `pushed_authorization_request_endpoint_auth_signing_alg` options, the Pushed Authorization Request Endpoint now uses
+    the [token_endpoint_auth_method] and [token_endpoint_auth_signing_alg] options
+  - The [request_object_signing_alg] option requires the matching keys or plaintext client secret to be configured
+  - The signing algorithm options must match the algorithm of the key when the relevant key ID option is configured,
+    where previously the algorithm was ignored
+- Redirect URIs:
+  - Loopback redirect URIs with the `http` scheme require the `native` [application_type], which is only the default for
+    public clients
+  - Loopback redirect URIs must exactly match the registered port unless the client is a `native` application
+  - Redirect URIs must not include authorization response parameters such as `code`, `state`, or `iss` in the query
+- [RFC7636: Proof Key for Code Exchange (PKCE)] is required for `native` applications by default, including confidential
+  clients
+- Client Assertions:
+  - The `typ` header must be `client-authentication+jwt` unless [other types are allowed]
+  - The `aud` claim must only contain the issuer unless the [legacy audience is enabled]
+- The `resource` parameter is validated against the [resource] option instead of the [audience] option, and must match
+  exactly by default
+- Clients can only introspect the tokens issued to them unless the [introspection_audience] option is configured
+- Disabled by default:
+  - [Access Tokens in the URI query]
+  - The [RSA1_5 key management algorithm]
+  - The [verification_uri_complete] value in the Device Authorization Response
+- Removal of [Cross Origin Resource Sharing] (CORS) support from the Authorization Endpoint
 
 Feature List:
 
+- [OpenID Connect Session Management 1.0](#openid-connect-session-management-10)
+- [OpenID Connect Back-Channel Logout 1.0](#openid-connect-back-channel-logout-10)
+- [OpenID Connect Front-Channel Logout 1.0](#openid-connect-front-channel-logout-10)
 - [OpenID Connect RP-Initiated Logout 1.0](#openid-connect-rp-initiated-logout-10)
 
 ### Beta 9
@@ -245,9 +278,6 @@ Potential Feature List:
 
 Feature List:
 
-- [OpenID Connect Session Management 1.0](#openid-connect-session-management-10)
-- [OpenID Connect Back-Channel Logout 1.0](#openid-connect-back-channel-logout-10)
-- [OpenID Connect Front-Channel Logout 1.0](#openid-connect-front-channel-logout-10)
 - [OpenID Connect Client-Initiated Backchannel Authentication Flow 1.0 (CIBA)](#openid-connect-client-initiated-backchannel-authentication-flow-10-ciba)
 
 Potential Feature List:
@@ -353,7 +383,7 @@ The `check_session_iframe` endpoint and provider discovery metadata, and the `se
 parameter are implemented. They are not enabled by default as browsers which block third-party cookies prevent the
 mechanism from functioning for clients on a different site to Authelia.
 
-See also [Beta 10](#beta-10).
+See also [Beta 8](#beta-8).
 
 #### OpenID Connect Back-Channel Logout 1.0
 
@@ -364,10 +394,12 @@ specification.
 
 The provider discovery metadata, the `backchannel_logout_uri` and `backchannel_logout_session_required` client
 metadata, and the delivery of signed Logout Tokens including the `sid` claim to every client which participated in a
-session and has a `backchannel_logout_uri` configured when the End-User logs out are implemented. Sessions which end by
-expiring or through inactivity do not yet notify the participating clients.
+session and has a `backchannel_logout_uri` configured when the session ends are implemented. This includes sessions which
+end by expiring or through inactivity, for which the clients are notified within a few minutes. See the
+[OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md#back-channel-logout) guide
+for more information.
 
-See also [Beta 10](#beta-10).
+See also [Beta 8](#beta-8).
 
 #### OpenID Connect Front-Channel Logout 1.0
 
@@ -382,11 +414,11 @@ iframes when the End-User signs out in the browser are implemented. Sessions whi
 or by being revoked have no browser to load the iframes and are not notified by this mechanism, see
 [OpenID Connect Back-Channel Logout 1.0](#openid-connect-back-channel-logout-10).
 
-See also [Beta 10](#beta-10).
+See also [Beta 8](#beta-8).
 
 #### OpenID Connect RP-Initiated Logout 1.0
 
-{{< roadmap-status >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 See the [OpenID Connect 1.0] website for the [OpenID Connect RP-Initiated Logout 1.0] specification.
 
@@ -444,6 +476,18 @@ Allow enhancing the existing custom authorization policies to include networks.
 
 The `preferred_username` claim was missing and was fixed.
 
+[token_endpoint_auth_method]: ../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_method
+[token_endpoint_auth_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_signing_alg
+[request_object_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#request_object_signing_alg
+[application_type]: ../../configuration/identity-providers/openid-connect/clients.md#application_type
+[other types are allowed]: ../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_types
+[legacy audience is enabled]: ../../configuration/identity-providers/openid-connect/provider.md#enable_client_assertion_legacy_audience
+[resource]: ../../configuration/identity-providers/openid-connect/clients.md#resource
+[audience]: ../../configuration/identity-providers/openid-connect/clients.md#audience
+[introspection_audience]: ../../configuration/identity-providers/openid-connect/clients.md#introspection_audience
+[Access Tokens in the URI query]: ../../configuration/identity-providers/openid-connect/provider.md#enable_access_token_uri_query_parameter
+[RSA1_5 key management algorithm]: ../../configuration/identity-providers/openid-connect/provider.md#enable_rsa1_5_key_management
+[verification_uri_complete]: ../../configuration/identity-providers/openid-connect/provider.md#enable_device_code_verification_uri_complete
 [ID Token]: https://openid.net/specs/openid-connect-core-1_0.html#IDToken
 [Cross Origin Resource Sharing]: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
 [RFC8176]: https://datatracker.ietf.org/doc/html/rfc8176

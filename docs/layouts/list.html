@@ -1,0 +1,31 @@
+{{ define "main" }}
+{{- $grouped := gt (len .Sections) 0 -}}
+<div class="au-page">
+  <h1>{{ .Title }}</h1>
+  {{ with .Description }}<p class="au-lead">{{ . }}</p>{{ end }}
+  {{ .Content }}
+  {{- if $grouped }}
+  {{- range .Pages }}
+  <section class="au-section-group">
+    {{- if .Pages }}
+    <h2>{{ .Title }}</h2>
+    <div class="au-card-grid">
+      {{- range .Pages.GroupBy "Weight" "asc" }}{{ range .Pages.ByTitle }}
+      {{ partial "main/section-card.html" . }}
+      {{- end }}{{ end }}
+    </div>
+    {{- else }}
+    <h2><a href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
+    <p>{{ .Description }}</p>
+    {{- end }}
+  </section>
+  {{- end }}
+  {{- else }}
+  <div class="au-card-grid">
+    {{- range .Pages.GroupBy "Weight" "asc" }}{{ range .Pages.ByTitle }}
+    {{ partial "main/section-card.html" . }}
+    {{- end }}{{ end }}
+  </div>
+  {{- end }}
+</div>
+{{ end }}

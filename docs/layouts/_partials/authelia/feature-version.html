@@ -1,0 +1,10 @@
+{{- /* Badge for the version a feature arrived in, which reads as upcoming until that version is the latest release. Context: the version, i.e. "4.39" or "4.39.21". */ -}}
+{{- $latest := 0 -}}
+{{- range first 3 (split hugo.Data.misc.latest ".") }}{{ $latest = add (mul $latest 1000) (int .) }}{{ end -}}
+{{- $version := 0 -}}
+{{- range first 3 (append (slice "0") (split . ".")) }}{{ $version = add (mul $version 1000) (int .) }}{{ end -}}
+{{- if gt $version $latest -}}
+<span class="au-feature-version au-feature-version-upcoming">Coming in v{{ . }}</span>
+{{- else -}}
+<span class="au-feature-version">Since v{{ . }}</span>
+{{- end -}}

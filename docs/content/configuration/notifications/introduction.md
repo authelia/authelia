@@ -24,7 +24,7 @@ Authelia sends messages to users in order to verify their identity.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 notifier:
   disable_startup_check: false
   template_path: ''

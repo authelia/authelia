@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'YouTrack'
+      version: '2025.1'
+      url: 'https://www.jetbrains.com/youtrack/whatsnew/2025-1/'
+logo: ~
 aliases:
   - '/integration/openid-connect/youtrack/'
 support:
@@ -24,24 +36,21 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [YouTrack]
-  - [2025.1](https://www.jetbrains.com/youtrack/whatsnew/2025-1/)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://youtrack.{{< sitevar name="domain" nojs="example.com" >}}/`
   - Also assumes that the [YouTrack] server is utilizing the inbuilt hub.
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `youtrack`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -54,7 +63,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [YouTrack] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -117,19 +126,18 @@ To configure [YouTrack] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 7. Click the `Enable module` button
 8. Click the `Test login` button
 
-{{< figure src="youtrack_overview.png" sizes="800px" >}}
+{{< figure src="youtrack_overview.png" >}}
 
-{{< figure src="youtrack_authz_endpoints.png" sizes="800px" >}}
+{{< figure src="youtrack_authz_endpoints.png" >}}
 
-{{< figure src="youtrack_field_mapping.png" sizes="800px" >}}
+{{< figure src="youtrack_field_mapping.png" >}}
 
-{{< figure src="youtrack_additional_settings.png" sizes="800px" >}}
+{{< figure src="youtrack_additional_settings.png" >}}
 
 ## See Also
 
 - [YouTrack OAuth 2.0 Auth Module Documentation](https://www.jetbrains.com/help/youtrack/cloud/oauth2-authentication-module.html)
 
 [YouTrack]: https://www.jetbrains.com/youtrack/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

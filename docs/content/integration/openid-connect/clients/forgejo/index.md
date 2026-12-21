@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Developer tools'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Forgejo'
+      version: 'v13.0.2'
+      url: 'https://codeberg.org/forgejo/forgejo/releases/tag/v13.0.2'
+logo: ~
 aliases:
   - '/integration/openid-connect/forgejo/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Forgejo]
-  - [v13.0.2](https://codeberg.org/forgejo/forgejo/releases/tag/v13.0.2)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://forgejo.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
@@ -45,6 +52,8 @@ This example makes the following assumptions:
   - This option determines the redirect URI in the format of
     `https://forgejo.{{< sitevar name="domain" nojs="example.com" >}}/user/oauth2/<Authentication Name>/callback`.
     This means if you change this value you need to update the redirect URI.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -57,7 +66,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Forgejo] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -110,7 +119,7 @@ To configure [Forgejo] to utilize Authelia as an [OpenID Connect 1.0] Provider, 
    - Claim name providing group names for this source. (Optional): `groups`
    - Group claim value for administrator users. (Optional - requires claim name above): `admin`
 
-{{< figure src="forgejo.png" alt="Forgejo" width="300" >}}
+{{< figure src="forgejo.png" width="450" alt="Forgejo" >}}
 
 #### CLI
 
@@ -143,7 +152,7 @@ SHOW_REGISTRATION_BUTTON                      = false
 
 To configure Forgejo to sync ssh public keys from Authelia you can define `sshpubkey` as a multi-valued [Extra Attribute](../../../../reference/guides/attributes.md#extra-attributes) and **combine** the following configuration with the configuration.yml above.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     claims_policies:
@@ -173,7 +182,7 @@ Follow the instructions in [Web GUI](#web-gui) with the following additions
    - Additional scopes: `email profile groups forgejo`
    - Public SSH key attribute: `sshpubkey`
 
-{{< figure src="forgejo-sshpubkey.png" alt="Forgejo" width="300" >}}
+{{< figure src="forgejo-sshpubkey.png" width="450" alt="Forgejo" >}}
 
 #### CLI
 
@@ -188,7 +197,6 @@ Follow the instructions from [CLI](#cli), and change the following command:
     - [OpenID](https://forgejo.org/docs/latest/admin/config-cheat-sheet/#openid-openid)
     - [Service](https://forgejo.org/docs/latest/admin/config-cheat-sheet/#service-service)
 
-[Authelia]: https://www.authelia.com
 [Forgejo]: https://forgejo.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

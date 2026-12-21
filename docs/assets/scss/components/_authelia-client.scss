@@ -1,0 +1,93 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.au-client-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--au-space-4);
+  align-items: center;
+  margin-bottom: var(--au-space-2);
+
+  .au-client-tile,
+  .au-client-logo {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: var(--au-radius-lg);
+  }
+
+  .au-client-tile {
+    display: grid;
+    place-items: center;
+    font-size: var(--au-text-3xl);
+    font-weight: 800;
+    color: #fff;
+  }
+
+  .au-client-logo {
+    object-fit: contain;
+    background: var(--au-card);
+    border: 1px solid var(--au-border);
+  }
+
+  .au-client-title {
+    flex: 1 1 300px;
+    min-width: 0;
+  }
+
+  h1 {
+    margin: 0;
+  }
+}
+
+.au-client-chips,
+.au-client-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--au-space-2);
+  align-items: center;
+  margin-top: var(--au-space-2);
+
+  .au-chip {
+    padding: 3px var(--au-space-2);
+    font-size: var(--au-text-sm);
+    font-weight: 600;
+    line-height: 1.5;
+    border-radius: var(--au-radius-pill);
+  }
+
+  .au-chip-protocol,
+  .au-chip-flow {
+    color: var(--au-chip-ink);
+    background: var(--au-chip-bg);
+  }
+
+  .au-chip-tested {
+    color: var(--au-ok-ink);
+    background: var(--au-ok-bg);
+  }
+
+  a.au-chip-tested {
+    text-decoration: none;
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: box-shadow 0.15s;
+
+    &:hover,
+    &:focus-visible {
+      box-shadow: inset 0 0 0 1px var(--au-ok-ink);
+    }
+  }
+}
+
+.au-client-group-name {
+  font-size: var(--au-text-sm);
+  font-weight: 600;
+  color: var(--au-muted);
+
+  &::after {
+    content: ":";
+  }
+}

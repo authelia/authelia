@@ -42,7 +42,7 @@ decisions are made with security being the priority and we always aim to impleme
    report, such as reproduction steps, proof-of-concept code, logs, and configuration, should instead be included
    directly in the body of the email, Private Vulnerability Report, or chat message.
 
-**\_Translation:**_ You may use artificial intelligence to perform translation but it must be strictly follow the
+_**Translation:**_ You may use artificial intelligence to perform translation but it must be strictly follow the
 policy around translations which is located in the [Translation Section of the Artificial Intelligence Policy].
 
 ## Coordinated vulnerability disclosure
@@ -164,7 +164,7 @@ willing to make a financial contribution towards this then please feel free to c
 [coordinated vulnerability disclosure]: https://en.wikipedia.org/wiki/Coordinated_vulnerability_disclosure
 [security advisory]: https://github.com/authelia/authelia/security/advisories
 [report a vulnerability]: https://github.com/authelia/authelia/security/advisories/new
-[core team]: ../information/about.md#core-team
+[core team]: governance.md#core-team
 [all contributors]: https://github.com/authelia/authelia/blob/master/README.md#contribute
 [Artificial Intelligence Policy]: ./artificial-intelligence.md
 [Translation Section of the Artificial Intelligence Policy]: ./artificial-intelligence.md#translation

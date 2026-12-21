@@ -1,0 +1,29 @@
+{{- /* The docs pages and the client directory have a sidebar before the content, so their templates place the main landmark. */ -}}
+{{- $ownMain := or (and .IsPage (not (in (slice "blog" "legal") .Type))) (eq .Layout "clients") -}}
+<!doctype html>
+<html lang="{{ .Site.Language.Locale | default "en" }}" data-bs-theme="{{ site.Params.doks.colorMode | default "auto" }}">
+  {{ partial "head/head" . }}
+  {{ partial "head/body-class" . }}
+  <body class="{{ delimit (.Scratch.Get "class") " " }}">
+    <a class="au-skip-link" href="#main-content">Skip to main content</a>
+    {{ partial "header/header" . }}
+    <div class="wrap container-{{ site.Params.doks.containerBreakpoint | default "lg" }}">
+      {{ if $ownMain -}}
+      <div class="content">
+        {{ block "main" . }}{{ end }}
+      </div>
+      {{- else -}}
+      <main class="content" id="main-content" tabindex="-1">
+        {{ template "main" . }}
+      </main>
+      {{- end }}
+    </div>
+    {{ block "sidebar-prefooter" . }}{{ end }}
+    {{ block "sidebar-footer" . }}{{ end }}
+    {{ if eq site.Params.doks.toTopButton true -}}
+    <div class="au-to-top">{{ partial "footer/to-top" . }}</div>
+    {{ end }}
+    {{ partial "footer/footer" . }}
+    {{ partial "footer/script-footer" . }}
+  </body>
+</html>

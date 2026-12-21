@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Nautobot'
+      version: 'v3.2.9'
+      url: 'https://github.com/nautobot/nautobot/releases/tag/v3.2.9'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Nautobot]
-  - [v3.2.9](https://github.com/nautobot/nautobot/releases/tag/v3.2.9)
-
 {{% oidc-common bugs="client-credentials-encoding" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://nautobot.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **Groups:** Members of the `nautobot-admins` group are made superusers, and members of the `nautobot-staff` group
   are made staff.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Nautobot] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -124,7 +133,7 @@ NAUTOBOT_SSO_SUPERUSER_GROUPS=nautobot-admins
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   nautobot:
     environment:
@@ -139,7 +148,6 @@ services:
 - [Nautobot Single Sign On Documentation](https://docs.nautobot.com/projects/core/en/stable/user-guide/administration/configuration/authentication/sso/)
 - [Python Social Auth OpenID Connect Documentation](https://python-social-auth.readthedocs.io/en/latest/backends/oidc.html)
 
-[Authelia]: https://www.authelia.com
 [Nautobot]: https://networktocode.com/nautobot/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

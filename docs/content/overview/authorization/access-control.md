@@ -28,7 +28,7 @@ the resource.
 
 For instance a rule can look like this:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   rules:
     - domain: 'dev.example.com'

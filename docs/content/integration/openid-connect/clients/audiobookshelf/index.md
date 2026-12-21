@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.0'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.0'
+    - name: 'audiobookshelf'
+      version: 'v2.26.3'
+      url: 'https://github.com/advplyr/audiobookshelf/releases/tag/v2.26.3'
+logo: ~
 aliases:
   - '/integration/openid-connect/audiobookshelf/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.0](https://github.com/authelia/authelia/releases/tag/v4.39.0)
-- [audiobookshelf]
-  - [v2.26.3](https://github.com/advplyr/audiobookshelf/releases/tag/v2.26.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://audiobookshelf.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `audiobookshelf`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [audiobookshelf] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -126,13 +135,12 @@ The groups claim can be configured as `groups` but you must make sure the groups
 the users you want to have access. This will also mean the group management will occur in Authelia, not [audiobookshelf]
 presumably.
 
-{{< figure src="audiobookshelf_1.png" alt="audiobookshelf_1" width="300" >}}
+{{< figure src="audiobookshelf_1.png" width="500" alt="audiobookshelf_1" >}}
 
 ## See Also
 
 - [audiobookshelf Authenticating With an OpenID Provider Documentation](https://www.audiobookshelf.org/guides/oidc_authentication/)
 
-[Authelia]: https://www.authelia.com
 [audiobookshelf]: https://www.audiobookshelf.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

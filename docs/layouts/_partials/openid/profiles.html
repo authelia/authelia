@@ -1,0 +1,6 @@
+{{- /* Profiles Authelia is certified for, from data/openid/conformance.yaml. */ -}}
+<ul class="au-profiles" aria-label="Certified profiles">
+  {{- range hugo.Data.openid.conformance.certified }}
+  <li class="au-profile au-profile-certified">{{ . }}</li>
+  {{- end }}
+</ul>

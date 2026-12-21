@@ -1,0 +1,10 @@
+{{ if site.Params.doks.alertDismissable -}}
+  <div id="announcement" data-id="global-alert-{{ md5 site.Params.alertText }}" class="alert au-alert alert-dismissible fade show text-center" role="alert">
+    <span class="alert-text">{{ site.Params.alertText | safeHTML }}</span>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
+  </div>
+{{ else -}}
+  <div class="alert au-alert text-center" role="alert">
+    {{ site.Params.alertText | safeHTML }}
+  </div>
+{{ end -}}

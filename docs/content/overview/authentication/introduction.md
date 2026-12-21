@@ -20,7 +20,7 @@ seo:
   noindex: false # false (default) or true
 ---
 
-Multi-Factor Authentication or MFA as a concept is separated into three major categories. These categories are:
+Multi-Factor Authentication (or MFA) as a concept is separated into three major categories. These categories are:
 
 - something you know
 - something you have

@@ -1,0 +1,12 @@
+{{- /* Search box that opens the client directory filtered by the typed text, plus links to the popular client guides. */ -}}
+{{- $clients := site.GetPage "/integration/openid-connect/clients" -}}
+<form class="au-finder" action="{{ $clients.RelPermalink }}" method="get" role="search">
+  <label class="visually-hidden" for="au-finder-q">Find a client guide</label>
+  {{ partial "inline-svg" (dict "src" "outline/search" "width" "18" "height" "18" "aria-hidden" "true") }}
+  <input id="au-finder-q" name="q" type="search" placeholder="Find a client guide, e.g. Grafana, Immich, Nextcloud…" autocomplete="off">
+</form>
+<div class="au-finder-popular">
+  {{- range where $clients.RegularPages "Params.client.popular" true }}
+  <a class="au-chip-link" href="{{ .RelPermalink }}">{{ .Title }}</a>
+  {{- end }}
+</div>

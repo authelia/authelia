@@ -27,13 +27,13 @@ seo:
 Security keys are among the most secure second factor. This method is already supported by many major applications and
 platforms like Google, Facebook, GitHub, some banks, and much more.
 
-{{< figure src="yubikey.jpg" caption="A YubiKey Security Key" alt="A YubiKey Security Key" sizes="30dvh" >}}
+{{< figure src="yubikey.jpg" width="300" caption="A YubiKey Security Key" alt="A YubiKey Security Key" >}}
 
 Normally, the protocol requires your security key to be enrolled on each site before being able to authenticate with it.
 Since Authelia provides Single Sign-On, your users will need to enroll their device only once to get access to all your
 applications.
 
-{{< figure src="REGISTER-U2F.png" caption="The WebAuthn Registration View" alt="2FA WebAuthn Registration View" sizes="50dvh" >}}
+{{< figure src="REGISTER-U2F.png" width="360" caption="The WebAuthn Registration View" alt="2FA WebAuthn Registration View" >}}
 
 After having successfully passed the first factor, select _Security Key_ method and click on _Register device_ link.
 This will send you an email to verify your identity.
@@ -46,7 +46,7 @@ complete the enrollment.
 Upon successful enrollment, you can authenticate using your security key by simply touching the token again when
 requested:
 
-{{< figure src="2FA-U2F.png" caption="The WebAuthn Authentication View" alt="2FA WebAuthn Authentication View" sizes="50dvh" >}}
+{{< figure src="2FA-U2F.png" width="360" caption="The WebAuthn Authentication View" alt="2FA WebAuthn Authentication View" >}}
 
 Easy, right?!
 
@@ -62,7 +62,7 @@ Yes, as of v4.38.0 and above Authelia supports registering multiple WebAuthn cre
 Yes, as of v4.39.0 and above Authelia supports passwordless logins via Passkeys as per the
 [roadmap](../../../roadmap/complete/webauthn.md#passwordless-login).
 
-{{< figure src="passkeys.png" caption="The Passkey Authentication Portal View" alt="The Passkey Authentication Portal View" sizes="50dvh" >}}
+{{< figure src="passkeys.png" width="360" caption="The Passkey Authentication Portal View" alt="The Passkey Authentication Portal View" >}}
 
 ### Why does it ask me for my password after using a Passkey to login?
 
@@ -71,7 +71,7 @@ offer very [granular control policies and their requirements](../../../roadmap/a
 example it will likely be possible to create your own custom policy equal to `two_factor` today which also considers a
 single Passkey login as satisfactory for a particular access control policy.
 
-{{< figure src="password_2fa.png" caption="The Passkey MFA Password Authentication Portal View" alt="The Passkey MFA Password Authentication Portal View" width=400 sizes="50dvh" >}}
+{{< figure src="password_2fa.png" width="360" caption="The Passkey Multi-Factor Authentication Password Authentication Portal View" alt="The Passkey Multi-Factor Authentication Password Authentication Portal View" >}}
 
 In the meantime the [configuration](../../../configuration/second-factor/webauthn.md) has an experimental option to
 allow Passkey authenticators which support user verification, that perform user verification, and that report they

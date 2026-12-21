@@ -52,7 +52,7 @@ be applied to the Authelia Ingress itself.
 
 ### Ingress Annotations
 
-```yaml {title="ingress.yml"}
+```yaml {title="ingress.yaml"}
 annotations:
   nginx.ingress.kubernetes.io/auth-method: 'GET'
   nginx.ingress.kubernetes.io/auth-url: 'http://authelia.default.svc.cluster.local/api/authz/auth-request'

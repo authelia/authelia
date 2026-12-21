@@ -33,7 +33,7 @@ additional benefits.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 ntp:
   address: 'udp://time.cloudflare.com:123'
   version: 3
@@ -62,12 +62,12 @@ Configures the address for the NTP Server. The address itself is a connector and
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 ntp:
   address: 'udp://127.0.0.1:123'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 ntp:
   address: 'udp6://[fd00:1111:2222:3333::1]:123'
 ```

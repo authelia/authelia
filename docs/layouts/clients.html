@@ -1,0 +1,56 @@
+{{ define "main" }}
+	{{- /* OpenID Connect 1.0 client directory: every client guide as a card, with a live text filter and category chips (assets/js/clients-filter.js). All cards render without JS. */ -}}
+	{{- $guides := .RegularPages.ByTitle -}}
+	{{- $categories := hugo.Data.clients.categories -}}
+	<div class="row flex-xl-nowrap">
+		<div class="col-lg-5 col-xl-4 docs-sidebar{{ if ne site.Params.doks.navbarSticky true }} docs-sidebar-top{{ end }} d-none d-lg-block">
+			{{ partial "sidebar/section-menu.html" . }}
+		</div>
+		<main id="main-content" tabindex="-1" class="docs-content col-lg-11 col-xl au-directory">
+			{{ if site.Params.doks.breadcrumbTrail -}}
+				<nav aria-label="breadcrumb">
+					<ol class="breadcrumb">
+						{{ partial "main/breadcrumb" . -}}
+						<li class="breadcrumb-item active" aria-current="page">{{ .Title }}</li>
+					</ol>
+				</nav>
+			{{ end }}
+			<h1>{{ .Title }}</h1>
+			{{ with .Description }}<p class="au-lead">{{ . }}</p>{{ end }}
+
+			<label class="au-directory-search" for="client-search">
+				{{ partial "inline-svg" (dict "src" "outline/search" "width" "18" "height" "18" "aria-hidden" "true") }}
+				<span class="visually-hidden">Filter client guides</span>
+				<input id="client-search" type="search" placeholder="Filter by application or category" autocomplete="off">
+			</label>
+			<div class="au-directory-chips" role="group" aria-label="Categories">
+				<button type="button" class="au-chip" data-category="all">All <span>{{ len $guides }}</span></button>
+				<button type="button" class="au-chip" data-category="popular">Popular <span>{{ len (where $guides "Params.client.popular" true) }}</span></button>
+				{{- range $categories }}
+				<button type="button" class="au-chip" data-category="{{ .slug }}">{{ .name }} <span>{{ len (where $guides "Params.client.category" .name) }}</span></button>
+				{{- end }}
+			</div>
+			<p class="au-directory-count" aria-live="polite">{{ len $guides }} guides</p>
+			<div class="au-directory-empty" hidden>
+				<p>No guides match. <button type="button" class="au-chip au-directory-clear">Clear filters</button></p>
+				<p>Can't find your application? Most OpenID Connect clients work with the generic settings in the <a href="{{ "integration/openid-connect/introduction/" | relURL }}">introduction</a>.</p>
+			</div>
+			<div class="au-client-grid">
+				{{- range $guides }}
+				{{- $category := .Params.client.category -}}
+				{{- $slug := "" }}{{ $color := "#3F51B4" -}}
+				{{- range $categories }}{{ if eq .name $category }}{{ $slug = .slug }}{{ $color = .color }}{{ end }}{{ end }}
+				{{- if not $slug }}{{ errorf "%q: the client category %q is not one of those in data/clients/categories.yaml" .Path $category }}{{ end }}
+				<a class="au-client-card" data-name="{{ lower .Title }}" data-category="{{ $slug }}" data-category-name="{{ lower $category }}" data-popular="{{ .Params.client.popular }}" href="{{ .RelPermalink }}">
+					{{- with .Params.logo }}
+					<img class="au-client-tile" src="{{ . | relURL }}" alt="" width="38" height="38" loading="lazy">
+					{{- else }}
+					<span class="au-client-tile" aria-hidden="true" style="background: {{ $color | safeCSS }}">{{ upper (substr (replaceRE `[^A-Za-z0-9]` "" .Title) 0 1) }}</span>
+					{{- end }}
+					<span class="au-client-card-text"><b>{{ .Title }}</b><span>{{ $category }}</span></span>
+				</a>
+				{{- end }}
+			</div>
+		</main>
+	</div>
+{{ end }}

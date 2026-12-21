@@ -14,6 +14,17 @@ export default {
         printWidth: 1,
       },
     },
+    {
+      // Matches web/prettier.config.mjs.
+      files: ["assets/js/**/*.js"],
+      options: {
+        bracketSameLine: false,
+        experimentalTernaries: false,
+        printWidth: 120,
+        quoteProps: "as-needed",
+        tabWidth: 4,
+      },
+    },
   ],
   printWidth: 100000,
   quoteProps: "consistent",

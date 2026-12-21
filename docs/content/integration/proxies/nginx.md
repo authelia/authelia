@@ -23,10 +23,12 @@ seo:
 
 [NGINX] is a reverse proxy supported by **Authelia**.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## Get started
 
@@ -59,13 +61,17 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
-_**Important:** The included example is **NOT** meant for production use. It's used expressly as an example to showcase
+{{< callout context="caution" title="Important: Non-Production Example" icon="outline/alert-triangle" >}}
+The included example is **NOT** meant for production use. It's used expressly as an example to showcase
 how you can configure multiple IP ranges. You should customize this example to fit your specific architecture and needs.
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
-trust entire subnets unless that subnet only has trusted proxies and no other services._
+trust entire subnets unless that subnet only has trusted proxies and no other services.
+{{< /callout >}}
 
 [NGINX]'s `http_realip` module is used to configure the trusted proxies' configuration. In our examples this is
 configured in the `proxy.conf` file. Each `set_realip_from` directive adds a trusted proxy address range to the trusted
@@ -115,7 +121,7 @@ The examples below assume you are using the default
 [Authz Endpoints Configuration](../../configuration/miscellaneous/server-endpoints-authz.md) or one similar to the
 following minimal configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:
@@ -123,33 +129,17 @@ server:
         implementation: 'AuthRequest'
 ```
 
-The examples below also assume you are using the modern
+The examples below also assume you are using a
 [Session Configuration](../../configuration/session/introduction.md) which includes the `domain`, `authelia_url`, and
-`default_redirection_url` as a subkey of the `session.cookies` key as a list item. Below is an example of the modern
-configuration as well as the legacy configuration for context.
+`default_redirection_url` as a subkey of the `session.cookies` key as a list item, similar to the following example:
 
-{{< sessionTabs "Generate Random Password" >}}
-{{< sessionTab "Modern" >}}
-
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
-    - domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-      authelia_url: 'https://{{</* sitevar name="subdomain-authelia" nojs="auth" */>}}.{{</* sitevar name="domain" nojs="example.com" */>}}'
-      default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
+    - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
+      authelia_url: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'
+      default_redirection_url: 'https://www.{{< sitevar name="domain" nojs="example.com" >}}'
 ```
-
-{{< /sessionTab >}}
-{{< sessionTab "Legacy" >}}
-
-```yaml {title="configuration.yml"}
-default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
-session:
-  domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-```
-
-{{< /sessionTab >}}
-{{< /sessionTabs >}}
 
 ## Docker Compose
 
@@ -164,7 +154,7 @@ they have several configuration examples in the `/config/nginx/proxy-confs` dire
 If you're looking for a more complete solution [linuxserver.io] also have an nginx container called [SWAG](swag.md)
 which includes ACME and various other useful utilities.
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 ---
 networks:
   net:
@@ -669,7 +659,7 @@ with a `401` status code and the `WWW-Authenticate` header when the `Authorizati
 Configuring any authz endpoint replaces the default endpoints, so the default `auth-request` endpoint must also be
 configured if it's used by other snippets. For example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:

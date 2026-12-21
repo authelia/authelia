@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'AdventureLog'
+      version: 'v0.9.0'
+      url: 'https://github.com/seanmorley15/AdventureLog/releases/tag/v0.9.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/adventure-log/'
 support:
@@ -24,13 +36,6 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [AdventureLog]
-  - [v0.9.0](https://github.com/seanmorley15/AdventureLog/releases/tag/v0.9.0)
-
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 A bug with Adventure Log requires manual adjustments to this guide and those adjustments are noted. See
 [#544](https://github.com/seanmorley15/AdventureLog/issues/544) for more detail.
@@ -42,10 +47,14 @@ A bug with Adventure Log requires manual adjustments to this guide and those adj
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://adventurelog.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `adventurelog`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -58,7 +67,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [AdventureLog] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -128,7 +137,6 @@ Users can manually link their accounts by:
 
 - [AdventureLog OIDC Social Authentication Documentation](https://adventurelog.app/docs/configuration/social_auth/oidc.html)
 
-[Authelia]: https://www.authelia.com
 [AdventureLog]: https://adventurelog.app/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

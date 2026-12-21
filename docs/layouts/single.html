@@ -14,9 +14,9 @@
 		</nav>
 		{{ end -}}
 		{{ if .Params.toc -}}
-		<main class="docs-content col-lg-11 col-xl-9">
+		<main id="main-content" tabindex="-1" class="docs-content col-lg-11 col-xl-9">
 		{{ else -}}
-		<main class="docs-content col-lg-11 col-xl-9 mx-xl-auto">
+		<main id="main-content" tabindex="-1" class="docs-content col-lg-11 col-xl-9 mx-xl-auto">
 		{{ end -}}
 			{{ if site.Params.doks.breadcrumbTrail -}}
 				<!-- https://discourse.gohugo.io/t/breadcrumb-navigation-for-highly-nested-content/27359/6 -->
@@ -27,12 +27,18 @@
 					</ol>
 				</nav>
 			{{ end }}
+			{{ if .Params.client -}}
+			{{ partial "authelia/client-header" . -}}
+			{{ else -}}
 			<h1>{{ .Title }}</h1>
-
-			{{ partial "authelia/support" . -}}
-			{{ if .Params.lead }}
-			<p class="lead">{{ .Params.lead | safeHTML }}</p>
 			{{ end -}}
+
+			{{ with .Params.lead }}
+			<p class="lead au-lead">{{ . | safeHTML }}</p>
+			{{ else }}{{ with .Description }}
+			<p class="au-lead">{{ . }}</p>
+			{{ end }}{{ end -}}
+			{{ partial "authelia/support" . -}}
 
 			{{ if ne .Params.toc false -}}
 			<nav class="toc-mobile d-xl-none" aria-label="Quaternary navigation">

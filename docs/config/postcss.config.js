@@ -55,11 +55,15 @@ const purgecss = purgeCSSPlugin({
       "not-content",
       "copy",
       "btn-copy",
+      "is-active",
+      "is-hidden",
+      "is-on",
+      "au-sitevars-open", // site-variables.js
     ],
-    greedy: [/^DocSearch/],
+    greedy: [/^DocSearch/, /^chroma$/], // chroma: Hugo stats omit highlighted token classes
   },
 });
 
 export default {
-  plugins: [autoprefixer(), ...(process.env.HUGO_ENVIRONMENT === "production" ? [purgecss] : [])],
+  plugins: [autoprefixer(), ...(process.env.HUGO_ENVIRONMENT !== "development" ? [purgecss] : [])],
 };

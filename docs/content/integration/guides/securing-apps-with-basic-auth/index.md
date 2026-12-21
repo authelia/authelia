@@ -35,7 +35,7 @@ There are some concepts that are central to this guide which we will explain her
 
 ### ForwardAuth
 
-{{< figure src="authforward.webp" caption="Traefik Forward Auth" alt="Flow chart illustrating how AuthForward handles HTTP request authentication" sizes="650px" >}}
+{{< figure src="authforward.webp" caption="Traefik Forward Auth" alt="Flow chart illustrating how AuthForward handles HTTP request authentication" >}}
 
 [ForwardAuth](https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/forwardauth/) is a way to allow a proxy ([Traefik]) to delegate authorization to an external service. When a client requests a resource protected by a forward auth middleware, Traefik forwards headers and connection information about the initial request to the auth server.
 
@@ -201,11 +201,11 @@ access_control:
   rules:
     - domain:
         - myapp.example.com
-    policy: one_factor
-    resources:
-      - '^/api/push([/?].*)?$'
-    subject:
-      - ['group:myapp', 'group:service']
+      policy: one_factor
+      resources:
+        - '^/api/push([/?].*)?$'
+      subject:
+        - ['group:myapp', 'group:service']
 ```
 
 ### Network-Based Access Control

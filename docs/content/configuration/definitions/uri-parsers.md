@@ -40,7 +40,7 @@ The `authelia access-control check-policy` CLI command also uses the `default` d
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   uri_parsers:
     default:

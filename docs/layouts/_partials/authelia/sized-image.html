@@ -1,0 +1,12 @@
+{{- /* Theme image partial at the width param in pixels, or the width of the file if that is smaller. The theme ignores width and stretches images to the column. */ -}}
+{{- $html := partial (printf "%s.html" .partial) (merge .params (dict "page" .page)) -}}
+{{- with findRESubmatch `width="(\d+)"\s+height="(\d+)"` $html 1 -}}
+  {{- $w := int (index . 0 1) -}}
+  {{- $h := int (index . 0 2) -}}
+  {{- $width := $w -}}
+  {{- with $.params.width }}{{ $width = math.Min $w (int .) | int }}{{ end -}}
+  {{- $height := div (mul $h $width) (float $w) | math.Round | int -}}
+  {{- $html = replaceRE `width="\d+"\s+height="\d+"` (printf `width="%d" height="%d"` $width $height) $html -}}
+  {{- $html = replaceRE `data-sizes="[^"]*"` (printf `data-sizes="(max-width: %dpx) 100vw, %dpx"` $width $width) $html -}}
+{{- end -}}
+{{- return safeHTML $html -}}

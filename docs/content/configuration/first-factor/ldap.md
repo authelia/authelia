@@ -31,7 +31,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     address: 'ldap://127.0.0.1'
@@ -134,13 +134,13 @@ located at `/var/run/slapd.sock` the address should be `ldapi:///var/run/slapd.s
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     address: 'ldaps://dc1.{{< sitevar name="domain" nojs="example.com" >}}'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     address: 'ldap://[fd00:1111:2222:3333::1]'
@@ -518,7 +518,7 @@ The key represents the backend attribute name, and by default is the name of the
 In the example below, we load the directory server attribute `exampleServerAttribute` into the Authelia attribute
 `example_authelia_attribute`, treat it as a single valued attribute which has an underlying type of `integer`.
 
-```yaml
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     attributes:
@@ -565,10 +565,10 @@ This indicates the underlying type can have multiple values.
 
 ### user_management
 
-These options configure how users and groups are created when
-[administration and user management](../miscellaneous/administration.md) are enabled. They are validated at startup
-only when both are enabled, and it is an error to enable [permit_unauthenticated_bind](#permit_unauthenticated_bind)
-at the same time as user management.
+These options configure how users and groups are created when the experimental
+[administration and user management](../miscellaneous/administration.md) features are enabled. They are validated at
+startup only when both are enabled, and it is an error to enable
+[permit_unauthenticated_bind](#permit_unauthenticated_bind) at the same time as user management.
 
 User management requires that the account used to bind to the directory server is permitted to perform the write
 operations, and the [permit_referrals](#permit_referrals) option controls if referrals are followed when writing.
@@ -622,7 +622,7 @@ braces in values are not confused with them. A user attribute is referenced as a
 [required_attributes](#required_attributes), excluding `password`. The template functions which are built into the
 language, and the `if` action, are available; the `range`, `with` and `template` actions are not.
 
-```yaml
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     user_management:

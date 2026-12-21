@@ -36,7 +36,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   encryption_key: 'a_very_important_secret'
   mysql:
@@ -80,19 +80,19 @@ the `unix` scheme or one of the `tcp` schemes.
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   mysql:
     address: 'tcp://127.0.0.1:3306'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   mysql:
     address: 'tcp://[fd00:1111:2222:3333::1]:3306'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 storage:
   mysql:
     address: 'unix:///var/run/mysqld.sock'

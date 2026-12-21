@@ -27,7 +27,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title=configuration.yml}
+```yaml {title=configuration.yaml}
 server:
   endpoints:
     authz:
@@ -212,7 +212,7 @@ A rejected request results in a `400 Bad Request` response for the `ForwardAuth`
 implementations, and a `401 Unauthorized` response for the `Legacy` implementation, and the log entry states which
 ambiguity classes matched.
 
-```yaml {title=configuration.yml}
+```yaml {title=configuration.yaml}
 definitions:
   uri_parsers:
     example_application:

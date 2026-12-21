@@ -1,0 +1,25 @@
+---
+# The OpenID Connect 1.0 conformance profiles shown in the OpenID Certified™ banner and the
+# certification coming card below it.
+#
+# certified: Profiles the OpenID Foundation has certified Authelia for.
+# tested:    Profiles with a conformance plan in the OIDCConformance or OIDCConformanceFAPI integration suites which
+#            Authelia is yet to be certified for. Move a profile to certified only once the certification is published.
+certified:
+  - 'Basic OP'
+  - 'Implicit OP'
+  - 'Hybrid OP'
+  - 'Form Post OP'
+  - 'Config OP'
+tested:
+  - 'RP-Initiated Logout OP'
+  - 'Session Management OP'
+  - 'Front-Channel Logout OP'
+  - 'Back-Channel Logout OP'
+  - 'Basic RP'
+  - 'Form Post RP'
+  - 'Config RP'
+  - 'FAPI 1.0 Advanced'
+  - 'FAPI 2.0 Security Profile'
+  - 'FAPI 2.0 Message Signing'
+...

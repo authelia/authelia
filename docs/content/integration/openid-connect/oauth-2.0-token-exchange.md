@@ -127,7 +127,7 @@ credentials grant can likewise only be exchanged by the client it was issued to,
 
 #### Cross-Client Example
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -198,7 +198,7 @@ in its [actor_token_clients_supported] option. This list is independent of [subj
 being permitted to present another client's tokens as a `subject_token` does not permit it to present them as an
 `actor_token`.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -257,7 +257,7 @@ Configuring [token_exchange_may_act] on a client issues a `may_act` claim for a 
 to that client, including its ID Tokens. Only one actor can be configured as the `may_act` claim is a single JSON
 object.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
@@ -340,7 +340,7 @@ recommended approaches are:
 
 To also have the exchange issue a new refresh token see [Refresh Tokens](#refresh-tokens).
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:

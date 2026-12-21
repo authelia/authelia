@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Files and storage'
+  popular: false
+  flows: ['Authorization Code', 'Refresh Token']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Zipline'
+      version: 'v4.2.3'
+      url: 'https://github.com/diced/zipline/releases/tag/v4.2.3'
+logo: ~
 aliases:
   - '/integration/openid-connect/zipline/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Zipline]
-  - [v4.2.3](https://github.com/diced/zipline/releases/tag/v4.2.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://zipline.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `zipline`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -53,7 +62,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Zipline] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -102,14 +111,13 @@ To configure [Zipline] to utilize Authelia as an [OpenID Connect 1.0] Provider, 
    - OIDC Redirect URL can be left blank, but the default Zipline URL is HTTP, if you didn't activate **Return HTTPS URLs** in the Core settings, this impacts the OIDC Redirect URL
 4. Click Save.
 
-{{< figure src="zipline.png" alt="Zipline configuration" width="300" >}}
+{{< figure src="zipline.png" alt="Zipline configuration" >}}
 
 ## See Also
 
 - [Zipline]:
   - [OIDC documentation](https://zipline.diced.sh/docs/guides/oauth/oidc)
 
-[Authelia]: https://www.authelia.com
 [Zipline]: https://zipline.diced.sh/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

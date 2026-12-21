@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Blinko'
+      version: 'v1.8.9'
+      url: 'https://github.com/blinkospace/blinko/releases/tag/1.8.9'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Blinko]
-  - [v1.8.9](https://github.com/blinkospace/blinko/releases/tag/1.8.9)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://blinko.{{< sitevar name="domain" nojs="example.com" >}}/`
   - The `Provider ID` determines the redirect URI in the format of
@@ -43,6 +50,8 @@ This example makes the following assumptions:
 - **Client ID:** `blinko`
 - **Client Secret:** `insecure_secret`
 - **Provider ID:** `authelia`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +64,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Blinko] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -112,7 +121,6 @@ To configure [Blinko] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 - [Blinko SSO Settings Documentation](https://docs.blinko.space/en/settings/sso)
 - [Blinko Link Account Documentation](https://docs.blinko.space/en/settings/link-account)
 
-[Authelia]: https://www.authelia.com
 [Blinko]: https://github.com/blinkospace/blinko
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

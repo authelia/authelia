@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Stalwart'
+      version: 'v0.11.7'
+      url: 'https://github.com/stalwartlabs/mail-server/releases/tag/v0.11.7'
+logo: ~
 aliases:
   - '/integration/openid-connect/stalwart/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Stalwart]
-  - [v0.11.7](https://github.com/stalwartlabs/mail-server/releases/tag/v0.11.7)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://example.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `stalwart`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -60,7 +69,7 @@ yourself in order to use it. In this example we issue it to an application that 
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Stalwart] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -137,6 +146,5 @@ To configure [Stalwart] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 - [Stalwart OpenID Connect Directory Guide](https://stalw.art/docs/auth/backend/oidc/)
 
 [Stalwart]: https://stalw.art/
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

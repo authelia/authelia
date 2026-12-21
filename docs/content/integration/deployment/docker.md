@@ -92,7 +92,7 @@ It expects the following:
 Use this [Standalone Example](#standalone-example) if you want to use
 [docker secrets](https://docs.docker.com/engine/swarm/secrets/).
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 ---
 secrets:
   JWT_SECRET:
@@ -131,7 +131,7 @@ networks:
 Use this [Standalone Example](#standalone-example) if you want to use a standard
 [docker volume](https://docs.docker.com/storage/volumes/) or bind mount for your secrets.
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 ---
 services:
   authelia:
@@ -221,7 +221,7 @@ _Authelia_ from daemons on the [Docker] host. The other values are used to show 
 [Standalone Example](#standalone-example) above. The example allows _Authelia_ to be communicated with over the
 localhost IP address `127.0.0.1` on port `9091`. You need to adjust this to your specific needs.
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 ---
 services:
   authelia:
@@ -242,13 +242,13 @@ Generally the best way to debug this is to start Authelia interactively. While m
 there are some specific conditions that prevent this. This example assumes the following are true:
 
 1. The container name for Authelia is `authelia`.
-2. The file you're using for compose is `compose.yml`.
+2. The file you're using for compose is `compose.yaml`.
 
 The following command will allow you to run your existing compose with the additional required composition of the
-example `compose.debug.yml`:
+example `compose.debug.yaml`:
 
 ```bash
-docker compose -f compose.yml -f compose.debug.yml up -d
+docker compose -f compose.yaml -f compose.debug.yaml up -d
 ```
 
 The following command sequence will allow you to run Authelia interactively within the container:
@@ -258,9 +258,9 @@ docker exec -it authelia sh
 authelia
 ```
 
-The following is the supporting `compose.debug.yml`:
+The following is the supporting `compose.debug.yaml`:
 
-```yaml {title="compose.debug.yml"}
+```yaml {title="compose.debug.yaml"}
 ---
 services:
   authelia:

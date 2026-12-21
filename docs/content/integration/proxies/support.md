@@ -21,19 +21,19 @@ seo:
   noindex: false # false (default) or true
 ---
 
-|                  Proxy                  | [Implementation] |                 [Standard](#standard)                 |                                [Kubernetes](#kubernetes)                                 |   [XHR Redirect](#xhr-redirect)   | [Request Method](#request-method) |
-| :-------------------------------------: | :--------------: | :---------------------------------------------------: | :--------------------------------------------------------------------------------------: | :-------------------------------: | :-------------------------------: |
-|     [Traefik] ([guide](/i/traefik))     |  [ForwardAuth]   |   {{% support support="full" link="/i/traefik" %}}    |  {{% support support="full" link="../../integration/kubernetes/traefik-ingress.md" %}}   |  {{% support support="full" %}}   |  {{% support support="full" %}}   |
-|       [Caddy] ([guide](/i/caddy))       |  [ForwardAuth]   |    {{% support support="full" link="/i/caddy" %}}     |                            {{% support support="unknown" %}}                             |  {{% support support="full" %}}   |  {{% support support="full" %}}   |
-|       [Envoy] ([guide](/i/envoy))       |    [ExtAuthz]    |    {{% support support="full" link="/i/envoy" %}}     | {{% support support="full" link="../../integration/kubernetes/envoy/introduction.md" %}} | {{% support support="unknown" %}} |  {{% support support="full" %}}   |
-|       [NGINX] ([guide](/i/nginx))       |  [AuthRequest]   |    {{% support support="full" link="/i/nginx" %}}     |   {{% support support="full" link="../../integration/kubernetes/nginx-ingress.md" %}}    |          {{% support %}}          |  {{% support support="full" %}}   |
-| [NGINX Proxy Manager] ([guide](/i/npm)) |  [AuthRequest]   |     {{% support support="full" link="/i/npm" %}}      |                            {{% support support="unknown" %}}                             |          {{% support %}}          |  {{% support support="full" %}}   |
-|        [SWAG] ([guide](/i/swag))        |  [AuthRequest]   |     {{% support support="full" link="/i/swag" %}}     |                            {{% support support="unknown" %}}                             |          {{% support %}}          |  {{% support support="full" %}}   |
-|     [HAProxy] ([guide](/i/haproxy))     |  [ForwardAuth]   |   {{% support support="full" link="/i/haproxy" %}}    |                            {{% support support="unknown" %}}                             | {{% support support="unknown" %}} |  {{% support support="full" %}}   |
-|     [Skipper] ([guide](/i/skipper))     |  [ForwardAuth]   |   {{% support support="full" link="/i/skipper" %}}    |                            {{% support support="unknown" %}}                             | {{% support support="unknown" %}} | {{% support support="unknown" %}} |
-| [Traefik] 1.x ([guide](/i/traefik/v1))  |  [ForwardAuth]   | {{% support support="legacy" link="/i/traefik/v1" %}} |                            {{% support support="unknown" %}}                             | {{% support support="legacy" %}}  | {{% support support="legacy" %}}  |
-|                [Apache]                 |       N/A        |            {{% support link="#apache" %}}             |                                     {{% support %}}                                      |          {{% support %}}          |          {{% support %}}          |
-|                  [IIS]                  |       N/A        |              {{% support link="#iis" %}}              |                                     {{% support %}}                                      |          {{% support %}}          |          {{% support %}}          |
+|                                      Proxy                                       | [Implementation] |                 [Standard](#standard)                 |                                [Kubernetes](#kubernetes)                                 |   [XHR Redirect](#xhr-redirect)   | [Request Method](#request-method) |
+| :------------------------------------------------------------------------------: | :--------------: | :---------------------------------------------------: | :--------------------------------------------------------------------------------------: | :-------------------------------: | :-------------------------------: |
+|           {{< proxy-logo "Traefik" >}} [Traefik] ([guide](/i/traefik))           |  [ForwardAuth]   |   {{% support support="full" link="/i/traefik" %}}    |  {{% support support="full" link="../../integration/kubernetes/traefik-ingress.md" %}}   |  {{% support support="full" %}}   |  {{% support support="full" %}}   |
+|              {{< proxy-logo "Caddy" >}} [Caddy] ([guide](/i/caddy))              |  [ForwardAuth]   |    {{% support support="full" link="/i/caddy" %}}     |                            {{% support support="unknown" %}}                             |  {{% support support="full" %}}   |  {{% support support="full" %}}   |
+|              {{< proxy-logo "Envoy" >}} [Envoy] ([guide](/i/envoy))              |    [ExtAuthz]    |    {{% support support="full" link="/i/envoy" %}}     | {{% support support="full" link="../../integration/kubernetes/envoy/introduction.md" %}} | {{% support support="unknown" %}} |  {{% support support="full" %}}   |
+|              {{< proxy-logo "NGINX" >}} [NGINX] ([guide](/i/nginx))              |  [AuthRequest]   |    {{% support support="full" link="/i/nginx" %}}     |   {{% support support="full" link="../../integration/kubernetes/nginx-ingress.md" %}}    |          {{% support %}}          |  {{% support support="full" %}}   |
+| {{< proxy-logo "NGINX Proxy Manager" >}} [NGINX Proxy Manager] ([guide](/i/npm)) |  [AuthRequest]   |     {{% support support="full" link="/i/npm" %}}      |                            {{% support support="unknown" %}}                             |          {{% support %}}          |  {{% support support="full" %}}   |
+|               {{< proxy-logo "SWAG" >}} [SWAG] ([guide](/i/swag))                |  [AuthRequest]   |     {{% support support="full" link="/i/swag" %}}     |                            {{% support support="unknown" %}}                             |          {{% support %}}          |  {{% support support="full" %}}   |
+|           {{< proxy-logo "HAProxy" >}} [HAProxy] ([guide](/i/haproxy))           |  [ForwardAuth]   |   {{% support support="full" link="/i/haproxy" %}}    |                            {{% support support="unknown" %}}                             | {{% support support="unknown" %}} |  {{% support support="full" %}}   |
+|           {{< proxy-logo "Skipper" >}} [Skipper] ([guide](/i/skipper))           |  [ForwardAuth]   |   {{% support support="full" link="/i/skipper" %}}    |                            {{% support support="unknown" %}}                             | {{% support support="unknown" %}} | {{% support support="unknown" %}} |
+|       {{< proxy-logo "Traefik" >}} [Traefik] 1.x ([guide](/i/traefik/v1))        |  [ForwardAuth]   | {{% support support="legacy" link="/i/traefik/v1" %}} |                            {{% support support="unknown" %}}                             | {{% support support="legacy" %}}  | {{% support support="legacy" %}}  |
+|                       {{< proxy-logo "Apache" >}} [Apache]                       |       N/A        |            {{% support link="#apache" %}}             |                                     {{% support %}}                                      |          {{% support %}}          |          {{% support %}}          |
+|                          {{< proxy-logo "IIS" >}} [IIS]                          |       N/A        |              {{% support link="#iis" %}}              |                                     {{% support %}}                                      |          {{% support %}}          |          {{% support %}}          |
 
 [ForwardAuth]: ../../reference/guides/proxy-authorization.md#forwardauth
 [AuthRequest]: ../../reference/guides/proxy-authorization.md#authrequest
@@ -94,10 +94,18 @@ some require you to configure this manually. At the present time all proxies tha
 
 ## Specific Proxy Notes
 
+<div class="au-note-cards">
+
+<div class="au-note-card">
+
 ### HAProxy
 
 [HAProxy] is only supported via a lua [module](https://github.com/haproxytech/haproxy-lua-http). Lua is typically not
 available in [Kubernetes]. You would likely have to build your own [HAProxy] image.
+
+</div>
+
+<div class="au-note-card">
 
 ### Envoy
 
@@ -105,20 +113,36 @@ available in [Kubernetes]. You would likely have to build your own [HAProxy] ima
 
 [external authorization]: https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/ext_authz/v3/ext_authz.proto.html#extensions-filters-http-ext-authz-v3-extauthz
 
+</div>
+
+<div class="au-note-card">
+
 ### Caddy
 
 [Caddy] needs to be version 2.5.1 or greater.
+
+</div>
+
+<div class="au-note-card">
 
 ### Apache
 
 [Apache] is not supported as it has no module that supports this kind of authentication method. It's not certain this
 would even be possible, however if anyone did something like this in the future we'd be interested in a contribution.
 
+</div>
+
+<div class="au-note-card">
+
 ### IIS
 
 Microsoft [IIS] is not supported as it has no module that supports this kind of authentication method. It's not certain
 this would even be possible, however if anyone did something like this in the future we'd be interested in a
 contribution.
+
+</div>
+
+</div>
 
 [NGINX]: https://www.nginx.com/
 [NGINX Proxy Manager]: https://nginxproxymanager.com/
