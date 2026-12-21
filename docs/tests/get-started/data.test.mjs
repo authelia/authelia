@@ -51,7 +51,7 @@ test("every combination assembles and its yaml files parse to mappings", () => {
   }
 });
 
-test("every secret file variable in compose.yml is a real configuration key", () => {
+test("every secret file variable in compose.yaml is a real configuration key", () => {
   for (const picks of all) {
     for (const name of assemble(data, "compose", picks, {}).match(/AUTHELIA_[A-Z0-9_]+_FILE/g) || []) {
       assert.ok(envs.has(name), `${name} for ${JSON.stringify(picks)}`);
@@ -141,7 +141,7 @@ test("lldap replaces the file backend and binds as a dedicated user", () => {
   assert.equal(c.authentication_backend.ldap.user, "uid=authelia,ou=people,dc=example,dc=com");
   assert.equal(c.authentication_backend.file, undefined);
   assert.equal("ldapui" in picks, false);
-  assert.doesNotMatch(assemble(data, "setup", picks, {}), /users_database\.yml/);
+  assert.doesNotMatch(assemble(data, "setup", picks, {}), /users_database\.ya?ml/);
   for (const name of ["lldap-user", "lldap-authelia"]) JSON.parse(assemble(data, name, picks, {}));
   assert.equal(assemble(data, "lldap-user", find({}), {}), null);
 });
@@ -240,7 +240,7 @@ const heredoc = (script, path) => {
 };
 
 test("reader values with quotes and shell characters reach every users file unchanged", () => {
-  const file = parse(heredoc(assemble(data, "setup", find({ users: "file" }), odd), "authelia/users_database.yml"));
+  const file = parse(heredoc(assemble(data, "setup", find({ users: "file" }), odd), "authelia/users_database.yaml"));
   assert.deepEqual(Object.keys(file.users), ["sen.obrien"]);
   const user = Object.values(file.users)[0];
   assert.equal(user.displayname, odd.displayname);
@@ -497,4 +497,10 @@ test("the page places every file the guide can write", () => {
   const page = readFileSync(new URL("../../content/integration/prologue/get-started.md", import.meta.url), "utf8");
   const placed = new Set([...page.matchAll(/\{\{< gs-file name="([^"]+)" >\}\}/g)].map((m) => m[1]));
   for (const file of data.files) assert.ok(placed.has(file.name), file.name);
+});
+
+test("the guide's files use the .yaml extension and docker points authelia at its renamed configuration", () => {
+  for (const file of data.files) assert.doesNotMatch(file.path, /\.yml$/, file.path);
+  const picks = combinations(data).find((p) => p.deployment === "docker");
+  assert.equal(parse(assemble(data, "compose", picks, {})).services.authelia.environment.X_AUTHELIA_CONFIG, "/config/configuration.yaml");
 });

@@ -113,15 +113,15 @@ test("debian keeps secrets in authelia's state directory and creates each once",
   assert.ok(s.includes('[ -f "/var/lib/authelia/secrets/$1" ] || authelia crypto rand --length 64 --charset alphanumeric --file "/var/lib/authelia/secrets/$1"'));
   assert.ok(s.includes("secret SESSION_SECRET\nsecret STORAGE_ENCRYPTION_KEY\nsecret RESET_PASSWORD_JWT_SECRET\n"));
   assert.ok(s.includes("chown -R authelia:authelia /var/lib/authelia\n"));
-  assert.ok(s.includes("if [ ! -f /etc/authelia/users_database.yml ]; then"));
-  assert.ok(s.includes("cat > /etc/authelia/users_database.yml <<EOF"));
+  assert.ok(s.includes("if [ ! -f /etc/authelia/users_database.yaml ]; then"));
+  assert.ok(s.includes("cat > /etc/authelia/users_database.yaml <<EOF"));
 });
 
 test("debian's configuration uses the package's paths and listens only locally", () => {
   const c = parse(file("configuration", debian()));
   assert.equal(c.server.address, "tcp://127.0.0.1:9091");
   assert.equal(c.notifier.filesystem.filename, "/var/lib/authelia/notification.txt");
-  assert.equal(c.authentication_backend.file.path, "/etc/authelia/users_database.yml");
+  assert.equal(c.authentication_backend.file.path, "/etc/authelia/users_database.yaml");
   assert.equal(c.storage.local.path, "/var/lib/authelia/db.sqlite3");
   assert.equal(parse(file("configuration", debian({ storage: "postgres", sessions: "redis" }))).storage.postgres.address, "tcp://127.0.0.1:5432");
   assert.equal(parse(file("configuration", debian({ storage: "mysql", sessions: "redis" }))).cache.redis.address, "tcp://127.0.0.1:6379");
@@ -133,7 +133,7 @@ test("debian passes authelia its secrets through a systemd drop-in", () => {
   assert.equal(open.files.find((f) => f.name === "systemd").path, "authelia/get-started.conf");
   const s = file("start", debian());
   assert.ok(s.includes("install -D -m 0644 authelia/get-started.conf /etc/systemd/system/authelia.service.d/get-started.conf\n"));
-  assert.ok(s.includes("install -m 0440 -o authelia -g authelia authelia/configuration.yml /etc/authelia/configuration.yml\n"));
+  assert.ok(s.includes("install -m 0440 -o authelia -g authelia authelia/configuration.yaml /etc/authelia/configuration.yml\n"));
   assert.ok(s.includes("systemctl daemon-reload\n"));
   assert.equal(file("systemd", { ...debian(), deployment: "docker", install: undefined }), null);
 });
@@ -278,7 +278,7 @@ test("arch installs from the official repositories after a full upgrade and buil
 test("arch shares debian's authelia layout, secrets and drop-in", () => {
   const s = file("setup", arch());
   assert.ok(s.includes("install -d -m 0700 -o authelia -g authelia /var/lib/authelia/secrets\n"));
-  assert.ok(s.includes("cat > /etc/authelia/users_database.yml <<EOF"));
+  assert.ok(s.includes("cat > /etc/authelia/users_database.yaml <<EOF"));
   assert.equal(file("systemd", arch()), file("systemd", debian()));
   assert.equal(file("configuration", arch()), file("configuration", debian()));
   const st = file("start", arch());
@@ -360,18 +360,18 @@ test("nixos fetches authelia from nixpkgs for setup and keeps the secrets root-o
   assert.ok(s.includes(`AUTHELIA="$(nix-build '<nixpkgs>' -A authelia --no-out-link)/bin/authelia"\nauthelia() {\n  "\${AUTHELIA}" "$@"\n}\n`));
   assert.ok(s.includes("install -d -m 0700 /etc/authelia/secrets /var/lib/authelia-main\n"));
   assert.ok(s.includes('[ -f "/etc/authelia/secrets/$1" ] || authelia crypto rand'));
-  assert.ok(s.includes("cat > /var/lib/authelia-main/users_database.yml <<EOF"));
+  assert.ok(s.includes("cat > /var/lib/authelia-main/users_database.yaml <<EOF"));
   assert.ok(!/apt-get|pacman|chown|systemctl/.test(s));
   const c = parse(file("configuration", nixos()));
   assert.equal(c.storage.local.path, "/var/lib/authelia-main/db.sqlite3");
-  assert.equal(c.authentication_backend.file.path, "/var/lib/authelia-main/users_database.yml");
+  assert.equal(c.authentication_backend.file.path, "/var/lib/authelia-main/users_database.yaml");
 });
 
 test("nixos's module runs authelia with the guide's configuration and its secrets as credentials", () => {
   const m = file("nixos", nixos({ sessions: "redis", storage: "mysql" }));
   assert.equal(open.files.find((f) => f.name === "nixos").path, "authelia.nix");
   assert.ok(m.startsWith('{ config, pkgs, ... }:\n\nlet\n  credentials = "/run/credentials/authelia-main.service";\nin\n{\n'));
-  assert.ok(m.includes("  services.authelia.instances.main = {\n    enable = true;\n    settingsFiles = [ ./configuration.yml ];\n"));
+  assert.ok(m.includes("  services.authelia.instances.main = {\n    enable = true;\n    settingsFiles = [ ./configuration.yaml ];\n"));
   assert.ok(m.includes('    secrets.sessionSecretFile = "${credentials}/SESSION_SECRET";\n    secrets.storageEncryptionKeyFile = "${credentials}/STORAGE_ENCRYPTION_KEY";\n    secrets.jwtSecretFile = "${credentials}/RESET_PASSWORD_JWT_SECRET";\n'));
   assert.ok(m.includes('    environmentVariables.AUTHELIA_STORAGE_MYSQL_PASSWORD_FILE = "${credentials}/MYSQL_PASSWORD";\n'));
   assert.ok(m.includes('    environmentVariables.AUTHELIA_CACHE_REDIS_PASSWORD_FILE = "${credentials}/REDIS_PASSWORD";\n'));
@@ -444,7 +444,7 @@ test("nixos gets let's encrypt certificates for nginx from its acme module", () 
 
 test("nixos's start script copies the module and its files into /etc/nixos and switches", () => {
   const s = file("start", nixos());
-  assert.ok(s.includes("install -d /etc/nixos/authelia\ninstall -m 0644 authelia.nix /etc/nixos/authelia/default.nix\ninstall -m 0644 authelia/configuration.yml /etc/nixos/authelia/configuration.yml\n"));
+  assert.ok(s.includes("install -d /etc/nixos/authelia\ninstall -m 0644 authelia.nix /etc/nixos/authelia/default.nix\ninstall -m 0644 authelia/configuration.yaml /etc/nixos/authelia/configuration.yaml\n"));
   assert.ok(s.includes("install -m 0644 nginx/snippets/*.conf /etc/nixos/authelia/nginx/snippets/\n"));
   assert.ok(s.includes("grep -q '\\./authelia' /etc/nixos/configuration.nix || { echo 'Add ./authelia to the imports in /etc/nixos/configuration.nix, then run this again.' >&2; exit 1; }\nnixos-rebuild switch\n"));
   assert.ok(!/\/etc\/hosts|systemctl|certbot/.test(s));
@@ -491,17 +491,17 @@ test("freebsd's configuration and secrets use the port's paths", () => {
   const c = parse(file("configuration", freebsd()));
   assert.equal(c.storage.local.path, "/var/db/authelia/db.sqlite3");
   assert.equal(c.notifier.filesystem.filename, "/var/db/authelia/notification.txt");
-  assert.equal(c.authentication_backend.file.path, "/usr/local/etc/authelia/users_database.yml");
+  assert.equal(c.authentication_backend.file.path, "/usr/local/etc/authelia/users_database.yaml");
   assert.deepEqual(parse(file("configuration", freebsd({ storage: "postgres" }))).storage.postgres, { address: "tcp://127.0.0.1:5432", database: "authelia", username: "authelia" });
   for (const p of bare) assert.equal(Object.keys(parse(file("configuration", p)).storage ?? {}).length, 1, JSON.stringify(p));
   const st = file("start", freebsd());
-  assert.ok(st.includes("install -m 0600 authelia/configuration.yml /usr/local/etc/authelia.yml\ninstall -m 0644 authelia/authelia.env /usr/local/etc/authelia.env\n"));
+  assert.ok(st.includes("install -m 0600 authelia/configuration.yaml /usr/local/etc/authelia.yml\ninstall -m 0644 authelia/authelia.env /usr/local/etc/authelia.env\n"));
   assert.ok(st.endsWith("service authelia restart\nservice nginx restart\n"));
   assert.ok(file("start", freebsd({ proxy: "caddy" })).endsWith("service authelia restart\nservice caddy restart\n"));
   const s = file("setup", freebsd());
   assert.ok(s.includes("install -d -m 0700 /var/db/authelia /var/db/authelia/secrets\ninstall -d /usr/local/etc/authelia\n"));
   assert.ok(s.includes('secret() {\n  name="$1"\n  shift\n  [ -f "/var/db/authelia/secrets/${name}" ] || authelia crypto rand --length 64 --charset alphanumeric --file "/var/db/authelia/secrets/${name}" "$@"\n}\n'));
-  assert.ok(s.includes("cat > /usr/local/etc/authelia/users_database.yml <<EOF"));
+  assert.ok(s.includes("cat > /usr/local/etc/authelia/users_database.yaml <<EOF"));
   assert.ok(s.includes("[ -f /usr/local/etc/ssl/authelia/public.crt ] || authelia crypto certificate rsa generate --directory /usr/local/etc/ssl/authelia"));
 });
 

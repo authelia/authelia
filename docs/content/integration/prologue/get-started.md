@@ -410,7 +410,7 @@ sudo cat /var/lib/authelia-main/notification.txt
 
 _Authelia_ is now an OpenID Connect 1.0 provider for <strong data-gs-client-name>Grafana</strong>, with the issuer
 <code>https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}</code>.
-The `identity_providers` section of `configuration.yml` above is the _Authelia_ side from the client guide, with your
+The `identity_providers` section of `configuration.yaml` above is the _Authelia_ side from the client guide, with your
 domain, a signing key and a client secret made by `setup.sh`.
 
 The client ID is <code>{{< gs-value name="oidc-client-id" >}}</code>: use it wherever the client guide uses
@@ -425,7 +425,7 @@ above.</p>
 
 Set up the application by following <a data-gs-client-link href="/integration/openid-connect/clients/">its client
 guide</a> from its application section; skip the guide's _Authelia_ section, as the configuration above already has
-it. The guide expects the application at the address in `redirect_uris`: change that in `configuration.yml` if yours
+it. The guide expects the application at the address in `redirect_uris`: change that in `configuration.yaml` if yours
 is elsewhere.
 
 {{< /gs-when >}}

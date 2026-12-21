@@ -27,11 +27,18 @@ const toggle = (name, root, storage, event, allTabs, allPanes) => {
     storage.setItem(storageName(name), targetKey);
   }
 
-  for (let i = 0; i < allTabs.length; i++) {
-    allTabs[i].classList.remove("active");
-    allTabs[i].setAttribute("aria-selected", "false");
-    allTabs[i].setAttribute("tabindex", "-1");
-    allPanes[i].classList.remove("active");
+  const blockOf = (el) => el.getAttribute(`data-${name}-block`);
+  const blocks = new Set([...selectedTabs].map(blockOf));
+
+  for (const tab of allTabs) {
+    if (!blocks.has(blockOf(tab))) continue;
+    tab.classList.remove("active");
+    tab.setAttribute("aria-selected", "false");
+    tab.setAttribute("tabindex", "-1");
+  }
+
+  for (const pane of allPanes) {
+    if (blocks.has(blockOf(pane))) pane.classList.remove("active");
   }
 
   for (let i = 0; i < selectedTabs.length; i++) {
@@ -44,7 +51,8 @@ const toggle = (name, root, storage, event, allTabs, allPanes) => {
 
 /**
  * Wires up a group of code tabs: clicking a tab selects the same tab in every block of the group on the page, and the
- * choice is kept in localStorage so it applies on other pages and in other open browser tabs.
+ * choice is kept in localStorage so it applies on other pages and in other open browser tabs. Tabs and panes that carry
+ * data-<name>-block only change in blocks that have the chosen tab; without it the whole group switches together.
  */
 export function configureTabs(name, root = document, storage = window.localStorage, win = window) {
   const allTabs = root.querySelectorAll(`[data-toggle-${name}-tab]`);

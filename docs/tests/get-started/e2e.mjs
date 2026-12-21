@@ -147,7 +147,7 @@ function letsencrypt(picks, dir) {
       },
     },
   };
-  writeFileSync(join(dir, "compose.override.yml"), JSON.stringify(override, null, 2));
+  writeFileSync(join(dir, "compose.override.yaml"), JSON.stringify(override, null, 2));
 }
 
 const served = (field) => run("bash", ["-c", `openssl s_client -connect 127.0.0.1:443 -servername ${new URL(auth).hostname} </dev/null 2>/dev/null | openssl x509 -noout -${field}`]).out.trim();

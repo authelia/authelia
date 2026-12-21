@@ -21,14 +21,15 @@ const element = (attrs, classes) => {
   };
 };
 
-const page = (blocks) => {
+const page = (blocks, formats = () => ["yaml", "toml"]) => {
   const tabs = [];
   const panes = [];
   for (let i = 0; i < blocks; i++) {
-    for (const value of ["yaml", "toml"]) {
+    for (const value of formats(i)) {
       const on = value === "yaml" ? ["active"] : [];
-      tabs.push(element({ "data-toggle-config-tab": value, "aria-selected": String(value === "yaml"), ...(value === "yaml" ? {} : { tabindex: "-1" }) }, on));
-      panes.push(element({ "data-config-pane": value }, value === "yaml" ? ["show", "active"] : []));
+      const block = { "data-config-block": `config-${i}` };
+      tabs.push(element({ ...block, "data-toggle-config-tab": value, "aria-selected": String(value === "yaml"), ...(value === "yaml" ? {} : { tabindex: "-1" }) }, on));
+      panes.push(element({ ...block, "data-config-pane": value }, value === "yaml" ? ["show", "active"] : []));
     }
   }
   const root = {
@@ -110,4 +111,14 @@ test("switching updates which tabs assistive technology and the keyboard treat a
       ["toml", "true", null],
     ],
   );
+});
+
+test("choosing a format only some blocks have leaves the other blocks on their current tab", () => {
+  const { root, tabs, panes } = page(2, (i) => (i === 0 ? ["yaml", "toml", "json"] : ["yaml", "toml"]));
+  const storage = memory();
+  configureTabs("config", root, storage, browser());
+  const json = tabs.find((t) => t.getAttribute("data-toggle-config-tab") === "json");
+  json.fire("click", { target: json, currentTarget: json, preventDefault() {} });
+  assert.deepEqual(active(panes), ["json", "yaml"]);
+  assert.equal(storage.getItem("tab-preference-config"), "json");
 });

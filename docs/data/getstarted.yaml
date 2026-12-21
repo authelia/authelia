@@ -113,10 +113,10 @@ derived:
     - {when: {install: ['nixos']}, value: '/etc/authelia/secrets'}
     - {when: {install: ['freebsd']}, value: '/var/db/authelia/secrets'}
   users-file:
-    - {when: {deployment: ['docker']}, value: 'authelia/users_database.yml'}
-    - {when: {install: ['debian', 'arch']}, value: '/etc/authelia/users_database.yml'}
-    - {when: {install: ['nixos']}, value: '/var/lib/authelia-main/users_database.yml'}
-    - {when: {install: ['freebsd']}, value: '/usr/local/etc/authelia/users_database.yml'}
+    - {when: {deployment: ['docker']}, value: 'authelia/users_database.yaml'}
+    - {when: {install: ['debian', 'arch']}, value: '/etc/authelia/users_database.yaml'}
+    - {when: {install: ['nixos']}, value: '/var/lib/authelia-main/users_database.yaml'}
+    - {when: {install: ['freebsd']}, value: '/usr/local/etc/authelia/users_database.yaml'}
   certs:
     - {when: {deployment: ['docker']}, value: 'certs'}
     - {when: {install: ['debian', 'arch', 'nixos']}, value: '/etc/ssl/authelia'}
@@ -629,8 +629,8 @@ files:
           service redis restart
       - when: {install: ['debian', 'arch'], users: ['file']}
         text: |
-          chown authelia:authelia /etc/authelia/users_database.yml
-          chmod 0640 /etc/authelia/users_database.yml
+          chown authelia:authelia /etc/authelia/users_database.yaml
+          chmod 0640 /etc/authelia/users_database.yaml
       - when: {install: ['debian', 'arch'], certificates: ['local'], proxy: ['caddy']}
         text: |
           chgrp caddy /etc/ssl/authelia/private.pem
@@ -640,7 +640,7 @@ files:
           chown -R authelia:authelia /var/lib/authelia
 
   - name: 'compose'
-    path: 'compose.yml'
+    path: 'compose.yaml'
     when: {deployment: ['docker']}
     lang: 'yaml'
     pieces:
@@ -661,6 +661,7 @@ files:
                 net: {}
               environment:
                 TZ: 'UTC'
+                X_AUTHELIA_CONFIG: '/config/configuration.yaml'
                 PUID: '${PUID}'
                 PGID: '${PGID}'
                 AUTHELIA_SESSION_SECRET_FILE: '/secrets/SESSION_SECRET'
@@ -1028,7 +1029,7 @@ files:
           ...
 
   - name: 'traefik'
-    path: 'traefik/certificates.yml'
+    path: 'traefik/certificates.yaml'
     when: {deployment: ['docker']}
     lang: 'yaml'
     pieces:
@@ -1838,7 +1839,7 @@ files:
           {
             services.authelia.instances.main = {
               enable = true;
-              settingsFiles = [ ./configuration.yml ];
+              settingsFiles = [ ./configuration.yaml ];
               secrets.sessionSecretFile = "${credentials}/SESSION_SECRET";
               secrets.storageEncryptionKeyFile = "${credentials}/STORAGE_ENCRYPTION_KEY";
               secrets.jwtSecretFile = "${credentials}/RESET_PASSWORD_JWT_SECRET";
@@ -2084,7 +2085,7 @@ files:
           Environment=AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD_FILE=@secrets@/LDAP_AUTHELIA_PASSWORD
 
   - name: 'configuration'
-    path: 'authelia/configuration.yml'
+    path: 'authelia/configuration.yaml'
     lang: 'yaml'
     pieces:
       - when: {}
@@ -2110,7 +2111,7 @@ files:
 
           authentication_backend:
             file:
-              path: '@authelia-config@/users_database.yml'
+              path: '@authelia-config@/users_database.yaml'
       - when: {users: ['lldap']}
         text: |
 
@@ -2277,11 +2278,11 @@ files:
           fi
       - when: {install: ['debian', 'arch']}
         text: |
-          install -m 0440 -o authelia -g authelia authelia/configuration.yml /etc/authelia/configuration.yml
+          install -m 0440 -o authelia -g authelia authelia/configuration.yaml /etc/authelia/configuration.yml
           install -D -m 0644 authelia/get-started.conf /etc/systemd/system/authelia.service.d/get-started.conf
       - when: {install: ['freebsd']}
         text: |
-          install -m 0600 authelia/configuration.yml /usr/local/etc/authelia.yml
+          install -m 0600 authelia/configuration.yaml /usr/local/etc/authelia.yml
           install -m 0644 authelia/authelia.env /usr/local/etc/authelia.env
       - when: {install: ['debian', 'arch', 'freebsd'], proxy: ['nginx']}
         text: |
@@ -2326,7 +2327,7 @@ files:
         text: |
           install -d /etc/nixos/authelia
           install -m 0644 authelia.nix /etc/nixos/authelia/default.nix
-          install -m 0644 authelia/configuration.yml /etc/nixos/authelia/configuration.yml
+          install -m 0644 authelia/configuration.yaml /etc/nixos/authelia/configuration.yaml
       - when: {install: ['nixos'], proxy: ['nginx']}
         text: |
           install -d /etc/nixos/authelia/nginx/conf.d /etc/nixos/authelia/nginx/snippets

@@ -1,6 +1,10 @@
-{{- /* A yaml block titled configuration.yaml (or configuration.yml) also gets a TOML tab, converted here at build time
-(see assets/js/tabs.js for the tab group). Blocks that don't convert, that hold Go template syntax, or that set
-formats="yaml", render as a single block. */ -}}
+{{- /* A yaml or json block can also be shown in other formats, converted here at build time, one tab each in the
+order given (see assets/js/tabs.js for the tab group). Blocks titled configuration.yaml or users-database.yaml get YAML
+and TOML automatically; any yaml or json block lists its own with formats="yaml,toml,json", and formats="yaml" turns the
+tabs off. Each converted tab is named after the block's title with the format's extension. A json block's top level
+$schema member is dropped from the other formats, and becomes the yaml-language-server comment in the YAML tab. The
+YAML tab is written by au-yaml.html below rather than Remarshal, so strings are single quoted as in the rest of the docs. Blocks
+that don't convert, or that hold Go template syntax, render as a single block. */ -}}
 {{- $terminalLanguages := slice "bash" "sh" "shell" "powershell" }}
 {{- $terminalClass := "" }}
 {{- $frame := .Attributes.frame }}
@@ -13,36 +17,72 @@ formats="yaml", render as a single block. */ -}}
 {{- $result := transform.HighlightCodeBlock . }}
 {{- $code := partial "inline/au-code-frame.html" (dict "class" $terminalClass "title" $title "code" $result.Wrapped) }}
 
-{{- $toml := "" }}
-{{- if and (eq .Type "yaml") (eq $title "configuration.yaml") (ne .Attributes.formats "yaml") (not (strings.Contains .Inner "{{")) }}
-  {{- with try (transform.Unmarshal (dict "format" "yaml") .Inner) }}
-    {{- if and (not .Err) .Value }}
-      {{- with try (transform.Remarshal "toml" .Value) }}
-        {{- if not .Err }}
-          {{- $toml = .Value }}
+{{- $formats := slice }}
+{{- if .Attributes.formats }}
+  {{- range split .Attributes.formats "," }}
+    {{- $formats = $formats | append (strings.TrimSpace .) }}
+  {{- end }}
+{{- else if in (slice "configuration.yaml" "users-database.yaml") $title }}
+  {{- $formats = slice "yaml" "toml" }}
+{{- end }}
+
+{{- $panes := slice }}
+{{- $source := .Type }}
+{{- if and (in (slice "yaml" "json") $source) (gt (len $formats) 1) (not (strings.Contains .Inner "{{")) }}
+  {{- with try (transform.Unmarshal (dict "format" $source) .Inner) }}
+    {{- if and (not .Err) (reflect.IsMap .Value) }}
+      {{- $data := dict }}
+      {{- $schema := "" }}
+      {{- range $k, $v := .Value }}
+        {{- if and (eq $source "json") (eq $k "$schema") }}
+          {{- $schema = $v }}
+        {{- else }}
+          {{- $data = merge $data (dict $k $v) }}
+        {{- end }}
+      {{- end }}
+      {{- range $f := $formats }}
+        {{- if eq $f $source }}
+          {{- $panes = $panes | append (dict "value" $f "code" $code) }}
+        {{- else }}
+          {{- $out := dict }}
+          {{- if eq $f "yaml" }}
+            {{- $out = dict "Value" (partial "inline/au-yaml.html" (dict "value" $data "indent" 0)) }}
+          {{- else }}
+            {{- $out = try (transform.Remarshal $f $data) }}
+          {{- end }}
+          {{- if $out.Err }}
+            {{- $panes = $panes | append (dict "error" true) }}
+          {{- else }}
+            {{- $paneTitle := "" }}
+            {{- with $title }}
+              {{- $paneTitle = printf "%s.%s" (strings.TrimSuffix (path.Ext .) .) $f }}
+            {{- end }}
+            {{- $text := $out.Value }}
+            {{- if and $schema (eq $f "yaml") }}
+              {{- $text = printf "# yaml-language-server: $schema=%s\n%s" $schema $text }}
+            {{- end }}
+            {{- $frame := partial "inline/au-code-frame.html" (dict "class" "" "title" $paneTitle "code" (transform.Highlight $text $f $.Options)) }}
+            {{- $panes = $panes | append (dict "value" $f "code" $frame) }}
+          {{- end }}
         {{- end }}
       {{- end }}
     {{- end }}
   {{- end }}
 {{- end }}
 
-{{- if $toml }}
+{{- if and (gt (len $panes) 1) (not (where $panes "error" true)) }}
   {{- .Page.Store.Add "configTabs" 1 }}
   {{- $id := printf "config-%d" (.Page.Store.Get "configTabs") }}
-  {{- $panes := slice
-    (dict "value" "yaml" "label" "YAML" "code" $code)
-    (dict "value" "toml" "label" "TOML" "code" (partial "inline/au-code-frame.html" (dict "class" "" "title" "configuration.toml" "code" (transform.Highlight $toml "toml" .Options))))
-  }}
 <nav>
   <div class="nav nav-tabs" role="tablist">
   {{- range $i, $p := $panes }}
-    <button data-toggle-config-tab="{{ $p.value }}" class="nav-link{{ if not $i }} active{{ end }}" id="{{ $id }}-{{ $p.value }}-tab" data-bs-toggle="tab" data-bs-target="#{{ $id }}-{{ $p.value }}" type="button" role="tab" aria-controls="{{ $id }}-{{ $p.value }}" aria-selected="{{ if not $i }}true{{ else }}false{{ end }}">{{ $p.label }}</button>
+    <button data-toggle-config-tab="{{ $p.value }}" data-config-block="{{ $id }}" class="nav-link{{ if not $i }} active{{ end }}" id="{{ $id }}-{{ $p.value }}-tab" data-bs-toggle="tab" data-bs-target="#{{ $id }}-{{ $p.value }}" type="button" role="tab" aria-controls="{{ $id }}-{{ $p.value }}" aria-selected="{{ if not $i }}true{{ else }}false{{ end }}">{{ upper $p.value }}</button>
   {{- end }}
   </div>
 </nav>
 <div class="tab-content">
   {{- range $i, $p := $panes }}
-  <div data-config-pane="{{ $p.value }}" class="tab-pane fade{{ if not $i }} show active{{ end }}" id="{{ $id }}-{{ $p.value }}" role="tabpanel" aria-labelledby="{{ $id }}-{{ $p.value }}-tab" tabindex="0">
+  <div data-config-pane="{{ $p.value }}" data-config-block="{{ $id }}" class="tab-pane fade{{ if not $i }} show active{{ end }}" id="{{ $id }}-{{ $p.value }}" role="tabpanel" aria-labelledby="{{ $id }}-{{ $p.value }}-tab" tabindex="0">
   {{ $p.code }}
   </div>
   {{- end }}
@@ -62,4 +102,61 @@ formats="yaml", render as a single block. */ -}}
   {{ .code }}
   </figure>
 </div>
+{{- end }}
+
+{{- /* Writes a value as YAML in the docs' style: strings single quoted (multi-line strings as literal blocks), sequences
+indented under their key, and keys in sorted order. */ -}}
+{{- define "_partials/inline/au-yaml.html" }}
+  {{- $pad := strings.Repeat .indent " " }}
+  {{- $out := "" }}
+  {{- if reflect.IsMap .value }}
+    {{- range $k, $v := .value }}
+      {{- $key := $k }}
+      {{- if not (findRE `^[A-Za-z0-9_.-]+$` $k) }}
+        {{- $key = printf "'%s'" (replace $k "'" "''") }}
+      {{- end }}
+      {{- $out = printf "%s%s%s:%s" $out $pad $key (partial "inline/au-yaml-child.html" (dict "value" $v "indent" (add $.indent 2))) }}
+    {{- end }}
+  {{- else if reflect.IsSlice .value }}
+    {{- range $v := .value }}
+      {{- if and (reflect.IsMap $v) (gt (len $v) 0) }}
+        {{- $inner := partial "inline/au-yaml.html" (dict "value" $v "indent" (add $.indent 2)) }}
+        {{- $out = printf "%s%s- %s" $out $pad (strings.TrimPrefix (printf "%s  " $pad) $inner) }}
+      {{- else }}
+        {{- $out = printf "%s%s-%s" $out $pad (partial "inline/au-yaml-child.html" (dict "value" $v "indent" (add $.indent 2))) }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+  {{- return $out }}
+{{- end }}
+
+{{- /* The part of a YAML line after "key:" or "-": a scalar on the same line, or a newline and the nested block. */ -}}
+{{- define "_partials/inline/au-yaml-child.html" }}
+  {{- $v := .value }}
+  {{- $pad := strings.Repeat .indent " " }}
+  {{- $out := "" }}
+  {{- if and (or (reflect.IsMap $v) (reflect.IsSlice $v)) (gt (len $v) 0) }}
+    {{- $out = printf "\n%s" (partial "inline/au-yaml.html" (dict "value" $v "indent" .indent)) }}
+  {{- else if reflect.IsMap $v }}
+    {{- $out = " {}\n" }}
+  {{- else if reflect.IsSlice $v }}
+    {{- $out = " []\n" }}
+  {{- else if eq $v nil }}
+    {{- $out = " null\n" }}
+  {{- else if eq (printf "%T" $v) "string" }}
+    {{- if strings.Contains $v "\n" }}
+      {{- $style := cond (strings.HasSuffix $v "\n") "|" "|-" }}
+      {{- $out = printf " %s\n" $style }}
+      {{- range split (strings.TrimSuffix "\n" $v) "\n" }}
+        {{- $out = printf "%s%s\n" $out (cond (eq . "") "" (printf "%s%s" $pad .)) }}
+      {{- end }}
+    {{- else }}
+      {{- $out = printf " '%s'\n" (replace $v "'" "''") }}
+    {{- end }}
+  {{- else if and (in (slice "float64" "float32") (printf "%T" $v)) (eq $v (math.Floor $v)) }}
+    {{- $out = printf " %d\n" (int $v) }}
+  {{- else }}
+    {{- $out = printf " %v\n" $v }}
+  {{- end }}
+  {{- return $out }}
 {{- end }}

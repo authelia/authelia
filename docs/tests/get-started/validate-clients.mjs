@@ -33,7 +33,7 @@ const script = `set -eu
 mkdir -p /secrets /config
 authelia crypto pair rsa generate --bits 2048 --directory /secrets --file.private-key OIDC_JWKS_RS256.pem --file.public-key OIDC_JWKS_RS256.public.pem > /dev/null
 authelia crypto hash generate pbkdf2 --password insecure_secret | sed -n 's/^Digest: //p' > /secrets/OIDC_CLIENT_SECRET_DIGEST
-printf 'users: {}\\n' > /config/users_database.yml
+printf 'users: {}\\n' > /config/users_database.yaml
 for f in /work/configs/*.yml; do
   if ! out="$(authelia validate-config --config "$f" --config.filters template 2>&1)"; then printf 'FAIL %s\\n%s\\n' "$(basename "$f")" "$out"; fi
 done
