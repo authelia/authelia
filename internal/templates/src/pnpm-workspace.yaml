@@ -3,7 +3,7 @@ allowBuilds:
   sharp: true
 overrides:
   "@babel/traverse": 8.1.8
-  baseline-browser-mapping: 2.11.45
+  baseline-browser-mapping: 2.11.46
   brace-expansion: 5.1.6
   fast-uri: 4.2.4
   glob: 15.0.9
