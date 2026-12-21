@@ -1,4 +1,4 @@
-{{- /* Prose that applies only to some choices, e.g. {{< gs-when users="lldap,openldap" >}}. Every argument is an axis; each lists the choices it applies to. The label says which, for readers without JavaScript. */ -}}
+{{- /* Prose that applies only to some choices, e.g. {{< gs-when users="lldap,openldap" >}}. Every argument is an axis; each lists the choices it applies to. The label says which, for readers without JavaScript. Content that is already HTML, such as a nested callout, is kept as it is: rendering it as markdown again breaks tags that span lines. */ -}}
 {{- $data := hugo.Data.getstarted -}}
 {{- $attrs := slice -}}
 {{- $labels := slice -}}
@@ -13,5 +13,10 @@
 {{- end -}}
 <div class="au-gs-when" {{ delimit $attrs " " | safeHTMLAttr }}>
 <p class="au-gs-label">{{ delimit $labels " · " }}</p>
+{{- $inner := strings.TrimSpace .Inner }}
+{{- if hasPrefix $inner "<" }}
+{{ $inner | safeHTML }}
+{{- else }}
 {{ .Inner | .Page.RenderString (dict "display" "block") }}
+{{- end }}
 </div>

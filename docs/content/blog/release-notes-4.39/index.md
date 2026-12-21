@@ -78,9 +78,9 @@ This release adds support for Passkeys including the ability to perform Password
 {{< figure src="passkeys.png" caption="Passkeys Portal View" alt="Passkeys Portal View" sizes="300ox" >}}
 
 The feature has been implemented to count as non-MFA at the present time, and by default users will have to enter their
-password to perform full MFA.
+password to perform full multi-factor authentication.
 
-{{< figure src="password_2fa.png" caption="Passkey Login MFA Password Prompt" alt="Passkey Login MFA Password Prompt" sizes="50dvh" >}}
+{{< figure src="password_2fa.png" caption="Passkey Login Multi-Factor Authentication Password Prompt" alt="Passkey Login Multi-Factor Authentication Password Prompt" sizes="50dvh" >}}
 
 A configuration option exists to change this behavior. It should be noted we have future plans
 to make this experience more customizable which will remove this configuration option in favor of one that uses

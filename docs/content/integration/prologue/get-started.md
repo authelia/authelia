@@ -24,16 +24,20 @@ Pick how you want to run _Authelia_ and this guide adapts: every file and comman
 your values, so you can copy each one and run it in order. Your picks are kept in this browser, and the address bar
 updates so you can share or bookmark a setup.
 
-Picking Let's Encrypt gets certificates your browsers already trust. It needs a public domain you control, with the
-names this guide uses pointing at this machine in public DNS, and ports 80 and 443 reachable from the internet. Without
-those, pick Self-Signed. Let's Encrypt has [rate limits](https://letsencrypt.org/docs/rate-limits/) on new
-certificates for the same names, so try other choices with Self-Signed first. On Docker, when you start again in a new
-folder with the same proxy, copy its certificates across: `data/traefik` for Traefik, `data/letsencrypt` for NGINX or
-Envoy. On bare-metal they stay on the host.
-
 {{< gs-picker >}}
 
 ## What you'll end up with
+
+{{< gs-when certificates="letsencrypt" >}}
+{{< callout context="note" title="Let's Encrypt" icon="outline/info-circle" >}}
+Let's Encrypt gets certificates your browsers already trust. It needs a public domain you control, with the names this
+guide uses pointing at this machine in public DNS, and ports 80 and 443 reachable from the internet. Without those, pick
+Self-Signed. Let's Encrypt has [rate limits](https://letsencrypt.org/docs/rate-limits/) on new certificates for the same
+names, so try other choices with Self-Signed first. On Docker, when you start again in a new folder with the same proxy,
+copy its certificates across: `data/traefik` for Traefik, `data/letsencrypt` for NGINX or Envoy. On bare-metal they stay
+on the host.
+{{< /callout >}}
+{{< /gs-when >}}
 
 {{< gs-when deployment="docker" >}}
 A folder holding everything for one host, started with Docker Compose:

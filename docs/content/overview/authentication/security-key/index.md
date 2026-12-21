@@ -71,7 +71,7 @@ offer very [granular control policies and their requirements](../../../roadmap/a
 example it will likely be possible to create your own custom policy equal to `two_factor` today which also considers a
 single Passkey login as satisfactory for a particular access control policy.
 
-{{< figure src="password_2fa.png" caption="The Passkey MFA Password Authentication Portal View" alt="The Passkey MFA Password Authentication Portal View" width=400 sizes="50dvh" >}}
+{{< figure src="password_2fa.png" caption="The Passkey Multi-Factor Authentication Password Authentication Portal View" alt="The Passkey Multi-Factor Authentication Password Authentication Portal View" width=400 sizes="50dvh" >}}
 
 In the meantime the [configuration](../../../configuration/second-factor/webauthn.md) has an experimental option to
 allow Passkey authenticators which support user verification, that perform user verification, and that report they

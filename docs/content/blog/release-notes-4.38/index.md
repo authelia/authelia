@@ -550,7 +550,8 @@ Some miscellaneous notes about this release.
 
 #### Email Notifications
 
-Events triggered by users will generate new notifications sent to their inbox, for example adding a new 2FA device.
+Events triggered by users will generate new notifications sent to their inbox, for example adding a new multi-factor
+authentication device.
 
 #### Storage Import/Export
 
