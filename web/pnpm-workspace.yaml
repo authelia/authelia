@@ -8,6 +8,7 @@ overrides:
   glob: 15.0.9
   js-yaml: 5.6.1
   minimatch: 11.0.19
+  parse5: 8.1.1
   picomatch: 4.0.7
   qs: 6.17.2
   semver: 7.8.6
