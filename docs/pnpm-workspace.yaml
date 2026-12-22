@@ -8,7 +8,7 @@ overrides:
   brace-expansion: 5.1.6
   glob: 15.0.9
   katex: 0.19.1
-  minimatch: 11.0.19
+  minimatch: 11.0.20
   picomatch: 4.0.7
   postcss-selector-parser: 7.2.1
   semver: 7.8.6
