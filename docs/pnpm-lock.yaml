@@ -184,7 +184,7 @@ settings:
 overrides:
   adm-zip: 0.6.1
   brace-expansion: 5.1.6
-  glob: 15.0.9
+  glob: 15.0.10
   katex: 0.19.1
   minimatch: 11.0.21
   picomatch: 4.0.7
@@ -1588,8 +1588,8 @@ packages:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
     engines: {node: '>=10.13.0'}
 
-  glob@15.0.9:
-    resolution: {integrity: sha512-EhPyXcDQZ2vj4bNPJp4+W69z70+i0WgA5CwgQhvGfJ7liP7r2hFHBC3n9W6eS/dxWqOgvWLHDw26W/PO7LVsAA==}
+  glob@15.0.10:
+    resolution: {integrity: sha512-hl78sqljbrc9wePN2ymY7j+5MHz9cke4ts6N8mz319Iviiky46bDXhtP1mInQgxegnnF87aINzYCv+JKpPxA2Q==}
     engines: {node: 20 || >=22}
 
   good-listener@1.2.2:
@@ -1975,8 +1975,8 @@ packages:
     resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
     engines: {node: '>=8'}
 
-  path-scurry@4.1.4:
-    resolution: {integrity: sha512-BbWFe6YCp4XxBVXBsoZwkQWr+hvVJnfVQNIQ8uE1OqLklAdM2WMRtY4qrMQZHyLT7bQPrkoA4HZB7grXy9vCRw==}
+  path-scurry@4.1.5:
+    resolution: {integrity: sha512-yVN2n74Tx+DidAeKDI3u4qjpzNdlbCKQOYZD9pXJ1AD2FiT/ND3t6Mgvh+bMob/wmJMvY3W2dxHHA39EYmx0NA==}
     engines: {node: 20 || >=22}
 
   picocolors@1.1.1:
@@ -2482,7 +2482,7 @@ snapshots:
       chokidar: 5.0.0
       commander: 14.0.3
       convert-source-map: 2.0.0
-      glob: 15.0.9
+      glob: 15.0.10
       slash: 5.1.0
 
   '@babel/code-frame@8.0.6':
@@ -3815,10 +3815,10 @@ snapshots:
     dependencies:
       is-glob: 4.0.3
 
-  glob@15.0.9:
+  glob@15.0.10:
     dependencies:
       minimatch: 11.0.21
-      path-scurry: 4.1.4
+      path-scurry: 4.1.5
 
   good-listener@1.2.2:
     dependencies:
@@ -4351,7 +4351,7 @@ snapshots:
 
   path-key@3.1.1: {}
 
-  path-scurry@4.1.4: {}
+  path-scurry@4.1.5: {}
 
   picocolors@1.1.1: {}
 
