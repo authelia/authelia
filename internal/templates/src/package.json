@@ -13,12 +13,12 @@
   "dependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-email": "6.11.21"
+    "react-email": "6.11.23"
   },
   "devDependencies": {
     "@eslint-react/eslint-plugin": "5.30.10",
     "@eslint/js": "10.0.1",
-    "@react-email/ui": "6.11.21",
+    "@react-email/ui": "6.11.23",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@typescript-eslint/eslint-plugin": "8.77.0",
