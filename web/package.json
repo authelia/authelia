@@ -13,7 +13,7 @@
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-query": "5.108.9",
     "@tanstack/react-router": "1.172.1",
-    "@tanstack/react-table": "9.3.6",
+    "@tanstack/react-table": "9.3.7",
     "axios": "1.23.0",
     "broadcast-channel": "7.4.0",
     "class-variance-authority": "0.7.1",
