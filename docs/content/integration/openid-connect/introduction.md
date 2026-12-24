@@ -845,7 +845,7 @@ either implemented, have our eye on, or are refusing to implement.
 [RFC9728]: https://datatracker.ietf.org/doc/html/rfc9728
 [RFC8037]: https://datatracker.ietf.org/doc/html/rfc8037
 [RFC9864]: https://datatracker.ietf.org/doc/html/rfc9864
-[Certified OpenID Providers & Profiles]: https://openid.net/certification/#OPENID-OP-P
-[Certified OpenID Providers for Logout Profiles]: https://openid.net/certification/#OPENID-OP-LP
+[Certified OpenID Providers & Profiles]: https://openid.net/certification/certified-openid-providers-profiles/
+[Certified OpenID Providers for Logout Profiles]: https://openid.net/certification/certified-openid-providers-for-logout-profiles/
 [OpenID Certified™]: https://openid.net/certification/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/
