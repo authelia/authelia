@@ -1392,6 +1392,15 @@ defined this value must either not be configured or be the algorithm of that key
 ignored in that situation.
 {{< /callout >}}
 
+{{< callout context="note" title="Note" icon="outline/info-circle" >}}
+The ML-DSA algorithms produce signatures which are several kilobytes in size. An ID Token signed with one of them
+generally does not fit in the default [server read buffer](../../miscellaneous/server.md#buffers), so requests which present it to
+Authelia in the URL, such as a logout request with the `id_token_hint` parameter, fail with a
+`431 Request Header Fields Too Large` status. When using one of these algorithms we recommend setting the
+[read](../../prologue/common.md#read) buffer to at least `16384`. Any proxy which receives the ID Token may need a
+similar adjustment.
+{{< /callout >}}
+
 The algorithm of the [JSON Web Key] used to sign ID Tokens for this client.
 To be considered valid:
 
@@ -1509,6 +1518,14 @@ Access Tokens against a database is too costly.
 When the [access_token_signed_response_key_id](#access_token_signed_response_key_id) is
 defined this value must either not be configured or be the algorithm of that key. Prior to v4.40.0 this value was
 ignored in that situation.
+{{< /callout >}}
+
+{{< callout context="note" title="Note" icon="outline/info-circle" >}}
+The ML-DSA algorithms produce signatures which are several kilobytes in size. An Access Token signed with one of them
+generally does not fit in the default [server read buffer](../../miscellaneous/server.md#buffers), so requests which present it to
+Authelia, such as those to the UserInfo endpoint, fail with a `431 Request Header Fields Too Large` status. When using
+one of these algorithms we recommend setting the [read](../../prologue/common.md#read) buffer to at least `16384`. Any
+proxy or resource server which receives the Access Token may need a similar adjustment.
 {{< /callout >}}
 
 The algorithm of the [JSON Web Key] used to sign Access Tokens for this client.
