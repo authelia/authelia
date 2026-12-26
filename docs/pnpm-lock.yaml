@@ -185,7 +185,7 @@ overrides:
   adm-zip: 0.6.1
   brace-expansion: 5.1.6
   glob: 15.0.12
-  katex: 0.19.1
+  katex: 0.19.2
   minimatch: 11.0.23
   picomatch: 4.0.7
   postcss-selector-parser: 7.2.1
@@ -1672,8 +1672,8 @@ packages:
   jsonc-parser@3.3.1:
     resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
 
-  katex@0.19.1:
-    resolution: {integrity: sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==}
+  katex@0.19.2:
+    resolution: {integrity: sha512-4r4PIvWU9ocypqm5oshBhZlpaXLcZe0Xij7w8bdryFC0XPpa2iBt6RrojtnrcpeWMQeMKTjscLRzsMnj6LMl3g==}
     hasBin: true
 
   keyv@5.6.0:
@@ -3876,7 +3876,7 @@ snapshots:
 
   jsonc-parser@3.3.1: {}
 
-  katex@0.19.1:
+  katex@0.19.2:
     dependencies:
       commander: 15.1.0
 
@@ -4177,7 +4177,7 @@ snapshots:
     dependencies:
       '@types/katex': 0.16.8
       devlop: 1.1.0
-      katex: 0.19.1
+      katex: 0.19.2
       micromark-factory-space: 2.1.0
       micromark-util-character: 2.1.1
       micromark-util-symbol: 2.0.1
