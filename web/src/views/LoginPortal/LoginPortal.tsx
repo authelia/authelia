@@ -4,6 +4,7 @@
 
 import { Fragment, ReactNode, createContext, lazy, use, useCallback, useEffect, useRef, useState } from "react";
 
+import { useQuery } from "@tanstack/react-query";
 import { Outlet, useLocation } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
@@ -20,6 +21,7 @@ import {
 import {
     ExternalIdentityError,
     ExternalIdentityLinkProvider,
+    Flow,
     RedirectionURL,
     RequestMethod,
 } from "@constants/SearchParams";
@@ -31,7 +33,7 @@ import { useRedirector } from "@hooks/Redirector";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoPOST } from "@hooks/UserInfo";
-import { SecondFactorMethod } from "@models/Methods";
+import { SecondFactorMethod, SecondFactorRequirement } from "@models/Methods";
 import { UserInfo } from "@models/UserInfo";
 import { postExternalIdentityStart } from "@services/ExternalIdentity";
 import { checkSafeRedirection } from "@services/SafeRedirection";
@@ -52,6 +54,14 @@ export interface Props {
     resetPasswordCustomURL: string;
     registrationURL: string;
 }
+
+interface ContinueTarget {
+    url?: string;
+    secondFactorRequirement: SecondFactorRequirement;
+}
+
+const ContinueTargetUnknown: ContinueTarget = { secondFactorRequirement: SecondFactorRequirement.Unknown };
+const ContinueTargetRequired: ContinueTarget = { secondFactorRequirement: SecondFactorRequirement.Required };
 
 const RedirectionErrorMessage =
     "Redirection was determined to be unsafe and aborted ensure the redirection URL is correct";
@@ -82,6 +92,7 @@ const LoginPortal = function (props: Props) {
     const requestMethod = useQueryParam(RequestMethod);
     const linkProviderParam = useQueryParam(ExternalIdentityLinkProvider);
     const openIDConnectError = useQueryParam(ExternalIdentityError);
+    const flow = useQueryParam(Flow);
     const { createErrorNotification } = useNotifications();
     const [firstFactorDisabled, setFirstFactorDisabled] = useState(true);
     const [broadcastRedirect, setBroadcastRedirect] = useState(false);
@@ -135,6 +146,39 @@ const LoginPortal = function (props: Props) {
         ((configuration?.available_methods?.size === 0 &&
             state.authentication_level >= AuthenticationLevel.OneFactor) ||
             state.authentication_level === AuthenticationLevel.TwoFactor);
+
+    const authenticationLevel = state?.authentication_level;
+    const continueTargetURL = redirectionURL ?? state?.default_redirection_url;
+
+    // A flow or an identity link only stops at the second factor when it requires one, and continues on its own.
+    const continuesOnItsOwn = !!flow || !!linkProvider;
+    // Whether the portal redirects automatically depends on the configuration, so the check waits for it.
+    const checkContinueTarget =
+        !continuesOnItsOwn &&
+        authenticationLevel !== undefined &&
+        authenticationLevel >= AuthenticationLevel.OneFactor &&
+        configuration !== undefined &&
+        !!continueTargetURL &&
+        !(redirectionURL && authenticationComplete);
+
+    // The cache keeps the answers for a previous level until they are fetched again, so the level is part of the key.
+    const { data: continueTargetCheck } = useQuery({
+        enabled: checkContinueTarget,
+        queryFn: () => checkSafeRedirection(continueTargetURL!),
+        queryKey: ["checks", "safe-redirection", continueTargetURL, authenticationLevel],
+    });
+
+    let continueTarget = ContinueTargetUnknown;
+
+    if (continuesOnItsOwn) {
+        continueTarget = ContinueTargetRequired;
+    } else if (checkContinueTarget && continueTargetCheck?.ok) {
+        if (continueTargetCheck.auth_level === "sufficient") {
+            continueTarget = { secondFactorRequirement: SecondFactorRequirement.NotRequired, url: continueTargetURL };
+        } else if (continueTargetCheck.auth_level === "insufficient") {
+            continueTarget = ContinueTargetRequired;
+        }
+    }
 
     const handleExternalIdentityLink = useCallback(async () => {
         if (!linkProvider || !authenticationComplete) {
@@ -317,7 +361,7 @@ const LoginPortal = function (props: Props) {
     ) : undefined;
 
     const views: LoginPortalViews = {
-        authenticated: userInfo ? <AuthenticatedView userInfo={userInfo} /> : null,
+        authenticated: userInfo ? <AuthenticatedView userInfo={userInfo} continueURL={continueTarget.url} /> : null,
         externalIdentityLink: passwordChangeRequiredForm ?? firstFactorForm(linkProvider),
         firstFactor: passwordChangeRequiredForm ?? firstFactorForm(),
         secondFactor:
@@ -328,6 +372,8 @@ const LoginPortal = function (props: Props) {
                     userInfo={userInfo}
                     configuration={configuration}
                     duoSelfEnrollment={props.duoSelfEnrollment}
+                    continueURL={continueTarget.url}
+                    secondFactorRequirement={continueTarget.secondFactorRequirement}
                     onMethodChanged={() => void refetchUserInfo()}
                     onAuthenticationSuccess={handleAuthSuccess}
                 />

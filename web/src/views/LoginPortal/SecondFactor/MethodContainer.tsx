@@ -7,6 +7,7 @@ import { Fragment, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import InformationIcon from "@components/InformationIcon";
+import { SecondFactorRequirement } from "@models/Methods";
 import Authenticated from "@views/LoginPortal/Authenticated";
 
 export enum State {
@@ -22,6 +23,7 @@ export interface Props {
     explanation: string;
     state: State;
     children: ReactNode;
+    secondFactorRequirement?: SecondFactorRequirement;
 
     onRegisterClick?: () => void;
     onSelectClick?: () => void;
@@ -40,7 +42,12 @@ const DefaultMethodContainer = function (props: Props) {
             stateClass = "state-already-authenticated";
             break;
         case State.NOT_REGISTERED:
-            container = <NotRegisteredContainer canRegister={props.onRegisterClick !== undefined} />;
+            container = (
+                <NotRegisteredContainer
+                    canRegister={props.onRegisterClick !== undefined}
+                    secondFactorRequirement={props.secondFactorRequirement ?? SecondFactorRequirement.Unknown}
+                />
+            );
             stateClass = "state-not-registered";
             break;
         case State.METHOD:
@@ -81,22 +88,38 @@ const DefaultMethodContainer = function (props: Props) {
 
 interface NotRegisteredContainerProps {
     readonly canRegister: boolean;
+    readonly secondFactorRequirement: SecondFactorRequirement;
 }
 
 function NotRegisteredContainer(props: NotRegisteredContainerProps) {
     const { t: translate } = useTranslation();
-    const infoText = props.canRegister
+
+    let requirementText: string | undefined;
+    let infoText = props.canRegister
         ? translate("Register your first device by clicking on the link below")
         : translate("Contact your administrator to register a device");
+
+    switch (props.secondFactorRequirement) {
+        case SecondFactorRequirement.Required:
+            requirementText = translate("The resource you're attempting to access requires two-factor authentication");
+            break;
+        case SecondFactorRequirement.NotRequired:
+            requirementText = translate("Two-factor authentication isn't required to continue");
+
+            if (props.canRegister) {
+                infoText = translate(
+                    "You can register a device now if you want to add a second factor to your account",
+                );
+            }
+            break;
+    }
 
     return (
         <Fragment>
             <div className="mb-4 flex basis-full justify-center">
                 <InformationIcon />
             </div>
-            <p className="text-[#5858ff]">
-                {translate("The resource you're attempting to access requires two-factor authentication")}
-            </p>
+            {requirementText ? <p className="text-[#5858ff]">{requirementText}</p> : null}
             <p className="text-[#5858ff]">{infoText}</p>
         </Fragment>
     );
