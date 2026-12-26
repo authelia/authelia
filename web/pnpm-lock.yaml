@@ -76,8 +76,8 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
       react-i18next:
-        specifier: 18.0.4
-        version: 18.0.4(@types/react@19.3.4)(@typescript/typescript6@6.0.2)(i18next@27.2.17(@typescript/typescript6@6.0.2))(react@19.3.1)
+        specifier: 18.0.5
+        version: 18.0.5(@types/react@19.3.4)(@typescript/typescript6@6.0.2)(i18next@27.2.17(@typescript/typescript6@6.0.2))(react@19.3.1)
       zxcvbn:
         specifier: 4.4.2
         version: 4.4.2
@@ -3326,8 +3326,8 @@ packages:
     peerDependencies:
       react: ^19.3.1
 
-  react-i18next@18.0.4:
-    resolution: {integrity: sha512-RxdUjIJJXFtPy1V431Nq3C8kyZ00X19QUDMrKio8BvsvzNS+D6AyIe2RdY3QVABf9r56yacqz5rTZq9uxW+dXw==}
+  react-i18next@18.0.5:
+    resolution: {integrity: sha512-XS4NF9IjE5BbQuRrK5kmcr+p3INDvUhOJZTYnrDx6R36onK61f142x9e3b/OmnAaD8c99n61fKe7guovi8Tjmg==}
     engines: {node: '>=22'}
     peerDependencies:
       '@types/react': '*'
@@ -7230,7 +7230,7 @@ snapshots:
       react: 19.3.1
       scheduler: 0.28.0
 
-  react-i18next@18.0.4(@types/react@19.3.4)(@typescript/typescript6@6.0.2)(i18next@27.2.17(@typescript/typescript6@6.0.2))(react@19.3.1):
+  react-i18next@18.0.5(@types/react@19.3.4)(@typescript/typescript6@6.0.2)(i18next@27.2.17(@typescript/typescript6@6.0.2))(react@19.3.1):
     dependencies:
       html-parse-stringify: 4.0.1
       i18next: 27.2.17(@typescript/typescript6@6.0.2)
