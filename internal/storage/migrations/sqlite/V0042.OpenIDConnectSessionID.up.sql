@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS oauth2_session_id_client (
     sid        CHAR(36)     NOT NULL,
     client_id  VARCHAR(255) NOT NULL,
     subject    VARCHAR(255) NOT NULL DEFAULT '',
+    issuer_url TEXT         NOT NULL,
     created_at TIMESTAMP NOT NULL
 );
 
