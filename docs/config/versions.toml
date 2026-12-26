@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Versioning
+#
+# This is only used when it's passed to Hugo, i.e. hugo --config config/versions.toml, and is merged with the
+# configuration in config/_default.
+#
+# The default version is the latest release and is served from the site root, see tool/versions for how its content is
+# produced. The vnext version is the working tree and is served from /vnext/. Version keys must be lowercase.
+defaultContentVersion = "v4.39"
+
+[versions."v4.39"]
+[versions.vnext]

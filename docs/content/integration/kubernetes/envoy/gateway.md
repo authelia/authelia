@@ -86,6 +86,17 @@ spec:
         - 'remote-email'
 ```
 
+{{< callout context="caution" title="Important: Custom Response Headers" icon="outline/alert-triangle" >}}
+The examples only remove the default `Remote-User`, `Remote-Groups`, `Remote-Name`, and `Remote-Email` headers sent by
+the client. If you configure any other header using the
+[headers](../../../configuration/miscellaneous/server-endpoints-authz.md#headers) option of the authz endpoint, you must
+also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
+it may trust it.
+
+With [Envoy Gateway] add each header to the `remove` list of the [ClientTrafficPolicy], and to the `headersToBackend`
+list of the [SecurityPolicy] so that the value from Authelia is forwarded to the backend.
+{{< /callout >}}
+
 This assumes [Envoy Gateway] receives connections directly from clients, for example via a `LoadBalancer` Service with
 `externalTrafficPolicy: Local`, or via the PROXY protocol using the `proxyProtocol` option of the
 [ClientTrafficPolicy]. You should not configure the `clientIPDetection` option of the [ClientTrafficPolicy] with this

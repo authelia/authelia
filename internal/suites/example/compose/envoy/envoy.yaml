@@ -91,6 +91,16 @@ static_resources:
                           route:
                             cluster: 'nginx-backend'
                 http_filters:
+                  # Remove the identity headers sent by the client. This filter must be before the ext_authz filter, as
+                  - name: 'envoy.filters.http.header_mutation'
+                    typed_config:
+                      '@type': 'type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation'
+                      mutations:
+                        request_mutations:
+                          - remove: 'remote-user'
+                          - remove: 'remote-groups'
+                          - remove: 'remote-name'
+                          - remove: 'remote-email'
                   - name: 'envoy.filters.http.ext_authz'
                     typed_config:
                       '@type': 'type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz'

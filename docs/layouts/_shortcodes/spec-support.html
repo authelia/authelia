@@ -1,5 +1,7 @@
-{{- /* Specification support pill for the OpenID Connect 1.0 support chart. Arg: level (certified|complete|partial|none). */ -}}
+{{- /* Specification support pill for the OpenID Connect 1.0 support chart. Args: level (certified|tested|complete|partial|coming|none), version (the version a coming specification is planned or being considered for, i.e. "v4.41.0"). */ -}}
 {{- $level := .Get "level" -}}
 {{- if eq $level "none" }}{{ $level = "spec-none" }}{{ end -}}
-{{- $titles := dict "certified" "OpenID Certified™" "complete" "Complete" "partial" "Partial" "spec-none" "None" -}}
-{{- partial "authelia/support-pill" (dict "level" $level "title" (index $titles $level)) -}}
+{{- $titles := dict "certified" "OpenID Certified™" "tested" "Passes the OpenID Foundation conformance suite in our automated tests. Not a certification." "complete" "Complete" "partial" "Partial" "coming" "Coming soon" "spec-none" "None" -}}
+{{- $title := index $titles $level -}}
+{{- with .Get "version" }}{{ $title = printf "%s, planned or being considered for %s" $title . }}{{ end -}}
+{{- partial "authelia/support-pill" (dict "level" $level "title" $title) -}}

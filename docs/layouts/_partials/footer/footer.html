@@ -9,12 +9,15 @@
           <a class="text-muted" href="{{ .URL | relURL }}">{{ .Name }}</a>
         </li>
         {{- else }}
-        <li class="list-inline-item dropup">
+        <li class="list-inline-item dropup au-menu-anchor">
           {{- $id := printf "%s-dropdown" (replace (.Name | lower) " " "-") }}
-          <button id="{{ $id }}" type="button" class="text-muted dropdown-toggle btn btn-link" href="#" role="button" data-bs-toggle="dropdown" data-bs-boundary="document" aria-expanded="false">
+          <button id="{{ $id }}" type="button" class="au-footer-toggle" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
             {{ .Name }}
+            <svg xmlns="http://www.w3.org/2000/svg" class="au-menu-chevron" width="14" height="14" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 15l6 -6l6 6"></path>
+            </svg>
           </button>
-          <ul class="dropdown-menu" aria-labelledby="{{ $id }}">
+          <ul class="dropdown-menu au-menu" aria-labelledby="{{ $id }}">
             {{- range .Children }}
             <li>
               <a class="dropdown-item" href="{{ .URL | relURL }}">{{ .Name }}</a>

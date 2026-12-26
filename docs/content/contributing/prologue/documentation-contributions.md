@@ -56,6 +56,14 @@ The following steps will allow you to run the website on the localhost and view 
 2. Visit [http://localhost:1313/](http://localhost:1313/) in your browser.
 3. Modify pages to see the effects live in your browser.
 
+The above only shows the documentation as it is in your working tree. The published website also has the documentation
+for the latest release, with the unreleased documentation being served from `/vnext/`. To run the website with both
+versions use the following command instead, which requires a [git] clone of the repository:
+
+```bash
+pnpm dev:versioning
+```
+
 ## Generators
 
 There are several documentation generators that exist.

@@ -18,6 +18,10 @@ a:has(> .au-pill) {
   text-decoration: none;
 }
 
+td:has(> .au-pill + sup) {
+  white-space: nowrap;
+}
+
 .au-pill-ok {
   color: var(--au-ok-ink);
   background: var(--au-ok-bg);
@@ -449,6 +453,20 @@ a:has(> .au-pill) {
   @include media-breakpoint-down(md) {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.au-pill-tested {
+  color: var(--au-ok-ink);
+  background: var(--au-ok-bg);
+  outline: 1px solid var(--au-ok-ink);
+  outline-offset: -1px;
+}
+
+.au-pill-coming {
+  color: var(--au-chip-ink);
+  background: transparent;
+  outline: 1px dashed var(--au-chip-ink);
+  outline-offset: -1px;
 }
 
 .au-pill-certified {

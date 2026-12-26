@@ -13,7 +13,7 @@
         Fortunately Authelia has implemented an escape hatch that works for most clients which don't properly support <a href="https://openid.net/specs/openid-connect-core-1_0.html" target="_blank">OpenID Connect 1.0</a>.
         This requires additional configuration to that which is described above.
         You can read more about this in the
-        <a href="/integration/openid-connect/openid-connect-1.0-claims/#restore-functionality-prior-to-claims-parameter">OpenID Connect 1.0 Claims Guide</a>.
+        <a href="{{ partial "authelia/version-url" "/integration/openid-connect/openid-connect-1.0-claims/#restore-functionality-prior-to-claims-parameter" }}">OpenID Connect 1.0 Claims Guide</a>.
       </p>
       <p>Clients are required to operate under the assumption that claims requested by scope values are
         available by using the Access Token (the scope is granted and issued to the Access Token) at the UserInfo

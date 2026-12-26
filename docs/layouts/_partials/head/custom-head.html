@@ -1,5 +1,16 @@
 <!-- Custom head -->
+{{ if not site.Version.IsDefault -}}
+<meta name="robots" content="noindex, follow">
+{{ end -}}
 {{ if site.Params.add_ons.docSearch -}}
+{{/* The documentation versions the page belongs to, which the DocSearch crawler indexes as the version facet. A page
+     which is not versioned belongs to all of them, so it is found from every version. */}}
+{{ $versions := slice site.Version.Name -}}
+{{ if not (partial "authelia/is-versioned" .) -}}
+{{ $versions = slice -}}
+{{ range hugo.Sites }}{{ $versions = $versions | append .Version.Name }}{{ end -}}
+{{ end -}}
+<meta name="docsearch:version" content="{{ delimit $versions "," }}">
 {{/* @docsearch/css is compiled output, not Sass source. Link the modal bundle through the asset
      pipeline instead of importing it into scss/app.scss. head/custom-head renders after
      head/stylesheet, so the cascade order matches the @import this replaced. */}}

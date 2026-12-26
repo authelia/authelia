@@ -77,6 +77,34 @@
   border-radius: var(--au-radius-pill);
 }
 
+.au-hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--au-space-2);
+}
+
+.au-hero-news {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--au-space-1);
+  padding: var(--au-space-1) var(--au-space-3);
+  font-size: var(--au-text-sm);
+  font-weight: 600;
+  color: var(--au-link);
+  text-decoration: none;
+  border: 1px solid var(--au-ghost-border);
+  border-radius: var(--au-radius-pill);
+
+  &:hover,
+  &:focus-visible {
+    background: var(--au-hover);
+  }
+
+  .svg-inline {
+    margin: 0;
+  }
+}
+
 .au-hero-lead {
   max-width: 600px;
   margin: 0 0 var(--au-space-8);
@@ -562,6 +590,93 @@
       margin-top: var(--au-space-2);
     }
   }
+}
+
+.au-agents-wrap {
+  padding-bottom: var(--au-space-4);
+  scroll-margin-top: 80px;
+}
+
+.au-agents {
+  padding: var(--au-space-8);
+  background: var(--au-card);
+  border: 1px solid var(--au-chip-border);
+  border-radius: var(--au-radius-lg);
+
+  h2 {
+    margin: 0;
+    font-size: var(--au-text-3xl);
+    color: var(--au-heading);
+  }
+
+  h3 {
+    margin: 0 0 var(--au-space-1);
+    font-size: var(--au-text-xl);
+    color: var(--au-heading);
+  }
+
+  p {
+    margin: 0;
+    font-size: var(--au-text-base);
+    color: var(--au-muted);
+  }
+
+  .au-feature-version {
+    position: static;
+  }
+
+  .svg-inline {
+    margin: 0;
+  }
+}
+
+.au-agents-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--au-space-4) var(--au-space-8);
+}
+
+.au-agents .au-agents-link {
+  font-size: var(--au-text-base);
+  font-weight: 600;
+  color: #fff;
+  background: #2a73cc;
+  border-color: #2a73cc;
+  border-radius: var(--au-radius-md);
+
+  &:hover,
+  &:focus-visible {
+    color: #fff;
+    background: #2464b3;
+    border-color: #2464b3;
+  }
+}
+
+.au-agents-text {
+  flex: 1 1 320px;
+}
+
+.au-agents-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--au-space-2) var(--au-space-3);
+  margin-bottom: var(--au-space-1);
+}
+
+.au-agents-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--au-space-6) var(--au-space-8);
+  margin: var(--au-space-6) 0;
+}
+
+.au-agents .au-agents-note {
+  padding-top: var(--au-space-4);
+  font-size: var(--au-text-md);
+  border-top: 1px solid var(--au-border);
 }
 
 .au-certified-wrap {

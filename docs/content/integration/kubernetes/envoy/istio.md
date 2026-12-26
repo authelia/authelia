@@ -200,6 +200,18 @@ spec:
                 - remove: 'remote-email'
 ```
 
+{{< callout context="caution" title="Important: Custom Response Headers" icon="outline/alert-triangle" >}}
+The examples only remove the default `Remote-User`, `Remote-Groups`, `Remote-Name`, and `Remote-Email` headers sent by
+the client. If you configure any other header using the
+[headers](../../../configuration/miscellaneous/server-endpoints-authz.md#headers) option of the authz endpoint, you must
+also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
+it may trust it.
+
+With Istio add a `remove` entry for each header to the `request_mutations` of the [EnvoyFilter]. The
+`headersToUpstreamOnAllow` in the examples forward every header from Authelia which starts with `remote-` or
+`authelia-`, and you must add any other header to it so that the value from Authelia is forwarded to the backend.
+{{< /callout >}}
+
 Use the same namespace and labels as the [Authorization Policy](#authorization-policy). Istio recommends checking each
 [EnvoyFilter] when upgrading. You can do this by sending a request with a `Remote-User` header to a domain with the
 `bypass` policy and confirming the backend does not receive it.

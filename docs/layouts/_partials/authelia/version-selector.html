@@ -1,0 +1,41 @@
+{{- /*
+Renders the documentation version selector beside the site title, which is only rendered for a page in a versioned
+section.
+
+@context {page} The page currently being rendered.
+*/ -}}
+{{- $page := . -}}
+{{- if partial "authelia/is-versioned" $page -}}
+<div class="dropdown au-menu-anchor au-version">
+  <button class="au-version-toggle" id="au-version" type="button" data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false" aria-label="Documentation version">
+    <span class="au-version-current">{{ partial "authelia/version-label" site }}</span>
+    <svg xmlns="http://www.w3.org/2000/svg" class="au-menu-chevron" width="14" height="14" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M6 9l6 6l6 -6"></path>
+    </svg>
+  </button>
+  <ul class="dropdown-menu au-menu" aria-labelledby="au-version">
+    {{- /* The latest release first, then the unreleased version, then the other releases from the newest to the oldest. */ -}}
+    {{- $latest := where hugo.Sites "Version.IsDefault" true -}}
+    {{- $others := where hugo.Sites "Version.IsDefault" false -}}
+    {{- range $latest | append (where $others "Version.Name" "vnext") | append (where $others "Version.Name" "ne" "vnext") -}}
+    {{- $current := eq .Version.Name site.Version.Name -}}
+    {{- $counterpart := partial "authelia/version-counterpart" (dict "page" $page "site" .) -}}
+    {{- if or $current $counterpart }}
+    <li>
+      {{ if $current }}<span class="dropdown-item current" aria-current="true">{{ else }}<a class="dropdown-item" href="{{ $counterpart.RelPermalink }}">{{ end }}
+        <svg xmlns="http://www.w3.org/2000/svg" class="au-menu-check" width="16" height="16" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12l5 5l10 -10"></path>
+        </svg>
+        {{ partial "authelia/version-label" . }}
+        {{- if .Version.IsDefault }}
+        <span class="au-menu-tag">Latest</span>
+        {{- else if eq .Version.Name "vnext" }}
+        <span class="au-menu-tag unreleased">Unreleased</span>
+        {{- end }}
+      {{ if $current }}</span>{{ else }}</a>{{ end }}
+    </li>
+    {{- end }}
+    {{- end }}
+  </ul>
+</div>
+{{- end -}}

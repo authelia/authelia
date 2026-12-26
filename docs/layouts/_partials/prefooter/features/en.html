@@ -28,7 +28,7 @@
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/users-group" "id" "feature-users-group" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
           {{ partial "authelia/feature-version.html" "4.40" }}
           <h4>External Sign In</h4>
-          <p>Let existing users sign in with an account they already have at <a href="./integration/external-identity/introduction/">GitHub, GitLab, Discord, Plex</a>, or another OpenID Connect 1.0 provider.</p>
+          <p>Let existing users sign in with an account they already have at <a href="{{ partial "authelia/feature-url" "/integration/external-identity/introduction/" }}">GitHub, GitLab, Discord, Plex</a>, or another OpenID Connect 1.0 provider.</p>
         </div>
         <div class="au-feature">
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/mail-forward" "id" "feature-mail-forward" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
@@ -67,7 +67,7 @@
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/robot" "id" "feature-robot" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
           {{ partial "authelia/feature-version.html" "4.40" }}
           <h4>AI Agents</h4>
-          <p>Let agents act for your users without sharing passwords. Agents swap their own tokens for <a href="./integration/openid-connect/oauth-2.0-token-exchange/#the-ai-agent-pattern">narrower ones</a> with OAuth 2.0 Token Exchange.</p>
+          <p>Let agents act for your users without sharing passwords. Agents swap their own tokens for <a href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-token-exchange/#the-ai-agent-pattern" }}">narrower ones</a> with OAuth 2.0 Token Exchange.</p>
         </div>
         <div class="au-feature">
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/building-bank" "id" "feature-building-bank" "width" "20" "height" "20" "aria-hidden" "true") }}</div>

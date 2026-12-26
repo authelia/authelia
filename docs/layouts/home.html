@@ -1,10 +1,14 @@
 {{ define "main" }}
-{{- $version := split hugo.Data.misc.latest "." -}}
+{{- $version := split (partialCached "authelia/data" site site.Version.Name).misc.latest "." -}}
 <section class="au-hero">
   <div class="au-hero-ring" aria-hidden="true"></div>
   <div class="au-hero-inner container-xl">
     <div class="au-hero-text">
-      <span class="au-eyebrow"><span class="au-eyebrow-version">v{{ index $version 0 }}.{{ index $version 1 }}</span>OpenID Certified™ provider</span>
+      <div class="au-hero-tags">
+        <span class="au-eyebrow"><span class="au-eyebrow-version">v{{ index $version 0 }}.{{ index $version 1 }}</span>OpenID Certified™ provider</span>
+        <a class="au-hero-news" href="#ai-agents">{{ if partial "authelia/is-released" "4.40" }}New{{ else }}Coming{{ end }} in v4.40: secure access for AI agents
+          {{ partial "inline-svg" (dict "src" "outline/arrow-down" "id" "hero-news-arrow" "width" "14" "height" "14" "aria-hidden" "true") }}</a>
+      </div>
       <h1>{{ site.Params.heroTitle | default .Title }}</h1>
       <p class="au-hero-lead">{{ (.Site.Params.lead | default .Params.lead) | safeHTML }}</p>
       <div class="au-hero-actions">
@@ -16,7 +20,7 @@
         <span><b>Apache 2.0</b> licensed</span>
         <span><b>&lt; 20 MB</b> container</span>
         <span><b>~30 MB</b> memory</span>
-        <a href="https://github.com/authelia/authelia">GitHub v{{ hugo.Data.misc.latest }}</a>
+        <a href="https://github.com/authelia/authelia">GitHub v{{ (partialCached "authelia/data" site site.Version.Name).misc.latest }}</a>
       </div>
     </div>
     <div class="au-hero-visual">
@@ -56,6 +60,7 @@
 {{ define "sidebar-prefooter" }}
 {{ if eq $.Site.Language.Label "English" }}
 {{ partial "prefooter/features/en.html" . -}}
+{{ partial "prefooter/agents/en.html" . -}}
 {{ partial "prefooter/certified/en.html" . -}}
 {{ end }}
 {{ end }}

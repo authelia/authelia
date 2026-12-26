@@ -192,6 +192,18 @@ request, which results in the client seeing the body of the response rather than
 was fixed in [Envoy] 1.37.1, and you should not use 1.37.0 with Authelia.
 {{< /callout >}}
 
+{{< callout context="caution" title="Important: Custom Response Headers" icon="outline/alert-triangle" >}}
+The examples only remove the default `Remote-User`, `Remote-Groups`, `Remote-Name`, and `Remote-Email` headers sent by
+the client. If you configure any other header using the
+[headers](../../configuration/miscellaneous/server-endpoints-authz.md#headers) option of the authz endpoint, you must
+also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
+it may trust it.
+
+With [Envoy] add a `remove` entry for each header to the `request_mutations` of the `header_mutation` filter. The
+`allowed_upstream_headers` in the example forward every header from Authelia which starts with `remote-` or `authelia-`,
+and you must add any other header to it so that the value from Authelia is forwarded to the backend.
+{{< /callout >}}
+
 [external authorization]: https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/http/ext_authz/v3/ext_authz.proto.html#extensions-filters-http-ext-authz-v3-extauthz
 
 ```yaml {title="compose.yaml"}

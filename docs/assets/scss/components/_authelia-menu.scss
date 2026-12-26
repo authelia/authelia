@@ -1,0 +1,95 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// The menus of the version selector and the footer.
+//
+// Doks flattens and recolors every dropdown menu on a small viewport and in the dark color mode. Those rules are specific
+// enough to need the :not(), the repeated class, and the !important.
+.au-menu-anchor.au-menu-anchor:not(#ai-dropdown) > .dropdown-menu.au-menu {
+  position: absolute;
+  width: auto;
+  max-width: calc(100vw - #{2 * $spacer});
+  padding: var(--au-space-1-5) !important;
+  margin: 0;
+  font-size: var(--au-text-md);
+  background: var(--au-menu-bg) !important;
+  border: 1px solid var(--au-menu-border) !important;
+  border-radius: var(--au-radius-lg) !important;
+  box-shadow:
+    0 12px 32px -8px var(--au-shadow),
+    0 2px 6px var(--au-shadow) !important;
+
+  > li {
+    margin: 0;
+  }
+
+  .dropdown-item {
+    display: flex;
+    gap: var(--au-space-2);
+    align-items: center;
+    padding: var(--au-space-1-5) var(--au-space-2);
+    margin: 0;
+    font-size: var(--au-text-md);
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--au-ink);
+    background: none;
+    border-radius: var(--au-radius-md);
+  }
+
+  a.dropdown-item:hover,
+  a.dropdown-item:focus-visible {
+    color: var(--au-ink);
+    background: var(--au-menu-hover);
+  }
+
+  a.dropdown-item:focus-visible {
+    outline: 2px solid var(--au-link);
+    outline-offset: -2px;
+  }
+
+  .dropdown-item.current {
+    font-weight: 600;
+    color: var(--au-link);
+  }
+}
+
+.au-menu-chevron {
+  flex: none;
+  transition: transform 0.15s;
+
+  .show > & {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.au-menu-check {
+  flex: none;
+  visibility: hidden;
+
+  .current > & {
+    visibility: visible;
+  }
+}
+
+.au-menu-tag {
+  padding: 1px var(--au-space-2);
+  margin-left: auto;
+  font-size: var(--au-text-xs);
+  font-weight: 500;
+  color: var(--au-ok-ink);
+  background: var(--au-ok-bg);
+  border-radius: var(--au-radius-pill);
+
+  &.unreleased {
+    color: var(--au-partial-ink);
+    background: var(--au-partial-bg);
+  }
+}

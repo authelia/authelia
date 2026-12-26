@@ -23,7 +23,7 @@ const scriptRules = {
 
 export default [
   {
-    ignores: ["public/", "resources/", "content/reference/cli/", "hugo_stats.json", "test-results-*.json"],
+    ignores: ["public/", "resources/", ".versions/", "content/reference/cli/", "hugo_stats.json", "test-results-*.json"],
   },
   {
     files: ["**/*.md"],

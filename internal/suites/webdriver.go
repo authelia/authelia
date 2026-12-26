@@ -609,10 +609,12 @@ func (rs *RodSession) WaitElementsLocatedByID(t *testing.T, page *rod.Page, cssS
 
 // WaitForVisualStable blocks until document.fonts.ready resolves and all in-flight images
 // have settled. Used as the sync point for visual snapshot tests so layouts don't shift
-// mid-capture due to a late font swap or image load.
+// mid-capture due to a late font swap or image load. Lazy images are loaded eagerly, as one which
+// is outside of the viewport otherwise never settles.
 func (rs *RodSession) WaitForVisualStable(t *testing.T, page *rod.Page) {
 	_, err := page.Eval(`async () => {
 		await document.fonts.ready;
+		document.querySelectorAll('img[loading="lazy"]').forEach(img => { img.loading = 'eager'; });
 		await Promise.all(
 			Array.from(document.images).map(img =>
 				img.complete ? null : new Promise(resolve => {

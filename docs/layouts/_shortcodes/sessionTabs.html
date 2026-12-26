@@ -1,0 +1,29 @@
+{{- /*
+Only used by the documentation of releases prior to v4.40, which is built with these layouts. See tool/versions.
+*/ -}}
+<!--
+  Based on: https://github.com/alex-shpak/hugo-book/blob/master/layouts/shortcodes/tabs.html
+-->
+
+{{ if .Inner }}{{ end }}
+{{ $group := printf "session-tabs-%s" (.Get 0) }}
+{{ .Page.Store.Add "sessionTabs" 1 }}
+{{ $id := printf "session-%d" (.Page.Store.Get "sessionTabs") }}
+
+<nav>
+  <div class="nav nav-tabs" role="tablist" aria-label="{{ .Get 0 }}">
+    {{ range $index, $tab := .Scratch.Get $group -}}
+    <button class="nav-link{{ if not $index }} active{{ end }}" id="{{ printf "%s-%d" $id $index }}-tab" data-bs-toggle="tab" data-bs-target="#{{ printf "%s-%d" $id $index }}" type="button" role="tab" aria-controls="{{ printf "%s-%d" $id $index }}" aria-selected="{{ if not $index }}true{{ else }}false{{ end }}">
+    {{ $tab.Name -}}
+    </button>
+    {{ end -}}
+  </div>
+</nav>
+
+<div class="tab-content">
+  {{ range $index, $tab := .Scratch.Get $group -}}
+  <div class="tab-pane fade{{ if not $index }} show active{{ end }}" id="{{ printf "%s-%d" $id $index }}" role="tabpanel" aria-labelledby="{{ printf "%s-%d" $id $index }}-tab" tabindex="0">
+  {{ .Content | $.Page.RenderString -}}
+</div>
+{{ end -}}
+</div>

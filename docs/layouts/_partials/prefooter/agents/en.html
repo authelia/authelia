@@ -1,0 +1,34 @@
+<section class="au-agents-wrap" id="ai-agents">
+  <div class="container-xl">
+    <div class="au-agents">
+      <div class="au-agents-head">
+        <div class="au-agents-text">
+          <div class="au-agents-title">
+            <h2>Give AI agents access, not passwords</h2>
+            {{ partial "authelia/feature-version.html" "4.40" }}
+          </div>
+          <p>Agents act for your users with their own tokens, under the same policies as everything else you run.</p>
+        </div>
+        <a class="btn au-agents-link" href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-token-exchange/#the-ai-agent-pattern" }}" role="button">Read the agent guide</a>
+      </div>
+      <div class="au-agents-grid">
+        <div>
+          <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/arrows-exchange" "id" "agents-exchange" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
+          <h3>Only the access it needs</h3>
+          <p>An agent swaps its token for a narrower one, limited to the API and scopes for the job, with <a href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-token-exchange/" }}">Token Exchange</a>.</p>
+        </div>
+        <div>
+          <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/key" "id" "agents-key" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
+          <h3>Tokens tied to the agent</h3>
+          <p>Bind tokens to the agent's own key with <a href="{{ partial "authelia/feature-url" "/configuration/identity-providers/openid-connect/provider/#dpop" }}">DPoP</a> or <a href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding/" }}">mutual TLS</a>, so a stolen token is no use without it.</p>
+        </div>
+        <div>
+          <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/world" "id" "agents-world" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
+          <h3>Access beyond your walls</h3>
+          <p>Reach services with their own authorization server, without another redirect, through <a href="{{ partial "authelia/feature-url" "/configuration/identity-providers/openid-connect/clients/#identity-assertion-jwt-authorization-grant" }}">connections you approve</a>.</p>
+        </div>
+      </div>
+      <p class="au-agents-note">Built on OAuth 2.0, with protections OAuth 2.1 is standardizing, such as PKCE.</p>
+    </div>
+  </div>
+</section>

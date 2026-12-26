@@ -195,6 +195,18 @@ With this configuration you can protect your virtual hosts with Authelia, by fol
        server heimdall heimdall:443 ssl verify none
    ```
 
+{{< callout context="caution" title="Important: Custom Response Headers" icon="outline/alert-triangle" >}}
+The examples only remove the default `Remote-User`, `Remote-Groups`, `Remote-Name`, and `Remote-Email` headers sent by
+the client. If you configure any other header using the
+[headers](../../configuration/miscellaneous/server-endpoints-authz.md#headers) option of the authz endpoint, you must
+also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
+it may trust it.
+
+With [HAProxy] add a `http-request del-header` line for each header before the `lua.auth-intercept` line, and add the
+header to the list of headers in the `lua.auth-intercept` line so that the value from Authelia is forwarded to the
+backend.
+{{< /callout >}}
+
 ### Common
 
 ```text {title="trusted_proxies.src.acl"}

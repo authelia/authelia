@@ -1,7 +1,7 @@
 {{- /* Client guide header: logo or lettered tile on the category color, the title, and protocol, flow and tested version chips (grouped versions get a row per group). */ -}}
 {{- $client := .Params.client -}}
 {{- $color := "#3F51B4" -}}
-{{- range hugo.Data.clients.categories -}}
+{{- range (partialCached "authelia/data" site site.Version.Name).clients.categories -}}
   {{- if eq .name $client.category }}{{ $color = .color }}{{ end -}}
 {{- end -}}
 {{- $initial := upper (substr (replaceRE `[^A-Za-z0-9]` "" .Title) 0 1) -}}

@@ -1,0 +1,73 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// The documentation version selector, which sits beside the site title on the navigation bar.
+.au-version {
+  position: relative;
+  flex: 0 0 auto;
+  margin-right: auto;
+  margin-left: var(--au-space-3);
+
+  .au-menu {
+    top: calc(100% + var(--au-space-2));
+    left: 0;
+    min-width: 13rem;
+  }
+
+  // There is not enough room to the right of the button on the narrowest viewports.
+  @include media-breakpoint-down(sm) {
+    .au-menu {
+      left: calc(-1 * var(--au-space-4));
+    }
+  }
+}
+
+// The navigation bar is dark in both color modes.
+.au-version-toggle {
+  display: inline-flex;
+  gap: var(--au-space-1-5);
+  align-items: center;
+  padding: var(--au-space-1) var(--au-space-2);
+  font-size: var(--au-text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--au-radius-md);
+
+  &:hover,
+  &:focus-visible,
+  &.show {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+}
+
+.au-brand:has(+ .au-version) {
+  margin-right: 0;
+}
+
+@include media-breakpoint-up(xl) {
+  .au-version {
+    margin-right: var(--au-space-6);
+  }
+}
+
+// The navigation bar has no room for the selector on the narrowest viewports that show it in full, so the search
+// becomes a button with no text.
+@media (min-width: map-get($grid-breakpoints, xl)) and (max-width: 1399.98px) {
+  .au-navbar:has(.au-version) .au-search {
+    width: auto;
+
+    span,
+    kbd {
+      display: none;
+    }
+  }
+}

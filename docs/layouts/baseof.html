@@ -1,5 +1,20 @@
 {{- /* The docs pages and the client directory have a sidebar before the content, so their templates place the main landmark. */ -}}
 {{- $ownMain := or (and .IsPage (not (in (slice "blog" "legal") .Type))) (eq .Layout "clients") -}}
+{{- if and .IsHome (not site.Version.IsDefault) -}}
+{{- /* Only the default documentation version has a home page, the others redirect to their documentation. */ -}}
+{{- $target := (index (where hugo.Sites "Version.IsDefault" true) 0).Home -}}
+{{- with site.GetPage "/configuration/prologue/introduction" }}{{ $target = . }}{{ end -}}
+<!doctype html>
+<html lang="{{ .Site.Language.Locale | default "en" }}">
+  <head>
+    <meta charset="utf-8">
+    <title>{{ $target.Permalink }}</title>
+    <link rel="canonical" href="{{ $target.Permalink }}">
+    <meta name="robots" content="noindex">
+    <meta http-equiv="refresh" content="0; url={{ $target.RelPermalink }}">
+  </head>
+</html>
+{{- else -}}
 <!doctype html>
 <html lang="{{ .Site.Language.Locale | default "en" }}" data-bs-theme="{{ site.Params.doks.colorMode | default "auto" }}">
   {{ partial "head/head" . }}
@@ -27,3 +42,4 @@
     {{ partial "footer/script-footer" . }}
   </body>
 </html>
+{{- end -}}

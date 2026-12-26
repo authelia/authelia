@@ -88,6 +88,10 @@ func (s *EnvoySuite) TestShouldNotTrustForgedForwardedHeaders() {
 	s.Equal([]string{"https"}, body.Headers[fasthttp.HeaderXForwardedProto])
 }
 
+func (s *EnvoySuite) TestShouldRemoveForgedRemoteHeaders() {
+	verifyForgedRemoteHeadersRemoved(s.T())
+}
+
 func TestEnvoySuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

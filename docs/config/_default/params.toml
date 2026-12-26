@@ -26,6 +26,10 @@ mainSections = ["overview", "configuration", "integration", "contributing", "roa
 [add_ons]
   docSearch = true # false (default) or true
 
+  # Only show search results from the documentation version being viewed. This requires that the DocSearch crawler has
+  # indexed the docsearch:version meta tag as the version facet, without that every search returns nothing.
+  docSearchVersions = false
+
 # Doks (@thulite/doks-core)
 [doks]
   # Color mode

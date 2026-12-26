@@ -1,0 +1,23 @@
+{{- /*
+Returns the page to send a reader to when they switch to another documentation version: the same page when it exists in
+that version, otherwise the introduction to the same section, otherwise nothing.
+
+@param {page} page  The page currently being rendered.
+@param {site} site  The site of the version to switch to.
+
+@returns {page}
+*/ -}}
+{{- $page := .page -}}
+{{- $site := .site -}}
+{{- $counterpart := false -}}
+{{- range $page.Rotate "version" -}}
+  {{- if eq .Site.Version.Name $site.Version.Name }}{{ $counterpart = . }}{{ end -}}
+{{- end -}}
+{{- if and (not $counterpart) $page.Section -}}
+  {{- with $site.GetPage (printf "/%s/prologue/introduction" $page.Section) -}}
+    {{- $counterpart = . -}}
+  {{- else -}}
+    {{- with $site.GetPage (printf "/%s" $page.Section) }}{{ $counterpart = . }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- return $counterpart -}}

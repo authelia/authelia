@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Generates the content of the release documentation version.
+#
+# The site is built as two Hugo versions:
+#
+#   vnext    the working tree as it is, i.e. everything including unreleased features.
+#   release  the latest tag of the default content version, plus every commit since that tag until the first feature.
+#
+# The first feature after the tag starts the development of the next minor version, whether or not it has documentation.
+# It and every commit after it, regardless of the type, is only in vnext until the next release.
+#
+# Only the paths in VERSIONED_PATHS are versioned. A change is applied file by file, and a file which does not apply
+# cleanly is left alone.
+#
+# Usage: tool/versions [--force] [--verbose]
+
+set -euo pipefail
+
+VERSIONED_PATHS=(docs/content/configuration docs/content/integration docs/data)
+FEATURE_REGEX='^feat(\([^)]*\))?!?:'
+
+FORCE=false
+VERBOSE=false
+
+for arg in "$@"; do
+  case "${arg}" in
+    --force) FORCE=true ;;
+    --verbose) VERBOSE=true ;;
+    *) echo "versions: unknown argument '${arg}'" >&2; exit 2 ;;
+  esac
+done
+
+DOCS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(git -C "${DOCS}" rev-parse --show-toplevel)"
+OUT="${DOCS}/.versions/release"
+STAMP="${DOCS}/.versions/release.stamp"
+
+VERSION="$(sed -n 's/^defaultContentVersion *= *"\(.*\)"/\1/p' "${DOCS}/config/versions.toml")"
+
+if [[ -z "${VERSION}" ]]; then
+  echo "versions: defaultContentVersion is not set in config/versions.toml" >&2
+  exit 1
+fi
+
+cd "${ROOT}"
+
+git config core.quotepath false
+
+find_tag() {
+  git describe --tags --abbrev=0 --match "${VERSION}.*" HEAD 2>/dev/null
+}
+
+# Netlify reuses its clone between builds without fetching new tags, which would leave this using an older release.
+if [[ "${NETLIFY:-}" == "true" ]]; then
+  git fetch --quiet --tags origin || echo "versions: unable to refresh the tags, using the existing ones" >&2
+fi
+
+if ! TAG="$(find_tag)"; then
+  echo "versions: no ${VERSION}.* tag is reachable, fetching tags and history"
+
+  if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+    git fetch --quiet --tags --unshallow origin || true
+  else
+    git fetch --quiet --tags origin || true
+  fi
+
+  if ! TAG="$(find_tag)"; then
+    echo "versions: no ${VERSION}.* tag is reachable from HEAD" >&2
+    exit 1
+  fi
+fi
+
+HEAD_SHA="$(git rev-parse HEAD)"
+
+# The commits since the tag, oldest first, which are before the first feature.
+CUTOFF=""
+COMMITS=()
+
+while IFS=$'\t' read -r sha subject; do
+  if [[ "${subject}" =~ ${FEATURE_REGEX} ]]; then
+    CUTOFF="${sha:0:9} ${subject}"
+    break
+  fi
+
+  COMMITS+=("${sha}")
+done < <(git log --reverse --topo-order --no-merges --format='%H%x09%s' "${TAG}..HEAD")
+STAMP_VALUE="${TAG} ${HEAD_SHA} ${VERSIONED_PATHS[*]} $(git hash-object "${DOCS}/tool/versions")"
+
+if [[ "${FORCE}" == "false" && -d "${OUT}" && -f "${STAMP}" && "$(cat "${STAMP}")" == "${STAMP_VALUE}" ]]; then
+  echo "versions: ${VERSION} is up to date (${TAG} + commits before the first feature)"
+  exit 0
+fi
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "${TMP}"' EXIT
+
+# A blobless clone, which is what Netlify uses, downloads the content of each file in a separate request when it's first
+# needed. Download everything which is needed below in a single request instead, as there are over a thousand.
+PROMISOR="$(git config --get-regexp '^remote\..*\.promisor$' '^true$' | sed -n '1s/^remote\.\(.*\)\.promisor .*/\1/p' || true)"
+
+if [[ -n "${PROMISOR}" ]]; then
+  {
+    git ls-tree -r "${TAG}" -- "${VERSIONED_PATHS[@]}" | awk '$2 == "blob" { print $3 }'
+    git log --no-merges --format= --raw --no-abbrev --no-renames "${TAG}..HEAD" -- "${VERSIONED_PATHS[@]}" | awk '/^:/ { print $3; print $4 }'
+  } | grep -v '^0*$' | sort -u > "${TMP}/blobs"
+
+  echo "versions: downloading the content of $(wc -l < "${TMP}/blobs") files from ${PROMISOR}"
+
+  git -c fetch.negotiationAlgorithm=noop fetch --quiet --no-tags --no-write-fetch-head --recurse-submodules=no \
+    --filter=blob:none --stdin "${PROMISOR}" < "${TMP}/blobs" ||
+    echo "versions: unable to download the files in a single request, continuing with a request for each" >&2
+fi
+
+rm -rf "${OUT}" "${STAMP}"
+mkdir -p "${OUT}"
+
+# A private index and work tree: the repository's own index and working tree are never touched.
+GIT_DIR="$(git rev-parse --absolute-git-dir)"
+
+export GIT_DIR
+export GIT_INDEX_FILE="${TMP}/index"
+export GIT_WORK_TREE="${OUT}"
+
+cd "${OUT}"
+
+git read-tree "${TAG}"
+git ls-files -z -- "${VERSIONED_PATHS[@]}" | git checkout-index -u -z --stdin
+
+# The time of the last commit to change each file, which becomes its modification time as Hugo has no git information
+# for generated files.
+declare -A mtimes
+
+while IFS=$'\t' read -r time file; do
+  mtimes["${file}"]="${time}"
+done < <(git log --format='@%ct' --name-only --no-renames "${TAG}" -- "${VERSIONED_PATHS[@]}" | awk '/^@/ { time = substr($0, 2); next } NF && !($0 in seen) { seen[$0] = 1; print time "\t" $0 }')
+
+applied=0
+partial=0
+skipped=0
+commits=0
+
+for sha in "${COMMITS[@]}"; do
+  if git diff --quiet "${sha}^" "${sha}" -- "${VERSIONED_PATHS[@]}"; then
+    continue
+  fi
+
+  subject="$(git log -1 --format=%s "${sha}")"
+  time="$(git log -1 --format=%ct "${sha}")"
+  commits=$((commits + 1))
+
+  while IFS= read -r -d '' file; do
+    cp "${GIT_INDEX_FILE}" "${TMP}/index.bak"
+
+    git diff --binary --full-index --no-renames "${sha}^" "${sha}" -- "${file}" > "${TMP}/patch"
+
+    if git apply --3way --whitespace=nowarn "${TMP}/patch" >/dev/null 2>&1; then
+      applied=$((applied + 1))
+      mtimes["${file}"]="${time}"
+      continue
+    fi
+
+    # Restore the file to how it was before the attempt.
+    cp "${TMP}/index.bak" "${GIT_INDEX_FILE}"
+
+    if git ls-files --error-unmatch -- "${file}" >/dev/null 2>&1; then
+      git checkout-index -u -f -- "${file}"
+    else
+      rm -f "${OUT}/${file}"
+    fi
+
+    # Apply the hunks which do apply. The rest amend text which only exists in unreleased documentation.
+    if [[ -f "${OUT}/${file}" ]] && git apply --reject --whitespace=nowarn "${TMP}/patch" >/dev/null 2>&1 || [[ -f "${OUT}/${file}.rej" ]]; then
+      if [[ -f "${OUT}/${file}" ]] && ! git diff --quiet -- "${file}"; then
+        partial=$((partial + 1))
+        mtimes["${file}"]="${time}"
+
+        if [[ "${VERBOSE}" == "true" ]]; then
+          echo "versions: partial ${file} from ${sha:0:9} ${subject}"
+        fi
+      else
+        skipped=$((skipped + 1))
+
+        if [[ "${VERBOSE}" == "true" ]]; then
+          echo "versions: skipped ${file} from ${sha:0:9} ${subject}"
+        fi
+      fi
+
+      rm -f "${OUT}/${file}.rej" "${OUT}/${file}.orig"
+
+      if [[ -f "${OUT}/${file}" ]]; then
+        git update-index --add -- "${file}"
+      fi
+    else
+      skipped=$((skipped + 1))
+
+      if [[ "${VERBOSE}" == "true" ]]; then
+        echo "versions: skipped ${file} from ${sha:0:9} ${subject}"
+      fi
+    fi
+  done < <(git diff --name-only -z --no-renames "${sha}^" "${sha}" -- "${VERSIONED_PATHS[@]}")
+done
+
+for file in "${!mtimes[@]}"; do
+  if [[ -f "${OUT}/${file}" ]]; then
+    touch -d "@${mtimes[${file}]}" "${OUT}/${file}"
+  fi
+done
+
+echo "${STAMP_VALUE}" > "${STAMP}"
+
+echo "versions: ${VERSION} is ${TAG} + ${commits} documentation commits before the first feature: ${applied} file changes applied, ${partial} partially applied, ${skipped} skipped (run with --verbose to list them)"
+
+if [[ -n "${CUTOFF}" ]]; then
+  echo "versions: everything from ${CUTOFF} is only in vnext"
+fi

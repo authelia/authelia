@@ -6,10 +6,11 @@
   "license": "Apache-2.0",
   "scripts": {
     "create": "hugo new",
-    "dev": "hugo server --disableFastRender --noHTTPCache",
-    "ci": "hugo server --disableFastRender --noHTTPCache --disableLiveReload",
+    "dev": "hugo server --renderToMemory --disableFastRender --noHTTPCache",
+    "dev:versioning": "./tool/versions && hugo server --config config/versions.toml --disableFastRender --noHTTPCache",
+    "ci": "./tool/versions && hugo server --config config/versions.toml --disableFastRender --noHTTPCache --disableLiveReload",
     "lint": "eslint --format visualstudio --no-warn-ignored --fix",
-    "build": "hugo --minify --gc",
+    "build": "./tool/versions && hugo --config config/versions.toml --minify --gc",
     "preview": "vite preview --outDir public",
     "test:tabs": "node --test tests/tabs/"
   },

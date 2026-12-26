@@ -215,8 +215,8 @@ func (s *DocsSuite) TestSupportedProxiesTable() {
 		require.Contains(s.T(), body, proxy, "expected proxy %q in the support matrix", proxy)
 	}
 
-	s.WaitElementLocatedByClassName(s.T(), page, "icon-support-full")
-	s.WaitElementLocatedByClassName(s.T(), page, "icon-support-unknown")
+	s.WaitElementLocatedByClassName(s.T(), page, "au-pill-ok")
+	s.WaitElementLocatedByClassName(s.T(), page, "au-pill-unknown")
 }
 
 func (s *DocsSuite) TestOpenIDConnectIntroductionImages() {
@@ -312,8 +312,9 @@ func (s *DocsSuite) TestLanguageConfigurationRendered() {
 	}{
 		{"html lang attribute", string(home), `<html lang="en-US"`},
 		{"web manifest lang", string(manifest), `"lang": "en-US"`},
-		{"features prefooter", string(home), "section-features"},
-		{"support prefooter", string(home), `class="section section-md container-fluid bg-light"`},
+		{"features prefooter", string(home), `class="au-features"`},
+		{"agents prefooter", string(home), `class="au-agents-wrap"`},
+		{"support prefooter", string(home), `class="au-support-wrap"`},
 	} {
 		require.Contains(s.T(), expected.body, expected.contains, "expected the %s to contain %q", expected.name, expected.contains)
 	}
@@ -333,7 +334,7 @@ func (s *DocsSuite) TestOpenIDConnectProviderShortcodes() {
 	page = page.Context(ctx)
 
 	s.WaitElementLocatedByID(s.T(), page, "site-variables-toggle")
-	s.WaitElementLocatedByID(s.T(), page, "site-variables-modal")
+	s.WaitElementLocatedByID(s.T(), page, "site-variables-panel")
 	s.WaitElementLocatedByClassName(s.T(), page, "callout-caution")
 
 	span := s.WaitElementLocatedByClassName(s.T(), page, "site-variable-domain")

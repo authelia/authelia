@@ -23,11 +23,32 @@
     margin-top: 0;
   }
 
-  .dropdown-toggle {
-    padding: 0;
-    font-size: inherit;
-    line-height: inherit;
-    vertical-align: baseline;
+  .list-inline-item:not(:last-child) {
+    margin-right: var(--au-space-6);
+  }
+
+  .au-menu {
+    top: auto;
+    bottom: calc(100% + var(--au-space-2));
+    left: calc(-1 * var(--au-space-4));
+    min-width: 14rem;
+  }
+}
+
+.au-footer-toggle {
+  display: inline-flex;
+  gap: var(--au-space-1);
+  align-items: center;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+
+  &:hover,
+  &:focus-visible,
+  &.show {
+    color: var(--au-link);
   }
 }
 
