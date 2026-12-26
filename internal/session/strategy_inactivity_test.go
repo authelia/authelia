@@ -315,3 +315,54 @@ func advanceTestInactivity(fixed *clock.Fixed, repository *testRepository, key s
 
 	repository.expirations[key] -= elapsed
 }
+
+func TestDefaultStrategy_ExpiresAtAndRetentionShouldHandleZeroAndExpiredValues(t *testing.T) {
+	strategy, fixed := newTestInactivityStrategy(t, newTestRepository(), func(config *schema.SessionCookie) {
+		config.Inactivity = time.Hour
+	})
+	p := strategy.(*DefaultStrategy)
+
+	assert.Equal(t, int64(0), p.getExpiresAt(0))
+
+	session := UserSession{Username: testUsername}
+	session.SetOneFactorPassword(fixed.Now(), false)
+
+	inactivity, ok := p.getInactivity(session)
+	require.True(t, ok)
+
+	assert.Equal(t, inactivity, p.getRetention(session, 0))
+	assert.Equal(t, inactivity, p.getRetention(session, -time.Minute))
+}
+
+func TestDefaultStrategy_TouchShouldOnlyExtendActiveSessions(t *testing.T) {
+	repository := newTestRepository()
+	strategy, fixed := newTestInactivityStrategy(t, repository, func(config *schema.SessionCookie) {
+		config.Inactivity = time.Hour
+	})
+	p := strategy.(*DefaultStrategy)
+
+	scripted := &scriptedRepository{Repository: repository}
+	p.repository = scripted
+
+	record := NewRecordWithTTL("signature", nil, time.Minute)
+
+	t.Run("ShouldNotTouchExpiredSession", func(t *testing.T) {
+		session := UserSession{Username: testUsername, Expires: fixed.Now().Add(-time.Hour).Unix()}
+		session.SetOneFactorPassword(fixed.Now(), false)
+
+		p.touch(newTestContext(), "session-identifier", record, &session)
+
+		assert.Equal(t, 0, scripted.touches)
+	})
+
+	t.Run("ShouldLogTouchFailure", func(t *testing.T) {
+		scripted.touchErr = errTestFailure
+
+		session := UserSession{Username: testUsername, Expires: fixed.Now().Add(time.Hour).Unix()}
+		session.SetOneFactorPassword(fixed.Now(), false)
+
+		p.touch(newTestContext(), "session-identifier", NewRecordWithTTL("signature", nil, time.Nanosecond), &session)
+
+		assert.Equal(t, 1, scripted.touches)
+	})
+}
