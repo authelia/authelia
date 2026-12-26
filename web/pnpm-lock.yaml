@@ -10,7 +10,7 @@ overrides:
   fast-uri: 4.2.4
   glob: 15.0.10
   js-yaml: 5.6.1
-  minimatch: 11.0.22
+  minimatch: 11.0.23
   parse5: 8.1.1
   picomatch: 4.0.7
   qs: 6.17.2
@@ -728,8 +728,8 @@ packages:
       '@types/node':
         optional: true
 
-  '@isaacs/nonrecursive-glob-match@1.1.10':
-    resolution: {integrity: sha512-pQMvZGBgtTvvolXXMI9LP5wlvBWgSXYV9tsjn46E7oh6+LSm+xKCLwBEGblk6XUlyjcbKd1m4khoIwaiMCXs+w==}
+  '@isaacs/nonrecursive-glob-match@1.1.11':
+    resolution: {integrity: sha512-sOusAQgGncjOTVw+B4F9fZOiyW4Azu+iMCg7zGOSCCUE6G3NgYL7FITkl2vb1sKbSTbZq+7vbd9OYqcGi4ls2g==}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     resolution: {integrity: sha512-VjeHSlIzpv/NyD3N0YuHfXOPDIixcA1q2ZV98wsMqcYlPmv2n3Yb2lYP9XMElnaFVXg5A7YLTeLu6V84uQDjmQ==}
@@ -3077,8 +3077,8 @@ packages:
     resolution: {integrity: sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==}
     engines: {node: '>=4'}
 
-  minimatch@11.0.22:
-    resolution: {integrity: sha512-1/hfIjxy9W/DwrhEJSixQiEok82IMlLFK8Wsov3AkQrDz4nYD2jkRhSApxw0enJAodDGUf6Z14aS0IFj5f9SxA==}
+  minimatch@11.0.23:
+    resolution: {integrity: sha512-WHiydKyU5ZyO/Oyu3Cvgzx/P6Gxh8B7Gef9f+AprkOKVyFkCFuxPxvf1zCG1RUiQ1XkKINqazRCtpQSWgAm4Hw==}
     engines: {node: 20 || >=22}
 
   minimist@1.2.8:
@@ -4465,7 +4465,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3
-      minimatch: 11.0.22
+      minimatch: 11.0.23
     transitivePeerDependencies:
       - supports-color
 
@@ -4644,7 +4644,7 @@ snapshots:
     optionalDependencies:
       '@types/node': 26.6.12
 
-  '@isaacs/nonrecursive-glob-match@1.1.10': {}
+  '@isaacs/nonrecursive-glob-match@1.1.11': {}
 
   '@istanbuljs/load-nyc-config@1.1.0':
     dependencies:
@@ -5217,7 +5217,7 @@ snapshots:
       '@typescript-eslint/types': 8.77.0
       '@typescript-eslint/visitor-keys': 8.77.0
       debug: 4.4.3
-      minimatch: 11.0.22
+      minimatch: 11.0.23
       semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(@typescript/typescript6@6.0.2)
@@ -6061,7 +6061,7 @@ snapshots:
       hasown: 2.0.4
       is-core-module: 2.19.0
       is-glob: 4.0.3
-      minimatch: 11.0.22
+      minimatch: 11.0.23
       object.fromentries: 2.0.8
       object.groupby: 1.0.3
       object.values: 1.2.1
@@ -6247,7 +6247,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.22
+      minimatch: 11.0.23
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -6456,7 +6456,7 @@ snapshots:
 
   glob@15.0.10:
     dependencies:
-      minimatch: 11.0.22
+      minimatch: 11.0.23
       path-scurry: 4.1.5
 
   global-directory@5.0.0:
@@ -6993,9 +6993,9 @@ snapshots:
 
   min-indent@1.0.1: {}
 
-  minimatch@11.0.22:
+  minimatch@11.0.23:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.10
+      '@isaacs/nonrecursive-glob-match': 1.1.11
       brace-expansion: 5.1.6
 
   minimist@1.2.8: {}
@@ -7553,7 +7553,7 @@ snapshots:
     dependencies:
       '@istanbuljs/schema': 0.1.6
       glob: 15.0.10
-      minimatch: 11.0.22
+      minimatch: 11.0.23
 
   tinybench@6.2.5: {}
 
