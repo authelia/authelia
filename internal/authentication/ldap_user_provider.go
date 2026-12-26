@@ -311,6 +311,10 @@ func (p *LDAPUserProvider) CheckUserPassword(username string, password string) (
 			return false, fmt.Errorf("%w: %v", ErrPasswordChangeRequired, err)
 		}
 
+		if getLDAPResultCode(err) == ldap.LDAPResultInvalidCredentials {
+			return false, fmt.Errorf("authentication failed. Cause: %w: %w", ErrIncorrectPassword, err)
+		}
+
 		return false, fmt.Errorf("authentication failed. Cause: %w", err)
 	}
 
@@ -457,7 +461,7 @@ func (p *LDAPUserProvider) GetDetailsExtended(username string) (details *UserDet
 
 	if profile.Locale != "" {
 		if locale, err = language.Parse(profile.Locale); err != nil {
-			return nil, fmt.Errorf("error occurred parsing user details for '%s': failed to parse the locale attribute '%s' with value '%s': %w", username, p.config.Attributes.Locale, profile.Locale, err)
+			return nil, fmt.Errorf("error occurred parsing user details for '%s': failed to parse the locale attribute '%s' with value '%s': %w", utils.StringASCIIEscape(username), p.config.Attributes.Locale, profile.Locale, err)
 		} else {
 			details.Locale = &locale
 		}
@@ -923,7 +927,7 @@ func (p *LDAPUserProvider) ChangePassword(username, oldPassword string, newPassw
 	)
 
 	if client, err = p.factory.GetClient(WithPermitUnauthenticatedBind(p.config.PermitUnauthenticatedBind)); err != nil {
-		return fmt.Errorf("unable to update password for user '%s'. Cause: %w", username, err)
+		return fmt.Errorf("unable to update password for user '%s'. Cause: %w", utils.StringASCIIEscape(username), err)
 	}
 
 	defer func() {
@@ -933,7 +937,7 @@ func (p *LDAPUserProvider) ChangePassword(username, oldPassword string, newPassw
 	}()
 
 	if profile, err = p.getUserProfile(client, username); err != nil {
-		return fmt.Errorf("unable to update password for user '%s'. Cause: %w", username, err)
+		return fmt.Errorf("unable to update password for user '%s'. Cause: %w", utils.StringASCIIEscape(username), err)
 	}
 
 	userPasswordOk, err := p.CheckUserPassword(username, oldPassword)
@@ -1017,7 +1021,7 @@ func (p *LDAPUserProvider) ClearExtraAttribute(username string, attribute string
 	)
 
 	if client, err = p.factory.GetClient(WithPermitUnauthenticatedBind(p.config.PermitUnauthenticatedBind)); err != nil {
-		return fmt.Errorf("unable to clear attribute '%s' for user '%s'. Cause: %w", attribute, username, err)
+		return fmt.Errorf("unable to clear attribute '%s' for user '%s'. Cause: %w", attribute, utils.StringASCIIEscape(username), err)
 	}
 
 	defer func() {
@@ -1027,7 +1031,7 @@ func (p *LDAPUserProvider) ClearExtraAttribute(username string, attribute string
 	}()
 
 	if profile, err = p.getUserProfile(client, username); err != nil {
-		return fmt.Errorf("unable to clear attribute '%s' for user '%s'. Cause: %w", attribute, username, err)
+		return fmt.Errorf("unable to clear attribute '%s' for user '%s'. Cause: %w", attribute, utils.StringASCIIEscape(username), err)
 	}
 
 	modifyRequest := ldap.NewModifyRequest(profile.DN, nil)
@@ -1039,7 +1043,7 @@ func (p *LDAPUserProvider) ClearExtraAttribute(username string, attribute string
 			return nil
 		}
 
-		return fmt.Errorf("unable to clear attribute '%s' for user '%s'. Cause: %w", attribute, username, err)
+		return fmt.Errorf("unable to clear attribute '%s' for user '%s'. Cause: %w", attribute, utils.StringASCIIEscape(username), err)
 	}
 
 	return nil
@@ -1072,7 +1076,7 @@ func (p *LDAPUserProvider) setPassword(client LDAPExtendedClient, profile *ldapU
 		modifyRequest := ldap.NewModifyRequest(profile.DN, controls)
 
 		if value, err = encodingUTF16LittleEndian.NewEncoder().String(fmt.Sprintf("\"%s\"", newPassword)); err != nil {
-			return fmt.Errorf("error occurred encoding new password for user '%s': %w", username, err)
+			return fmt.Errorf("error occurred encoding new password for user '%s': %w", utils.StringASCIIEscape(username), err)
 		}
 
 		modifyRequest.Replace(ldapAttributeUnicodePwd, []string{value})
@@ -1267,7 +1271,7 @@ func (p *LDAPUserProvider) getUserProfile(client LDAPExtendedClient, username st
 
 	p.log.
 		WithField("base_dn", request.BaseDN).
-		WithField("filter", request.Filter).
+		WithField("filter", utils.StringASCIIEscape(request.Filter)).
 		WithField("attr", request.Attributes).
 		WithField("scope", request.Scope).
 		WithField("deref", request.DerefAliases).
@@ -1276,7 +1280,7 @@ func (p *LDAPUserProvider) getUserProfile(client LDAPExtendedClient, username st
 	var result *ldap.SearchResult
 
 	if result, err = p.search(client, request); err != nil {
-		return nil, fmt.Errorf("cannot find user DN of user '%s'. Cause: %w", username, err)
+		return nil, fmt.Errorf("cannot find user DN of user '%s'. Cause: %w", utils.StringASCIIEscape(username), err)
 	}
 
 	if len(result.Entries) == 0 {
@@ -1284,7 +1288,7 @@ func (p *LDAPUserProvider) getUserProfile(client LDAPExtendedClient, username st
 	}
 
 	if len(result.Entries) > 1 {
-		return nil, fmt.Errorf("there were %d users found when searching for '%s' but there should only be 1", len(result.Entries), username)
+		return nil, fmt.Errorf("there were %d users found when searching for '%s' but there should only be 1", len(result.Entries), utils.StringASCIIEscape(username))
 	}
 
 	return p.getUserProfileResultToProfile(username, result.Entries[0])
@@ -1313,19 +1317,19 @@ func (p *LDAPUserProvider) getUserProfileResultToProfile(username string, entry 
 		}
 	case 0:
 		return nil, fmt.Errorf("user '%s' must have value for attribute '%s'",
-			username, p.config.Attributes.Username)
+			utils.StringASCIIEscape(username), p.config.Attributes.Username)
 	default:
 		return nil, fmt.Errorf("user '%s' has %d values for attribute '%s' but the attribute must be a single value attribute",
-			username, n, p.config.Attributes.Username)
+			utils.StringASCIIEscape(username), n, p.config.Attributes.Username)
 	}
 
 	if userProfile.Username == "" {
 		return nil, fmt.Errorf("user '%s' must have value for attribute '%s'",
-			username, p.config.Attributes.Username)
+			utils.StringASCIIEscape(username), p.config.Attributes.Username)
 	}
 
 	if userProfile.DN == "" {
-		return nil, fmt.Errorf("user '%s' must have a distinguished name but the result returned an empty distinguished name", username)
+		return nil, fmt.Errorf("user '%s' must have a distinguished name but the result returned an empty distinguished name", utils.StringASCIIEscape(username))
 	}
 
 	return &userProfile, nil
@@ -1339,7 +1343,7 @@ func (p *LDAPUserProvider) getUserProfileExtended(client LDAPExtendedClient, use
 
 	p.log.
 		WithField("base_dn", request.BaseDN).
-		WithField("filter", request.Filter).
+		WithField("filter", utils.StringASCIIEscape(request.Filter)).
 		WithField("attr", request.Attributes).
 		WithField("scope", request.Scope).
 		WithField("deref", request.DerefAliases).
@@ -1348,7 +1352,7 @@ func (p *LDAPUserProvider) getUserProfileExtended(client LDAPExtendedClient, use
 	var result *ldap.SearchResult
 
 	if result, err = p.search(client, request); err != nil {
-		return nil, fmt.Errorf("cannot find user DN of user '%s'. Cause: %w", username, err)
+		return nil, fmt.Errorf("cannot find user DN of user '%s'. Cause: %w", utils.StringASCIIEscape(username), err)
 	}
 
 	if len(result.Entries) == 0 {
@@ -1356,7 +1360,7 @@ func (p *LDAPUserProvider) getUserProfileExtended(client LDAPExtendedClient, use
 	}
 
 	if len(result.Entries) > 1 {
-		return nil, fmt.Errorf("there were %d users found when searching for '%s' but there should only be 1", len(result.Entries), username)
+		return nil, fmt.Errorf("there were %d users found when searching for '%s' but there should only be 1", len(result.Entries), utils.StringASCIIEscape(username))
 	}
 
 	return p.getUserProfileResultToProfileExtended(username, result.Entries[0])
@@ -1427,7 +1431,7 @@ func (p *LDAPUserProvider) getUserGroups(client LDAPExtendedClient, username str
 
 	p.log.
 		WithField("base_dn", request.BaseDN).
-		WithField("filter", request.Filter).
+		WithField("filter", utils.StringASCIIEscape(request.Filter)).
 		WithField("attributes", request.Attributes).
 		WithField("scope", request.Scope).
 		WithField("deref", request.DerefAliases).
@@ -1448,7 +1452,7 @@ func (p *LDAPUserProvider) getUserGroupsRequestFilter(client LDAPExtendedClient,
 	var result *ldap.SearchResult
 
 	if result, err = p.search(client, request); err != nil {
-		return nil, fmt.Errorf("unable to retrieve groups of user '%s'. Cause: %w", username, err)
+		return nil, fmt.Errorf("unable to retrieve groups of user '%s'. Cause: %w", utils.StringASCIIEscape(username), err)
 	}
 
 	for _, entry := range result.Entries {
@@ -1464,7 +1468,7 @@ func (p *LDAPUserProvider) getUserGroupsRequestMemberOf(client LDAPExtendedClien
 	var result *ldap.SearchResult
 
 	if result, err = p.search(client, request); err != nil {
-		return nil, fmt.Errorf("unable to retrieve groups of user '%s'. Cause: %w", username, err)
+		return nil, fmt.Errorf("unable to retrieve groups of user '%s'. Cause: %w", utils.StringASCIIEscape(username), err)
 	}
 
 	for _, entry := range result.Entries {
@@ -1865,10 +1869,10 @@ func parseAttributeURI(username, attributeName, attribute, value string) (uri *u
 
 	if err != nil {
 		if attributeName == "" {
-			return nil, fmt.Errorf("error occurred parsing user details for '%s': failed to parse the '%s' attribute with value '%s': %w", username, attribute, value, err)
+			return nil, fmt.Errorf("error occurred parsing user details for '%s': failed to parse the '%s' attribute with value '%s': %w", utils.StringASCIIEscape(username), attribute, value, err)
 		}
 
-		return nil, fmt.Errorf("error occurred parsing user details for '%s': failed to parse the '%s' ('%s') attribute with value '%s': %w", username, attribute, attributeName, value, err)
+		return nil, fmt.Errorf("error occurred parsing user details for '%s': failed to parse the '%s' ('%s') attribute with value '%s': %w", utils.StringASCIIEscape(username), attribute, attributeName, value, err)
 	}
 
 	return uri, nil
