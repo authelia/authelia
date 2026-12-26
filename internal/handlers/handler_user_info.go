@@ -20,14 +20,15 @@ import (
 
 // UserInfoResponseBody is the response of the self-service user information endpoints.
 type UserInfoResponseBody struct {
-	DisplayName      string   `json:"display_name"`
-	Emails           []string `json:"emails"`
-	Method           string   `json:"method"`
-	HasTOTP          bool     `json:"has_totp"`
-	HasWebAuthn      bool     `json:"has_webauthn"`
-	HasDuo           bool     `json:"has_duo"`
-	HasRecoveryCodes bool     `json:"has_recovery_codes"`
-	LowRecoveryCodes bool     `json:"low_recovery_codes"`
+	DisplayName                 string   `json:"display_name"`
+	Emails                      []string `json:"emails"`
+	Method                      string   `json:"method"`
+	HasTOTP                     bool     `json:"has_totp"`
+	HasWebAuthn                 bool     `json:"has_webauthn"`
+	HasDuo                      bool     `json:"has_duo"`
+	HasRecoveryCodes            bool     `json:"has_recovery_codes"`
+	LowRecoveryCodes            bool     `json:"low_recovery_codes"`
+	SettingsRequireSecondFactor bool     `json:"settings_require_second_factor"`
 }
 
 // UserInfoGETResponseBody is the response of GET /api/user/info, which adds the optional administration object.
@@ -46,14 +47,15 @@ type UserInfoAdministration struct {
 
 func newUserInfoResponseBody(info model.UserInfo, emails []string) UserInfoResponseBody {
 	return UserInfoResponseBody{
-		DisplayName:      info.DisplayName,
-		Emails:           emails,
-		Method:           info.Method,
-		HasTOTP:          info.HasTOTP,
-		HasWebAuthn:      info.HasWebAuthn,
-		HasDuo:           info.HasDuo,
-		HasRecoveryCodes: info.HasRecoveryCodes,
-		LowRecoveryCodes: info.LowRecoveryCodes,
+		DisplayName:                 info.DisplayName,
+		Emails:                      emails,
+		Method:                      info.Method,
+		HasTOTP:                     info.HasTOTP,
+		HasWebAuthn:                 info.HasWebAuthn,
+		HasDuo:                      info.HasDuo,
+		HasRecoveryCodes:            info.HasRecoveryCodes,
+		LowRecoveryCodes:            info.LowRecoveryCodes,
+		SettingsRequireSecondFactor: info.SettingsRequireSecondFactor,
 	}
 }
 
@@ -125,6 +127,9 @@ func UserInfoPOST(ctx *middlewares.AutheliaCtx) {
 		}
 	}
 
+	// Evaluated before disabled methods are cleared to match the decision made by the middleware.
+	userInfo.SettingsRequireSecondFactor = settingsRequireSecondFactor(ctx, &userSession, &userInfo)
+
 	if ctx.Configuration.TOTP.Disable {
 		userInfo.HasTOTP = false
 	}
@@ -164,6 +169,12 @@ func populateRecoveryCodesUserInfo(ctx *middlewares.AutheliaCtx, username string
 	info.LowRecoveryCodes = count > 0 && count <= 2
 }
 
+func settingsRequireSecondFactor(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, userInfo *model.UserInfo) bool {
+	return ctx.Configuration.UserSettings.RequireSecondFactor &&
+		userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA) < authentication.TwoFactor &&
+		(userInfo.HasTOTP || userInfo.HasWebAuthn || userInfo.HasDuo)
+}
+
 // UserInfoGET get the info related to the user identified by the session.
 func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 	var (
@@ -199,6 +210,7 @@ func UserInfoGET(ctx *middlewares.AutheliaCtx) {
 	populateRecoveryCodesUserInfo(ctx, userSession.Username, &userInfo)
 
 	userInfo.DisplayName = details.DisplayName
+	userInfo.SettingsRequireSecondFactor = settingsRequireSecondFactor(ctx, &userSession, &userInfo)
 
 	var emails []string
 

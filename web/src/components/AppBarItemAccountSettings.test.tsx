@@ -106,3 +106,12 @@ it("switches user on switch user click", async () => {
     fireEvent.click(switchItem);
     await waitFor(() => expect(mockDoSignOut).toHaveBeenCalledWith(true));
 });
+
+it("does not render settings menu item when a second factor is required", () => {
+    vi.mocked(useFlowPresent).mockReturnValue(false);
+    render(<AppBarItemAccountSettings userInfo={{ ...mockUserInfo, settings_require_second_factor: true }} />);
+    const button = screen.getByRole("button");
+    openDropdown(button);
+    expect(screen.queryByText("Settings")).not.toBeInTheDocument();
+    expect(screen.getByText("Logout")).toBeInTheDocument();
+});

@@ -49,6 +49,9 @@ type UserInfo struct {
 
 	// True if the user has 2 or fewer unused recovery codes (used by the frontend to show a low-codes nudge).
 	LowRecoveryCodes bool `db:"-" json:"low_recovery_codes"`
+
+	// True if the session must perform second factor authentication to access the user settings.
+	SettingsRequireSecondFactor bool `db:"-" json:"settings_require_second_factor"`
 }
 
 // SetDefaultPreferred2FAMethod configures the default method based on what is configured as available and the users available methods.
