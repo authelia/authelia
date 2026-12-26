@@ -71,6 +71,7 @@ export function mockMutationResult<T, V = void>(
 }
 
 interface RouterRenderOptions {
+    basepath?: string;
     client?: QueryClient;
     path?: string;
 }
@@ -81,7 +82,7 @@ const RouteContentContext = createContext<ReactNode>(null);
 
 const RouteContent = () => use(RouteContentContext);
 
-function createCatchAllRouter(path: string) {
+function createCatchAllRouter(path: string, basepath?: string) {
     const rootRoute = createRootRoute({
         component: Outlet,
         validateSearch: (search: Record<string, unknown>) => search as PortalSearch,
@@ -89,6 +90,7 @@ function createCatchAllRouter(path: string) {
     const catchAll = createRoute({ component: RouteContent, getParentRoute: () => rootRoute, path: "$" });
 
     return createRouter({
+        basepath,
         history: createMemoryHistory({ initialEntries: [path] }),
         parseSearch,
         routeTree: rootRoute.addChildren([catchAll]),
@@ -97,7 +99,7 @@ function createCatchAllRouter(path: string) {
 }
 
 export async function renderWithRouter(ui: ReactNode, options: RouterRenderOptions = {}) {
-    const router = createCatchAllRouter(options.path ?? "/");
+    const router = createCatchAllRouter(options.path ?? "/", options.basepath);
     const client = options.client ?? createTestQueryClient();
 
     await router.load();

@@ -74,6 +74,16 @@ func TestOpenIDConnectProviderMetadata(t *testing.T) {
 
 	assert.True(t, metadata.ClaimsParameterSupported)
 	assert.Equal(t, "", metadata.SignedMetadata)
+
+	require.NotNil(t, metadata.OpenIDConnectFrontChannelLogoutMetadata)
+	assert.True(t, metadata.FrontChannelLogoutSupported)
+	assert.True(t, metadata.FrontChannelLogoutSessionSupported)
+
+	data, err := json.Marshal(metadata)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(data), `"frontchannel_logout_supported":true`)
+	assert.Contains(t, string(data), `"frontchannel_logout_session_supported":true`)
 }
 
 func TestOAuth2AuthorizationServerMetadata(t *testing.T) {

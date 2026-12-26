@@ -30,7 +30,7 @@ const (
 type SessionIDStorage interface {
 	LoadOAuth2SessionIDsOldest(ctx context.Context, after, limit int) (records []model.OAuth2SessionID, err error)
 	LoadOAuth2SessionIDLatest(ctx context.Context) (id int, err error)
-	EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (sids []string, err error)
+	EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (ended []model.OAuth2SessionEnded, err error)
 	RevokeOAuth2RefreshTokenSessionsBySessionID(ctx context.Context, sid string) (err error)
 }
 
@@ -156,21 +156,21 @@ func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OA
 		schedule.BackChannel = NewLogoutBackChannelSchedule(now)
 		schedule.BackChannel.NextAttemptAt = now
 
-		var sids []string
+		var endedSessions []model.OAuth2SessionEnded
 
-		if sids, err = c.storage.EndOAuth2Session(ctx, record.Issuer, record.PublicID, schedule); err != nil {
+		if endedSessions, err = c.storage.EndOAuth2Session(ctx, record.Issuer, record.PublicID, schedule); err != nil {
 			*errs = append(*errs, err)
 
 			continue
 		}
 
-		for _, sid := range sids {
-			if err = c.storage.RevokeOAuth2RefreshTokenSessionsBySessionID(ctx, sid); err != nil {
+		for _, session := range endedSessions {
+			if err = c.storage.RevokeOAuth2RefreshTokenSessionsBySessionID(ctx, session.SessionID); err != nil {
 				*errs = append(*errs, err)
 			}
 		}
 
-		ended += len(sids)
+		ended += len(endedSessions)
 	}
 
 	return ended, nil

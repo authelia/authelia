@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import nodeConsole from "node:console";
 
 import { queryClient } from "@services/QueryClient";
 import { cancelSignOut, getSignOutPending, signOut } from "@services/SignOut";
@@ -61,8 +62,8 @@ vi.mock("@hooks/Redirector", () => ({
     useRedirector: () => mocks.redirector,
 }));
 
-vi.mock("@hooks/RouterNavigate", () => ({
-    useRouterNavigate: () => mocks.navigate,
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => mocks.navigate,
 }));
 
 vi.mock("@layouts/MinimalLayout", () => ({
@@ -78,6 +79,10 @@ vi.mock("@services/SignOut", () => ({
 const cancelSignOutMock = vi.mocked(cancelSignOut);
 const getSignOutPendingMock = vi.mocked(getSignOutPending);
 const signOutMock = vi.mocked(signOut);
+
+function index(search: Record<string, string>) {
+    return { reloadDocument: true, search, to: "/" };
+}
 
 async function advance(ms: number) {
     await act(async () => {
@@ -131,7 +136,7 @@ describe("redirection", () => {
 
         await advance(2000);
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/");
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
         expect(mocks.redirector).not.toHaveBeenCalled();
     });
 
@@ -161,7 +166,7 @@ describe("redirection", () => {
 
         await advance(2000);
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/");
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
         expect(mocks.redirector).not.toHaveBeenCalled();
     });
 
@@ -175,7 +180,7 @@ describe("redirection", () => {
 
         await advance(2000);
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/");
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
     });
 
     it("restores the redirection URL from the restore parameter", async () => {
@@ -188,10 +193,7 @@ describe("redirection", () => {
 
         await advance(2000);
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/", false, false, false, {
-            rd: "https://app.example.com",
-            rm: "GET",
-        });
+        expect(mocks.navigate).toHaveBeenCalledWith(index({ rd: "https://app.example.com", rm: "GET" }));
     });
 });
 
@@ -309,7 +311,7 @@ describe("confirmation with a flow which isn't a relying party logout", () => {
 
         await advance(2000);
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/");
+        expect(mocks.navigate).toHaveBeenCalledWith(index({ flow: "openid_connect", flow_id: "consent-1" }));
     });
 });
 
@@ -337,7 +339,7 @@ describe("confirmation of a relying party logout", () => {
 
         await advance(2000);
 
-        expect(mocks.navigate).toHaveBeenCalledWith("/", false, false, false, { rm: "GET" });
+        expect(mocks.navigate).toHaveBeenCalledWith(index({ rm: "GET" }));
     });
 
     it("asks for confirmation without naming a client when the flow's logout is no longer pending", async () => {
@@ -486,7 +488,7 @@ describe("confirmation of a relying party logout", () => {
 
         await waitFor(() => expect(cancelSignOutMock).toHaveBeenCalledWith("flow-1"));
         expect(signOutMock).not.toHaveBeenCalled();
-        expect(mocks.navigate).toHaveBeenCalledWith("/");
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
         expect(mocks.redirector).not.toHaveBeenCalled();
     });
 
@@ -505,6 +507,138 @@ describe("confirmation of a relying party logout", () => {
         await waitFor(() =>
             expect(mocks.createErrorNotification).toHaveBeenCalledWith("There was an issue cancelling the sign out"),
         );
-        expect(mocks.navigate).toHaveBeenCalledWith("/");
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
+    });
+});
+
+describe("front-channel logout", () => {
+    const uris = ["https://one.example.com/logout", "https://two.example.com/logout"];
+
+    beforeEach(() => {
+        const error = nodeConsole.error.bind(nodeConsole);
+
+        vi.spyOn(nodeConsole, "error").mockImplementation((...args: unknown[]) => {
+            const [first] = args;
+
+            if (first instanceof Error && first.name === "NotSupportedError") return;
+
+            error(...args);
+        });
+
+        signOutMock.mockResolvedValue({ frontChannelLogoutURIs: uris, safeTargetURL: false });
+    });
+
+    function frames() {
+        return Array.from(document.querySelectorAll("iframe"));
+    }
+
+    it("renders a hidden iframe per front-channel logout uri", async () => {
+        render(<SignOut />);
+
+        await waitFor(() => expect(frames()).toHaveLength(2));
+
+        expect(frames().map((frame) => frame.getAttribute("src"))).toEqual(uris);
+        expect(frames().every((frame) => frame.hasAttribute("hidden"))).toBe(true);
+    });
+
+    it("sandboxes each frame so it can't navigate the sign out page or open popups", async () => {
+        render(<SignOut />);
+
+        await waitFor(() => expect(frames()).toHaveLength(2));
+
+        for (const frame of frames()) {
+            expect(frame.getAttribute("sandbox")?.split(" ").sort()).toEqual([
+                "allow-forms",
+                "allow-same-origin",
+                "allow-scripts",
+            ]);
+        }
+    });
+
+    it("redirects once every frame has loaded", async () => {
+        vi.useFakeTimers();
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => expect(frames()).toHaveLength(2));
+
+        await act(async () => {
+            fireEvent.load(frames()[0]);
+        });
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        await advance(100);
+
+        await act(async () => {
+            fireEvent.load(frames()[1]);
+        });
+
+        expect(mocks.navigate).toHaveBeenCalledTimes(1);
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
+
+        await advance(5000);
+
+        expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not redirect after the standard delay while frames are loading", async () => {
+        vi.useFakeTimers();
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => expect(frames()).toHaveLength(2));
+
+        await advance(2000);
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it("redirects after the cap when a frame never loads", async () => {
+        vi.useFakeTimers();
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => expect(frames()).toHaveLength(2));
+
+        await act(async () => {
+            fireEvent.load(frames()[0]);
+        });
+
+        await advance(4000);
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        await advance(1000);
+
+        expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the 2 second delay without front-channel logout uris", async () => {
+        vi.useFakeTimers();
+        signOutMock.mockResolvedValue({ safeTargetURL: false });
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => expect(signOutMock).toHaveBeenCalled());
+
+        await advance(1999);
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        await advance(1);
+
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
+    });
+
+    it("renders a frame for each of duplicate uris", async () => {
+        signOutMock.mockResolvedValue({
+            frontChannelLogoutURIs: [uris[0], uris[0]],
+            safeTargetURL: false,
+        });
+
+        render(<SignOut />);
+
+        await waitFor(() => expect(frames()).toHaveLength(2));
     });
 });

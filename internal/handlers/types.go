@@ -231,8 +231,9 @@ type bodyLogout struct {
 }
 
 type bodyLogoutResponse struct {
-	SafeTargetURL bool   `json:"safeTargetURL"`
-	RedirectURL   string `json:"redirectURL,omitempty"`
+	SafeTargetURL          bool     `json:"safeTargetURL"`
+	RedirectURL            string   `json:"redirectURL,omitempty"`
+	FrontChannelLogoutURIs []string `json:"frontChannelLogoutURIs,omitempty"`
 }
 
 type bodyLogoutPendingResponse struct {
@@ -316,6 +317,10 @@ type changePasswordRequestBody struct {
 	Username    string `json:"username"`
 	OldPassword string `json:"old_password"`
 	NewPassword string `json:"new_password"`
+
+	// LogoutEverywhere also revokes every refresh token of the user including those granted offline access. The current
+	// session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
+	LogoutEverywhere bool `json:"logout_everywhere"`
 }
 
 // PasswordPolicyBody represents the response sent by the password reset step 2.

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/valyala/fasthttp"
+	"golang.org/x/net/idna"
 	"golang.org/x/text/language"
 
 	"authelia.com/provider/jose"
@@ -836,6 +838,53 @@ func AudienceMatchesGrantedAudienceOrResource(strategyAudience oauthelia2.Audien
 
 	if err = strategyResource(grantedResource, audience); err == nil {
 		return true
+	}
+
+	return false
+}
+
+// CSPHostSource returns the Content-Security-Policy host-source which matches the origin of the URI, along with true,
+// or false when the host of the URI can't be expressed as a host-source. The host must be a domain name which is valid
+// for a lookup and is converted to its Punycode form, as CSP3 host-sources don't match IP addresses, including those
+// in the shorthand IPv4 forms browsers accept which HostEndsInNumber identifies. The port is
+// omitted when it's the default port of the 'https' scheme.
+func CSPHostSource(uri *url.URL) (source string, ok bool) {
+	host, err := idna.Lookup.ToASCII(uri.Hostname())
+	if err != nil || host == "" || net.ParseIP(host) != nil || HostEndsInNumber(host) {
+		return "", false
+	}
+
+	source = strings.ToLower(uri.Scheme) + "://" + strings.ToLower(host)
+
+	if port := uri.Port(); port != "" && port != "443" {
+		source += ":" + port
+	}
+
+	return source, true
+}
+
+// HostEndsInNumber returns true when the last label of the host is a number as per the WHATWG URL Standard 'ends in a
+// number' checker, i.e. it's entirely decimal digits or it's a '0x' or '0X' prefixed hexadecimal number. Browsers parse
+// such a host as an IPv4 address, so for example '127.1', '2130706433', and '0x7f.1' are all the address '127.0.0.1'.
+func HostEndsInNumber(host string) bool {
+	labels := strings.Split(host, ".")
+
+	if len(labels) > 1 && labels[len(labels)-1] == "" {
+		labels = labels[:len(labels)-1]
+	}
+
+	last := labels[len(labels)-1]
+
+	if last == "" {
+		return false
+	}
+
+	if strings.Trim(last, "0123456789") == "" {
+		return true
+	}
+
+	if len(last) >= 2 && last[0] == '0' && (last[1] == 'x' || last[1] == 'X') {
+		return strings.Trim(last[2:], "0123456789abcdefABCDEF") == ""
 	}
 
 	return false
