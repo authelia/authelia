@@ -38,6 +38,9 @@ const (
 
 	// NameRelyingPartyConfig is the builder name of the Config RP profile.
 	NameRelyingPartyConfig = "rp-config"
+
+	// NameRPInitiatedLogout is the builder name of the RP-Initiated Logout OP profile.
+	NameRPInitiatedLogout = "rp-initiated-logout"
 )
 
 var (

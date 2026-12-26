@@ -92,6 +92,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		"POST /api/identity/{provider}/callback":      true,
 		"POST /api/oidc/authorization":                true,
 		"POST /api/oidc/device-authorization":         true,
+		"POST /api/oidc/end-session":                  true,
 		"POST /api/oidc/introspection":                true,
 		"POST /api/oidc/pushed-authorization-request": true,
 		"POST /api/oidc/revocation":                   true,
