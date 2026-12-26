@@ -8,7 +8,7 @@ overrides:
   body-parser: 2.4.0
   brace-expansion: 5.1.6
   fast-uri: 4.2.4
-  glob: 15.0.10
+  glob: 15.0.12
   js-yaml: 5.6.1
   minimatch: 11.0.23
   parse5: 8.1.1
@@ -2499,8 +2499,8 @@ packages:
     resolution: {integrity: sha512-XxwI8EOhVQgWp6iDL+3b0r86f4d6AX6zSU55HfB4ydCEuXLXc5FcYeOu+nnGftS4TEju/11rt4KJPTMgbfmv4A==}
     engines: {node: '>=10.13.0'}
 
-  glob@15.0.10:
-    resolution: {integrity: sha512-hl78sqljbrc9wePN2ymY7j+5MHz9cke4ts6N8mz319Iviiky46bDXhtP1mInQgxegnnF87aINzYCv+JKpPxA2Q==}
+  glob@15.0.12:
+    resolution: {integrity: sha512-Ahx4V6mD0SUirAdkdd/PyxUIsoO0GOJH2gdqqkd6/X/6dGVay2G64j9V3hcFMRFEhCPLdXE3UXjV6dmDaWfi6w==}
     engines: {node: 20 || >=22}
 
   global-directory@5.0.0:
@@ -6454,7 +6454,7 @@ snapshots:
     dependencies:
       is-glob: 4.0.3
 
-  glob@15.0.10:
+  glob@15.0.12:
     dependencies:
       minimatch: 11.0.23
       path-scurry: 4.1.5
@@ -7552,7 +7552,7 @@ snapshots:
   test-exclude@8.0.0:
     dependencies:
       '@istanbuljs/schema': 0.1.6
-      glob: 15.0.10
+      glob: 15.0.12
       minimatch: 11.0.23
 
   tinybench@6.2.5: {}

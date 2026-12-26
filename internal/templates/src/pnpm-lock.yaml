@@ -10,7 +10,7 @@ overrides:
   brace-expansion: 5.1.6
   domutils: 4.1.2
   fast-uri: 4.2.4
-  glob: 15.0.10
+  glob: 15.0.12
   minimatch: 11.0.23
   next: 16.5.3
   postcss: 8.5.35
