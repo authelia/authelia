@@ -2077,6 +2077,16 @@
           "title": "CORS",
           "description": "Configuration options for Cross-Origin Request Sharing."
         },
+        "backchannel_logout": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectBackChannelLogout",
+          "title": "Back-Channel Logout",
+          "description": "Configuration options for OpenID Connect Back-Channel Logout 1.0."
+        },
+        "session_management": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectSessionManagement",
+          "title": "Session Management",
+          "description": "Configuration options for OpenID Connect Session Management 1.0."
+        },
         "clients": {
           "items": {
             "$ref": "#/$defs/IdentityProvidersOpenIDConnectClient"
@@ -2158,6 +2168,34 @@
       "type": "object",
       "description": "IdentityProvidersOpenIDConnect represents the configuration for OpenID Connect 1.0."
     },
+    "IdentityProvidersOpenIDConnectBackChannelLogout": {
+      "properties": {
+        "lifespan": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?))(\\s*(\\s+and\\s+)?\\d+\\s*(y|M|w|d|h|m|s|ms|((year|month|week|day|hour|minute|second|millisecond)s?)))*$"
+            },
+            {
+              "type": "integer",
+              "description": "The duration in seconds"
+            }
+          ],
+          "title": "Lifespan",
+          "description": "The duration a Logout Token is valid for, which also bounds how long a single delivery waits for the client to respond."
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "title": "Concurrency",
+          "description": "The maximum number of Logout Tokens delivered concurrently.",
+          "default": 10
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectBackChannelLogout represents the OpenID Connect Back-Channel Logout 1.0 configuration for this provider."
+    },
     "IdentityProvidersOpenIDConnectCORS": {
       "properties": {
         "endpoints": {
@@ -2169,7 +2207,8 @@
               "token",
               "introspection",
               "revocation",
-              "userinfo"
+              "userinfo",
+              "end-session"
             ]
           },
           "type": "array",
@@ -2290,6 +2329,33 @@
           "$ref": "#/$defs/IdentityProvidersOpenIDConnectClientURIs",
           "title": "Request URIs",
           "description": "List of whitelisted request URIs."
+        },
+        "post_logout_redirect_uris": {
+          "$ref": "#/$defs/IdentityProvidersOpenIDConnectClientURIs",
+          "title": "Post Logout Redirect URIs",
+          "description": "List of whitelisted post logout redirect URIs."
+        },
+        "backchannel_logout_uri": {
+          "type": "string",
+          "title": "Back-Channel Logout URI",
+          "description": "The URI this provider delivers Logout Tokens to when a session this client participates in ends."
+        },
+        "backchannel_logout_session_required": {
+          "type": "boolean",
+          "title": "Back-Channel Logout Session Required",
+          "description": "Requires the 'sid' claim be included in the Logout Tokens delivered to this client.",
+          "default": false
+        },
+        "frontchannel_logout_uri": {
+          "type": "string",
+          "title": "Front-Channel Logout URI",
+          "description": "The URI this provider loads in the browser of the End-User when a session this client participates in ends."
+        },
+        "frontchannel_logout_session_required": {
+          "type": "boolean",
+          "title": "Front-Channel Logout Session Required",
+          "description": "Requires the 'iss' and 'sid' query parameters be included in the Front-Channel Logout URI loaded for this client.",
+          "default": false
         },
         "audience": {
           "items": {
@@ -4324,6 +4390,19 @@
       "type": "object",
       "description": "IdentityProvidersOpenIDConnectScope represents a single custom scope configuration."
     },
+    "IdentityProvidersOpenIDConnectSessionManagement": {
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "title": "Enabled",
+          "description": "Enables OpenID Connect Session Management 1.0.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "IdentityProvidersOpenIDConnectSessionManagement represents the OpenID Connect Session Management 1.0 configuration for this provider."
+    },
     "IdentityProvidersOpenIDConnectSpecialUseAddressGuard": {
       "properties": {
         "disable": {
@@ -6168,6 +6247,16 @@
           "title": "OpenID Connect Revocation",
           "description": "Configures the rate limiter which applies to the OpenID Connect 1.0 Revocation Endpoint."
         },
+        "openid_connect_end_session": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "OpenID Connect End Session",
+          "description": "Configures the rate limiter which applies to the OpenID Connect RP-Initiated Logout 1.0 End Session Endpoint."
+        },
+        "openid_connect_check_session": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "OpenID Connect Check Session",
+          "description": "Configures the rate limiter which applies to the endpoint the OpenID Connect Session Management 1.0 OP iframe uses to validate the origin of a client. Only requests where the origin is not validated count towards the limit."
+        },
         "external_identity_start": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "External Identity Start",
@@ -6344,7 +6433,7 @@
           "type": "string",
           "title": "CSP Template",
           "description": "The Content Security Policy template.",
-          "default": "default-src 'self'; base-uri 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'"
+          "default": "default-src 'self'; base-uri 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'"
         },
         "trusted_proxies": {
           "$ref": "#/$defs/ServerHeadersTrustedProxies",

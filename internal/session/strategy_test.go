@@ -1430,12 +1430,17 @@ func (r *churningRepository) create(ctx context.Context, issuer, username string
 type testContext struct {
 	context.Context
 
-	cookies  map[string]string
-	jar      map[string]*http.Cookie
-	set      int
-	cleared  []*http.Cookie
-	authz    bool
-	remoteIP net.IP
+	cookies    map[string]string
+	jar        map[string]*http.Cookie
+	set        int
+	cleared    []*http.Cookie
+	authz      bool
+	firstParty bool
+	remoteIP   net.IP
+}
+
+func (c *testContext) IsFirstPartyRequest() bool {
+	return c.firstParty
 }
 
 func (c *testContext) RemoteIP() net.IP {
