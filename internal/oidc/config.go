@@ -111,10 +111,7 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 		DiscoverySignedResponseAlg:   config.DiscoverySignedResponseAlg,
 	}
 
-	c.Strategy.JWT = &jwt.DefaultStrategy{
-		Config: c,
-		Issuer: issuer,
-	}
+	c.Strategy.JWT = NewJWTStrategy(c, issuer)
 
 	if config.Discovery.JWTResponseAccessTokens {
 		c.Strategy.Core = oauth2.NewCoreStrategy(c, fmtAutheliaOpaqueOAuth2Token, c.Strategy.JWT)

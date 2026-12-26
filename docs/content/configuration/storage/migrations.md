@@ -70,5 +70,6 @@ this instance if you wanted to downgrade to pre1 you would need to use an Authel
 |       33       |      4.40.0      |                                          Two-Factor Recovery Codes                                           |
 |       34       |      4.40.0      |                                         External Identity Providers                                          |
 |       35       |      4.40.0      |                    OAuth 2.0 Consent Sessions bound to the User Agent which created them                     |
+|       43       |      4.40.0      |                  Fix the Access Token Session Signature column length for ML-DSA signatures                  |
 
 [RFC9068]: https://datatracker.ietf.org/doc/html/rfc9068
