@@ -1,7 +1,7 @@
 {{ $secrets := .Get "secrets" }}
 | Configuration Key | Environment Variable |
 |:-----------------:|:--------------------:|
-{{- range hugo.Data.configkeys }}
+{{- range (partialCached "authelia/data" site site.Version.Name).configkeys }}
 {{- if eq "true" $secrets }}
 {{- if .secret }}
 |    [{{ .path }}]    |      {{ .env }}      |

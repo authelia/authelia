@@ -1,7 +1,7 @@
 {{ define "main" }}
 	{{- /* OpenID Connect 1.0 client directory: every client guide as a card, with a live text filter and category chips (assets/js/clients-filter.js). All cards render without JS. */ -}}
 	{{- $guides := .RegularPages.ByTitle -}}
-	{{- $categories := hugo.Data.clients.categories -}}
+	{{- $categories := (partialCached "authelia/data" site site.Version.Name).clients.categories -}}
 	<div class="row flex-xl-nowrap">
 		<div class="col-lg-5 col-xl-4 docs-sidebar{{ if ne site.Params.doks.navbarSticky true }} docs-sidebar-top{{ end }} d-none d-lg-block">
 			{{ partial "sidebar/section-menu.html" . }}

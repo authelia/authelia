@@ -1,0 +1,10 @@
+{{- /*
+Returns the display name of a documentation version.
+
+@param {site} .  The site of the version.
+
+@returns {string}
+*/ -}}
+{{- $label := .Version.Name -}}
+{{- if eq $label "vnext" }}{{ $label = "vNext" }}{{ end -}}
+{{- return $label -}}

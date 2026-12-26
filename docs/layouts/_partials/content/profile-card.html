@@ -1,8 +1,8 @@
-{{- $profile := index hugo.Data.profiles.people .Profile }}
+{{- $profile := index (partialCached "authelia/data" site site.Version.Name).profiles.people .Profile }}
 {{- if $profile }}
 {{- $team := "" }}
 {{- if $profile.team }}
-{{- $team = index hugo.Data.profiles.teams $profile.team }}
+{{- $team = index (partialCached "authelia/data" site site.Version.Name).profiles.teams $profile.team }}
 {{- end }}
 <div class="au-person">
   {{- if $profile.github }}

@@ -15,7 +15,7 @@
   </tr>
   </thead>
   <tbody>
-  {{- range hugo.Data.support.totp }}
+  {{- range (partialCached "authelia/data" site site.Version.Name).support.totp }}
   <tr>
     <td class="text-center"><a href="{{ .url }}" target="_blank">{{ .name }}</a></td>
     <td class="text-center">{{ partial "authelia/support-pill.html" (dict "level" (cond .algorithms.SHA1 "full" "none") "title" (printf "%sSupported" (cond .algorithms.SHA1 "" "Not "))) }}</td>

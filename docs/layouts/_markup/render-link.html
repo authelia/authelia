@@ -16,6 +16,23 @@
       {{- end -}}
       {{- with .Page.GetPage $url.Path -}}
         {{- $link = printf "%s%s" .RelPermalink $fragment -}}
+      {{- else -}}
+        {{- /* The page is not in this documentation version, i.e. it is in a section which is not versioned. */ -}}
+        {{- with .Page.File -}}
+          {{- $target := $url.Path -}}
+          {{- if not (strings.HasPrefix $target "/") -}}
+            {{- $target = path.Join "/" (path.Dir .Path) $target -}}
+          {{- end -}}
+          {{- $found := false -}}
+          {{- range hugo.Sites -}}
+            {{- if not $found -}}
+              {{- with .GetPage $target -}}
+                {{- $link = printf "%s%s" .RelPermalink $fragment -}}
+                {{- $found = true -}}
+              {{- end -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}

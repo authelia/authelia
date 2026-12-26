@@ -38,6 +38,7 @@
 			{{ else }}{{ with .Description }}
 			<p class="au-lead">{{ . }}</p>
 			{{ end }}{{ end -}}
+			{{ partial "authelia/version-banner" . -}}
 			{{ partial "authelia/support" . -}}
 
 			{{ if ne .Params.toc false -}}

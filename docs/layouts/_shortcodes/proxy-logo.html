@@ -1,6 +1,6 @@
 {{- /* Proxy logo from data/proxies.yaml, or a lettered tile. Positional arg: the proxy name. */ -}}
 {{- $name := .Get 0 -}}
-{{- with index hugo.Data.proxies $name -}}
+{{- with index (partialCached "authelia/data" site site.Version.Name).proxies $name -}}
 <img class="au-proxy-logo" src="{{ . | relURL }}" alt="" width="20" height="20" loading="lazy">
 {{- else -}}
 <span class="au-proxy-tile" aria-hidden="true">{{ upper (substr $name 0 1) }}</span>

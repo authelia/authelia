@@ -123,6 +123,12 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+# The unreleased documentation version, see tool/versions.
+[[headers]]
+  for = "/vnext/*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
 [[headers]]
   for = "/client/*"
   [headers.values]

@@ -1,0 +1,15 @@
+{{- /* Tells the reader of a page from a version which is not the default one that it is not the released documentation. */ -}}
+{{- if not site.Version.IsDefault -}}
+{{- $default := index (where hugo.Sites "Version.IsDefault" true) 0 -}}
+{{- $counterpart := partial "authelia/version-counterpart" (dict "page" . "site" $default) -}}
+<div class="callout callout-caution d-flex flex-row mt-4 mb-4 pt-4 pe-4 pb-2 ps-3">
+  <div class="callout-content">
+    <div class="callout-title">
+      <p>Unreleased Documentation</p>
+    </div>
+    <div class="callout-body">
+      <p>This is the {{ partial "authelia/version-label" site }} documentation. It describes features and changes which are not released yet and may not match the version you are running.{{ with $counterpart }} See the <a href="{{ .RelPermalink }}">{{ partial "authelia/version-label" $default }} documentation</a> for the latest release.{{ end }}</p>
+    </div>
+  </div>
+</div>
+{{- end -}}

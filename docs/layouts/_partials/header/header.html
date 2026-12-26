@@ -37,7 +37,7 @@
         {{ if site.Params.add_ons.docSearch -}}
         {{- /* js/search.js loads this script the first time the search is used. */}}
         {{ $docsearch := resources.Get "js/docsearch.js" | js.Build (dict "minify" (not hugo.IsDevelopment)) | fingerprint -}}
-        <div id="docsearch" class="d-none" tabindex="-1" aria-disabled="true" data-src="{{ $docsearch.RelPermalink }}" data-integrity="{{ $docsearch.Data.Integrity }}"></div>
+        <div id="docsearch" class="d-none" tabindex="-1" aria-disabled="true" data-src="{{ $docsearch.RelPermalink }}" data-integrity="{{ $docsearch.Data.Integrity }}"{{ if site.Params.add_ons.docSearchVersions }} data-version="{{ site.Version.Name }}"{{ end }}></div>
         <button type="button" id="searchToggleMobile" class="btn btn-link nav-link mx-2 d-xl-none" aria-label="Search website">
           <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-search" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
             <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
@@ -144,7 +144,7 @@
               </li>
               {{ else -}}
               <li class="nav-item">
-                <a class="au-nav-link{{ if $active }} active{{ end }}" href="{{ .URL | absURL }}"{{ if $active }} aria-current="true"{{ end }}>{{ .Name }}</a>
+                <a class="au-nav-link{{ if $active }} active{{ end }}" href="{{ partial "authelia/version-url" .URL | absURL }}"{{ if $active }} aria-current="true"{{ end }}>{{ .Name }}</a>
               </li>
               {{ end -}}
               {{ end -}}
@@ -227,11 +227,10 @@
             {{ end -}}
 
             <!-- Versioning dropdown  -->
-            {{ if eq site.Params.doks.docsVersioning true -}}
-
+            {{ if partial "authelia/is-versioned" . -}}
             <div class="dropdown mt-1 order-xl-3">
               <button class="btn btn-dropdown dropdown-toggle" id="doks-versions" data-bs-toggle="dropdown" aria-expanded="false" data-bs-display="static" aria-label="Toggle version menu">
-                <span class="d-none">Doks</span> v{{ site.Params.doks.docsVersion }}
+                {{ partial "authelia/version-label" site }}
                 <span class="dropdown-caret">
               <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-chevron-down" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
                 <path stroke="none" d="M0 0h24v24H0z" fill="none"></path>
@@ -240,12 +239,18 @@
             </span>
               </button>
               <ul class="dropdown-menu dropdown-menu-xl-end me-xl-2 shadow rounded border-0" aria-labelledby="doks-versions">
-                <li><a class="dropdown-item current" aria-current="true" href="/docs/{{ site.Params.doks.docsVersion }}/prologue/introduction/">Latest ({{ site.Params.doks.docsVersion }}.x)</a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="/docs/0.2/prologue/introduction/">v0.2.x</a></li>
-                <li><a class="dropdown-item" href="/docs/0.1/prologue/introduction/">v0.1.x</a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="/docs/versions/">All versions</a></li>
+                {{- /* The unreleased version first, then the releases from the newest to the oldest. */ -}}
+                {{ range (where hugo.Sites "Version.Name" "vnext") | append (where hugo.Sites "Version.Name" "ne" "vnext") -}}
+                {{- $label := partial "authelia/version-label" . -}}
+                {{- if .Version.IsDefault }}{{ $label = printf "%s (latest)" $label }}{{ end -}}
+                {{- if eq .Version.Name site.Version.Name }}
+                <li><span class="dropdown-item current" aria-current="true">{{ $label }}</span></li>
+                {{- else }}
+                {{- with partial "authelia/version-counterpart" (dict "page" $ "site" .) }}
+                <li><a class="dropdown-item" href="{{ .RelPermalink }}">{{ $label }}</a></li>
+                {{- end }}
+                {{- end }}
+                {{ end -}}
               </ul>
             </div>
             {{ end -}}

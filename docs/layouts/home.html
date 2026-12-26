@@ -1,5 +1,5 @@
 {{ define "main" }}
-{{- $version := split hugo.Data.misc.latest "." -}}
+{{- $version := split (partialCached "authelia/data" site site.Version.Name).misc.latest "." -}}
 <section class="au-hero">
   <div class="au-hero-ring" aria-hidden="true"></div>
   <div class="au-hero-inner container-xl">
@@ -16,7 +16,7 @@
         <span><b>Apache 2.0</b> licensed</span>
         <span><b>&lt; 20 MB</b> container</span>
         <span><b>~30 MB</b> memory</span>
-        <a href="https://github.com/authelia/authelia">GitHub v{{ hugo.Data.misc.latest }}</a>
+        <a href="https://github.com/authelia/authelia">GitHub v{{ (partialCached "authelia/data" site site.Version.Name).misc.latest }}</a>
       </div>
     </div>
     <div class="au-hero-visual">

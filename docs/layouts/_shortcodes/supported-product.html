@@ -1,6 +1,6 @@
 {{- $key := .Get "product" -}}
 {{- $format := .Get "format" -}}
-{{- with index hugo.Data.misc.support $key -}}
+{{- with index (partialCached "authelia/data" site site.Version.Name).misc.support $key -}}
   {{- range . }}
 {{ replace $format "$version" . -}}
   {{- end -}}

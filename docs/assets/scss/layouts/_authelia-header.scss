@@ -143,6 +143,17 @@
     }
   }
 
+  // The documentation version switcher.
+  .au-navbar .btn-dropdown {
+    color: rgba(255, 255, 255, 0.85);
+
+    &:hover,
+    &:focus-visible,
+    &.show {
+      color: #fff;
+    }
+  }
+
   .au-navbar .offcanvas-body > .btn-link,
   .au-navbar .offcanvas-body .nav-link {
     color: rgba(255, 255, 255, 0.85);
