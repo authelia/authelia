@@ -92,6 +92,8 @@ func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (prov
 	}
 
 	if providers.OpenIDConnect != nil {
+		providers.OpenIDConnect.HTTPClient = oidc.NewHTTPClient(caCertPool)
+
 		providers.GarbageCollector.Register(providers.OpenIDConnect)
 	}
 

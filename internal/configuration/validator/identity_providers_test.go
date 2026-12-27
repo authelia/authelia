@@ -2939,6 +2939,486 @@ func TestValidateOIDCClients(t *testing.T) {
 			nil,
 		},
 		{
+			"ShouldNotRaiseErrorOnValidBackChannelLogoutURI",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://app.example.com/logout/backchannel"
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, "https://app.example.com/logout/backchannel", have.Clients[0].BackChannelLogoutURI)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldWarnOnAbsentBackChannelLogoutURIWithSessionRequired",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutSessionRequired = true
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Empty(t, have.Clients[0].BackChannelLogoutURI)
+				assert.True(t, have.Clients[0].BackChannelLogoutSessionRequired)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_session_required' has no effect without option 'backchannel_logout_uri'",
+			},
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIMalformedURI",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "http://abc@%two"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'http://abc@%two' could not be parsed: parse \"http://abc@%two\": invalid URL escape \"%tw\"",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURINotAbsolute",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "app.example.com/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'app.example.com/logout/backchannel' must have a scheme but it's absent",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIWithFragment",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://app.example.com/logout/backchannel#fragment"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'https://app.example.com/logout/backchannel#fragment' must not have a fragment component",
+			},
+		},
+		{
+			"ShouldNotRaiseErrorOnValidBackChannelLogoutURIWithPortAndQuery",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://app.example.com:8443/logout/backchannel?tenant=abc&x=1"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldNotRaiseErrorOnValidBackChannelLogoutURIHTTPConfidential",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "http://app.internal/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIHTTPPublic",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].Public = true
+				have.Clients[0].Secret = nil
+				have.Clients[0].BackChannelLogoutURI = "http://app.example.com/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'http://app.example.com/logout/backchannel' must not use the 'http' scheme when option 'public' is true as this scheme is only permitted for the openid connect confidential client type",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIScheme",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "ftp://app.example.com/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'ftp://app.example.com/logout/backchannel' must use the 'https' or 'http' scheme but it uses the 'ftp' scheme",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIOpaque",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https:app.example.com"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'https:app.example.com' must have a host but it's absent",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIWithoutHostname",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://:443/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'https://:443/logout/backchannel' must have a host but it's absent",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIWithEmptyFragment",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://app.example.com/logout/backchannel#"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'https://app.example.com/logout/backchannel#' must not have a fragment component",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidBackChannelLogoutURIQuery",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://app.example.com/logout/backchannel?a=%zz"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' has an invalid value: backchannel logout uri 'https://app.example.com/logout/backchannel?a=%zz' must have an 'application/x-www-form-urlencoded' formatted query component: invalid URL escape \"%zz\"",
+			},
+		},
+		{
+			"ShouldWarnOnBackChannelLogoutURIPrivateAddress",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://192.168.1.10/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' with value 'https://192.168.1.10/logout/backchannel' uses the special-use address '192.168.1.10' which the special-use address guard refuses unless option 'identity_providers.oidc.special_use_address_guard.allowed_networks' permits it",
+			},
+			nil,
+		},
+		{
+			"ShouldWarnOnBackChannelLogoutURILoopbackIPv6Address",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://[::1]:8443/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' with value 'https://[::1]:8443/logout/backchannel' uses the special-use address '::1' which the special-use address guard refuses unless option 'identity_providers.oidc.special_use_address_guard.allowed_networks' permits it",
+			},
+			nil,
+		},
+		{
+			"ShouldWarnOnBackChannelLogoutURILocalhost",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "http://localhost:8080/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' with value 'http://localhost:8080/logout/backchannel' uses the special-use address 'localhost' which the special-use address guard refuses unless option 'identity_providers.oidc.special_use_address_guard.allowed_networks' permits it",
+			},
+			nil,
+		},
+		{
+			"ShouldWarnOnBackChannelLogoutURISpecialUseAddressOutsideAllowedNetworks",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://10.0.0.5/logout/backchannel"
+				have.SpecialUseAddressGuard.AllowedNetworks = []*net.IPNet{{IP: net.IPv4(192, 168, 0, 0), Mask: net.CIDRMask(16, 32)}}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'backchannel_logout_uri' with value 'https://10.0.0.5/logout/backchannel' uses the special-use address '10.0.0.5' which the special-use address guard refuses unless option 'identity_providers.oidc.special_use_address_guard.allowed_networks' permits it",
+			},
+			nil,
+		},
+		{
+			"ShouldNotWarnOnBackChannelLogoutURISpecialUseAddressInAllowedNetworks",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://192.168.1.10/logout/backchannel"
+				have.SpecialUseAddressGuard.AllowedNetworks = []*net.IPNet{{IP: net.IPv4(192, 168, 0, 0), Mask: net.CIDRMask(16, 32)}}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldNotWarnOnBackChannelLogoutURILocalhostInAllowedNetworks",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://localhost/logout/backchannel"
+				have.SpecialUseAddressGuard.AllowedNetworks = []*net.IPNet{{IP: net.IPv4(127, 0, 0, 0), Mask: net.CIDRMask(8, 32)}}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldNotWarnOnBackChannelLogoutURISpecialUseAddressWithGuardDisabled",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://192.168.1.10/logout/backchannel"
+				have.SpecialUseAddressGuard.Disable = true
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldNotWarnOnBackChannelLogoutURIPublicAddress",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].BackChannelLogoutURI = "https://203.0.114.10/logout/backchannel"
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
 			"ShouldNotSetDefaultTokenEndpointClientAuthMethodConfidentialClientType",
 			nil,
 			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
@@ -10012,6 +10492,49 @@ func TestValidateIDJAGGlobalDefaults(t *testing.T) {
 	assert.True(t, *config.IdentityAssertionAuthorizationGrant.SingleUse)
 	assert.Equal(t, 5*time.Minute, config.IdentityAssertionAuthorizationGrant.Lifespan)
 	assert.Equal(t, time.Duration(0), config.IdentityAssertionAuthorizationGrant.AccessTokenAllowance)
+}
+
+func TestValidateOIDCBackChannelLogout(t *testing.T) {
+	testCases := []struct {
+		name        string
+		have        schema.IdentityProvidersOpenIDConnectBackChannelLogout
+		lifespan    time.Duration
+		concurrency int
+		errs        []string
+		warns       []string
+	}{
+		{"ShouldSetDefaults", schema.IdentityProvidersOpenIDConnectBackChannelLogout{}, 2 * time.Minute, 10, nil, nil},
+		{"ShouldAllowOneSecond", schema.IdentityProvidersOpenIDConnectBackChannelLogout{Lifespan: time.Second, Concurrency: 1}, time.Second, 1, nil, nil},
+		{"ShouldAllowTwoMinutes", schema.IdentityProvidersOpenIDConnectBackChannelLogout{Lifespan: 2 * time.Minute, Concurrency: 50}, 2 * time.Minute, 50, nil, nil},
+		{"ShouldRejectNegativeLifespan", schema.IdentityProvidersOpenIDConnectBackChannelLogout{Lifespan: -time.Minute}, -time.Minute, 10, []string{"identity_providers: oidc: backchannel_logout: option 'lifespan' must be at least 1 second but it's configured as '-1m0s'"}, nil},
+		{"ShouldRejectSubSecondLifespan", schema.IdentityProvidersOpenIDConnectBackChannelLogout{Lifespan: 500 * time.Millisecond}, 500 * time.Millisecond, 10, []string{"identity_providers: oidc: backchannel_logout: option 'lifespan' must be at least 1 second but it's configured as '500ms'"}, nil},
+		{"ShouldWarnLongLifespan", schema.IdentityProvidersOpenIDConnectBackChannelLogout{Lifespan: 12 * time.Hour}, 12 * time.Hour, 10, nil, []string{"identity_providers: oidc: backchannel_logout: option 'lifespan' is configured as '12h0m0s' which is longer than the recommended maximum of '2m' for a Logout Token"}},
+		{"ShouldRejectNegativeConcurrency", schema.IdentityProvidersOpenIDConnectBackChannelLogout{Concurrency: -5}, 2 * time.Minute, -5, []string{"identity_providers: oidc: backchannel_logout: option 'concurrency' must be at least 1 but it's configured as '-5'"}, nil},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{IdentityProviders: schema.IdentityProviders{OIDC: &schema.IdentityProvidersOpenIDConnect{BackChannelLogout: tc.have}}}
+			validator := schema.NewStructValidator()
+
+			validateOIDCBackChannelLogout(config, validator)
+
+			require.Len(t, validator.Errors(), len(tc.errs))
+
+			for i, expected := range tc.errs {
+				assert.EqualError(t, validator.Errors()[i], expected)
+			}
+
+			require.Len(t, validator.Warnings(), len(tc.warns))
+
+			for i, expected := range tc.warns {
+				assert.EqualError(t, validator.Warnings()[i], expected)
+			}
+
+			assert.Equal(t, tc.lifespan, config.IdentityProviders.OIDC.BackChannelLogout.Lifespan)
+			assert.Equal(t, tc.concurrency, config.IdentityProviders.OIDC.BackChannelLogout.Concurrency)
+		})
+	}
 }
 
 func TestValidateIDJAGGlobal(t *testing.T) {

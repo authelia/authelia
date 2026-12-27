@@ -27,6 +27,7 @@ const (
 
 const (
 	redisScoreMinimum = "-inf"
+	redisScoreMaximum = "+inf"
 	redisScanCount    = 100
 )
 
@@ -35,13 +36,9 @@ const (
 	redisKeySeparator     = ":"
 	redisKeySeparatorSlot = "}"
 
-	redisSessionFieldData    = "data"
-	redisSessionFieldPID     = "pid"
-	redisSessionFieldMoved   = "moved"
-	redisSessionFieldDeleted = "deleted"
-	redisKeySession          = "session:{"
-	redisKeySessionUser      = "session-user:{"
-	redisKeySessionPublic    = "session-public:{"
+	redisKeySession       = "session:{"
+	redisKeySessionUser   = "session-user:{"
+	redisKeySessionPublic = "session-public:{"
 
 	redisPrefixSession       = redisPrefix + redisKeySession
 	redisPrefixSessionUser   = redisPrefix + redisKeySessionUser
@@ -122,6 +119,14 @@ end
 return {data, redis.call('pttl', KEYS[1])}
 `
 
+	redisScriptSessionGetPublicID = `
+return redis.call('get', KEYS[1])
+`
+
+	redisScriptSessionGetPublicIDFields = `
+return redis.call('hmget', KEYS[1], 'data', 'pid', 'moved', 'deleted')
+`
+
 	redisScriptSessionTouch = `
 if redis.call('hexists', KEYS[1], 'data') == 0 then
 	return 0
@@ -163,6 +168,45 @@ redis.call('zadd', KEYS[1], ARGV[2], ARGV[1])
 return 1
 `
 
+	redisScriptSessionIndexPublicID = `
+local current = redis.call('get', KEYS[1])
+local ttl = tonumber(ARGV[2])
+
+if not current then
+	if ttl > 0 then
+		redis.call('set', KEYS[1], ARGV[1], 'px', ttl)
+	else
+		redis.call('set', KEYS[1], ARGV[1])
+	end
+
+	return 1
+end
+
+if current ~= ARGV[1] then
+	return 0
+end
+
+if ttl <= 0 then
+	redis.call('persist', KEYS[1])
+elseif redis.call('pttl', KEYS[1]) < ttl then
+	redis.call('pexpire', KEYS[1], ttl)
+end
+
+return 1
+`
+
+	redisScriptSessionIndexUsername = `
+local current = redis.call('zscore', KEYS[1], ARGV[1])
+
+if current and (current == 'inf' or (ARGV[2] ~= '+inf' and tonumber(current) >= tonumber(ARGV[2]))) then
+	return 0
+end
+
+redis.call('zadd', KEYS[1], ARGV[2], ARGV[1])
+
+return 1
+`
+
 	redisScriptDeleteIfEqual = `
 if redis.call('get', KEYS[1]) == ARGV[1] then
 	return redis.call('del', KEYS[1])
@@ -180,6 +224,12 @@ var (
 	redisSessionTouch  = redis.NewScript(redisScriptSessionTouch)
 	redisDeleteIfEqual = redis.NewScript(redisScriptDeleteIfEqual)
 
+	redisSessionGetPublicID       = redis.NewScript(redisScriptSessionGetPublicID)
+	redisSessionGetPublicIDFields = redis.NewScript(redisScriptSessionGetPublicIDFields)
+
 	redisSessionTouchPublicID = redis.NewScript(redisScriptSessionTouchPublicID)
 	redisSessionTouchUsername = redis.NewScript(redisScriptSessionTouchUsername)
+
+	redisSessionIndexPublicID = redis.NewScript(redisScriptSessionIndexPublicID)
+	redisSessionIndexUsername = redis.NewScript(redisScriptSessionIndexUsername)
 )

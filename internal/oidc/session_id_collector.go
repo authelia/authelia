@@ -47,11 +47,12 @@ func NewSessionIDCollector(config *schema.IdentityProvidersOpenIDConnect, storag
 }
 
 // SessionIDCollector ends the OpenID Connect sessions whose session no longer exists, such as one which expired or
-// was ended through inactivity, as if the End-User logged out. The session store is authoritative, so a session is
-// ended only when the store reports it definitively absent on two lookups separated by the confirm duration. A pass
-// aborts on any lookup error, since an unreachable backend must never be read as every session having ended, and
-// resumes from the point it stopped on the next pass. A failure to end a session doesn't abort the pass, as the
-// mapping remains and the session is ended by a later pass.
+// was ended through inactivity, as if the End-User logged out, which revokes their online refresh tokens and schedules
+// the delivery of a Logout Token to each participating client by the LogoutTaskCollector. The session store is
+// authoritative, so a session is ended only when the store reports it definitively absent on two lookups separated by
+// the confirm duration. A pass aborts on any lookup error, since an unreachable backend must never be read as every
+// session having ended, and resumes from the point it stopped on the next pass. A failure to end a session doesn't
+// abort the pass, as the mapping remains and the session is ended by a later pass.
 type SessionIDCollector struct {
 	config  *schema.IdentityProvidersOpenIDConnect
 	storage SessionIDStorage
@@ -149,9 +150,15 @@ func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OA
 	}
 
 	for _, record := range candidates {
+		now := c.clock.Now()
+
+		schedule := NewLogoutRevokeSchedule(c.config, now)
+		schedule.BackChannel = NewLogoutBackChannelSchedule(now)
+		schedule.BackChannel.NextAttemptAt = now
+
 		var sids []string
 
-		if sids, err = c.storage.EndOAuth2Session(ctx, record.Issuer, record.PublicID, NewLogoutRevokeSchedule(c.config, c.clock.Now())); err != nil {
+		if sids, err = c.storage.EndOAuth2Session(ctx, record.Issuer, record.PublicID, schedule); err != nil {
 			*errs = append(*errs, err)
 
 			continue
