@@ -209,6 +209,34 @@ func TestDeleteUserDELETE(t *testing.T) {
 			},
 		},
 		{
+			Name:     "ShouldDestroyTheSessionsBeforeEndingTheOpenIDConnectSessions",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setupTestOIDCLogoutProvider(t, mock)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				before := destroyed
+
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+
+				mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").DoAndReturn(func(_ context.Context, _ string) ([]model.OAuth2SessionID, error) {
+					assert.Equal(t, before+1, destroyed)
+
+					return nil, nil
+				})
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
 			Name:     "ShouldReturnMultiStatusWhenTheOpenIDConnectSessionsCanNotBeEnded",
 			Username: "john",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {

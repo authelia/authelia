@@ -25,6 +25,9 @@ const (
 
 	// LogoutEventUserMissing is when a user is disabled in or missing from the authentication backend.
 	LogoutEventUserMissing
+
+	// LogoutEventUserDeleted is when a user is deleted by an administrator.
+	LogoutEventUserDeleted
 )
 
 // LogoutFacts is what's known about a LogoutEvent. Each is only relevant to the events which mention it.
@@ -60,14 +63,16 @@ type LogoutScope struct {
 // offline access are revoked when the sessions of a user end. They're designed to be used while the user is signed out,
 // so they're only revoked when it was asked for, when the account may be compromised, or when the user no longer exists.
 //
-// The deletion of a user isn't included as everything stored for the user is removed, and neither is the end of a
-// single session as it always retains them.
+// The tokens of a user who was deleted are revoked by [storage.DeleteUserData] along with everything else stored for
+// them. The end of a single session isn't included as it always retains them.
 func NewLogoutScope(event LogoutEvent, facts LogoutFacts) (scope LogoutScope) {
 	switch event {
 	case LogoutEventUser, LogoutEventPasswordChange, LogoutEventAdmin, LogoutEventAdminPasswordChange:
 		return LogoutScope{Sessions: true, Tokens: facts.Everywhere}
 	case LogoutEventPasswordReset:
 		return LogoutScope{Sessions: !facts.SecondFactor || !facts.SecondFactorRequired, Tokens: !facts.SecondFactor}
+	case LogoutEventUserDeleted:
+		return LogoutScope{Sessions: true}
 	case LogoutEventUserMissing:
 		return LogoutScope{Sessions: true, Tokens: facts.MissingChecks >= missingUserRevokeChecks && !facts.MissingSuspect}
 	default:

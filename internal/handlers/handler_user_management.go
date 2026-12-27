@@ -410,18 +410,18 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 
 	ctx.Logger.WithFields(fields).Info("User was deleted by admin")
 
-	_, errs := newUserLogout(ctx).EndSessions(ctx, username)
+	result := newUserLogout(ctx).End(ctx, username, oidc.NewLogoutScope(oidc.LogoutEventUserDeleted, oidc.LogoutFacts{}))
 
-	logoutLogOpenIDConnectErrors(ctx, username, errs)
+	logoutLogOpenIDConnectErrors(ctx, username, result.OpenIDConnect)
 
-	if oidc.HasEndSessionError(errs, oidc.EndSessionStepLoad, oidc.EndSessionStepEnd) {
+	if !result.CompleteOpenIDConnect() {
 		err = errUserOpenIDConnectSessionsNotEnded
 	}
 
 	if err = errors.Join(
+		result.Sessions,
 		err,
 		storage.DeleteUserData(ctx, ctx.Providers.StorageProvider, username, model.NewNullIP(ctx.RemoteIP())),
-		ctx.Providers.Session.DestroyByUsername(ctx, username),
 	); err != nil {
 		ctx.Logger.WithError(err).WithFields(fields).Error("User was deleted but some of their data could not be removed")
 

@@ -37,6 +37,7 @@ func TestNewLogoutScope(t *testing.T) {
 		{"ShouldRetainTokensWhenUserIsMissingTwice", oidc.LogoutEventUserMissing, oidc.LogoutFacts{MissingChecks: 2}, sessions},
 		{"ShouldRevokeTokensWhenUserIsMissingThreeTimes", oidc.LogoutEventUserMissing, oidc.LogoutFacts{MissingChecks: 3}, everything},
 		{"ShouldRetainTokensWhenBackendIsSuspect", oidc.LogoutEventUserMissing, oidc.LogoutFacts{MissingChecks: 3, MissingSuspect: true}, sessions},
+		{"ShouldLeaveTokensToTheRemovalOfUserDataWhenUserIsDeleted", oidc.LogoutEventUserDeleted, oidc.LogoutFacts{}, sessions},
 		{"ShouldEndNothingWhenEventIsUnknown", oidc.LogoutEvent(-1), oidc.LogoutFacts{Everywhere: true}, none},
 	}
 
