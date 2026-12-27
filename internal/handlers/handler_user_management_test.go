@@ -858,7 +858,7 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
-					"error": "unable to parse body: unexpected end of JSON input",
+					"error": "unable to parse body: jsontext: unexpected EOF",
 				})
 			},
 		},
@@ -871,7 +871,7 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
@@ -1610,7 +1610,7 @@ func TestChangeUserPATCH(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to modify user 'john': unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
@@ -2296,7 +2296,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to change password for user: unable to parse request body", map[string]any{
 					"username": "john",
-					"error":    "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error":    "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},

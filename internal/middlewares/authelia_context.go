@@ -7,6 +7,7 @@ package middlewares
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net"
@@ -527,9 +528,10 @@ func (ctx *AutheliaCtx) ReplyOK() {
 	ctx.SetBody(okMessageBytes)
 }
 
-// ParseBody parse the request body into the type of value.
+// ParseBody parse the request body into the type of value, which must be a pointer. A body is rejected if it has duplicate
+// names or invalid UTF-8, and a name only matches a field if the case is the same.
 func (ctx *AutheliaCtx) ParseBody(value any) (err error) {
-	if err = json.Unmarshal(ctx.PostBody(), &value); err != nil {
+	if err = jsonv2.Unmarshal(ctx.PostBody(), value); err != nil {
 		return fmt.Errorf("unable to parse body: %w", err)
 	}
 

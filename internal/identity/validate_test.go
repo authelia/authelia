@@ -669,6 +669,53 @@ func TestValidateIDTokenAbsentKeyID(t *testing.T) {
 	}
 }
 
+func TestValidateIDTokenShouldRejectAmbiguousPayload(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	now := time.Unix(1700000000, 0)
+
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, nil)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		Name    string
+		Payload string
+		Error   string
+	}{
+		{"ShouldAcceptPayload", `{"iss":"https://op.example.com","sub":"abc123","aud":"client","exp":1700003600,"iat":1700000000,"nonce":"nonce-value"}`, ""},
+		{"ShouldRejectDuplicateSubject", `{"iss":"https://op.example.com","sub":"other","sub":"abc123","aud":"client","exp":1700003600,"iat":1700000000,"nonce":"nonce-value"}`, "error validating the id token: the id token contains an invalid claim: the payload is not a valid JSON object: jsontext: duplicate object member name \"sub\""},
+		{"ShouldRejectSubjectWithInvalidUTF8", "{\"iss\":\"https://op.example.com\",\"sub\":\"abc123\xff\",\"aud\":\"client\",\"exp\":1700003600,\"iat\":1700000000,\"nonce\":\"nonce-value\"}", "error validating the id token: the id token contains an invalid claim: the payload is not a valid JSON object: jsontext: invalid UTF-8 within \"/sub\" after offset 45"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			jws, err := signer.Sign([]byte(tc.Payload))
+			require.NoError(t, err)
+
+			raw, err := jws.CompactSerialize()
+			require.NoError(t, err)
+
+			keys := &stubKeySet{jwks: &jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: key.Public(), Algorithm: "RS256", Use: "sig"}}}}
+
+			claims, err := ValidateIDToken(context.Background(), keys, raw, ValidateOptions{
+				Issuer: "https://op.example.com", ClientID: "client", Nonce: "nonce-value",
+				Alg: "RS256", JWKSURI: "https://op.example.com/jwks.json", Now: now, Leeway: time.Minute,
+			})
+
+			if tc.Error != "" {
+				assert.Nil(t, claims)
+				require.EqualError(t, err, tc.Error)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, "abc123", claims.Subject)
+		})
+	}
+}
+
 type stubKeySet struct {
 	jwks     *jose.JSONWebKeySet
 	resolved int

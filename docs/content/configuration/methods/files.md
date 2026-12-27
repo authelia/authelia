@@ -177,6 +177,8 @@ authelia --config configuration.json
 {{< /envTab >}}
 {{< /envTabs >}}
 
+It is an error for the same key to be included more than once in the same mapping, as it is with the other formats.
+
 #### JSON Validation
 
 The [JSON schemas](../../reference/guides/schemas.md#json-schema) we publish can be referenced directly from a JSON
@@ -370,7 +372,7 @@ Mapping keys are always strings regardless of the file format. The YAML format p
 example `1` or `true`, and these keys are converted to their string representation at every level which means a key of
 `1` must be accessed as the string `1`. Numeric keys are converted from their parsed value so a key of `1.0` is also
 accessed as the string `1`, and a null key such as `~` is accessed as the string `null`. It is an error for two keys in the
-same mapping to convert to the same string, for example `1` and `'1'`.
+same mapping to convert to the same string, for example `1` and `'1'`, or to be included more than once in any format.
 
 ### Filters
 

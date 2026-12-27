@@ -57,6 +57,22 @@ func TestProviderAuthorizationRequestPushed(t *testing.T) {
 			Error:    "error pushing the authorization request: the pushed authorization response is invalid: the 'request_uri' is absent",
 		},
 		{
+			Name:     "ShouldRaiseErrorOnDuplicateRequestURI",
+			Method:   "client_secret_basic",
+			Status:   http.StatusCreated,
+			Body:     `{"request_uri":"urn:ietf:params:oauth:request_uri:abc","request_uri":"urn:ietf:params:oauth:request_uri:def"}`,
+			Endpoint: true,
+			Error:    "error pushing the authorization request: the pushed authorization response is invalid: jsontext: duplicate object member name \"request_uri\"",
+		},
+		{
+			Name:     "ShouldRetainErrorResponseDetailWhenTheRemainderIsInvalid",
+			Method:   "client_secret_basic",
+			Status:   http.StatusBadRequest,
+			Body:     `{"error":"invalid_request","error_description":5}`,
+			Endpoint: true,
+			Error:    "error pushing the authorization request: the pushed authorization request endpoint returned an error response with status code 400: error 'invalid_request'",
+		},
+		{
 			Name:   "ShouldRaiseErrorWhenTheEndpointIsNotKnown",
 			Method: "client_secret_basic",
 			Error:  "error pushing the authorization request: the pushed authorization request endpoint is not known",

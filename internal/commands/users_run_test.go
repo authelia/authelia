@@ -1660,7 +1660,7 @@ func TestUsersAddFromJSON(t *testing.T) {
 			Name:  "ShouldErrorOnInvalidFieldType",
 			file:  func(t *testing.T) string { return "-" },
 			stdin: strings.NewReader(`{"username":"john","password":5}`),
-			err:   "error parsing user JSON: invalid password: json: cannot unmarshal number into Go value of type string",
+			err:   "error parsing user JSON: invalid password: json: cannot unmarshal JSON number into Go string",
 		},
 		{
 			Name:     "ShouldErrorWhenFileFlagIsNotAString",
@@ -1689,7 +1689,10 @@ func TestUsersAddFromJSON(t *testing.T) {
 			user, err := usersAddFromJSON(cmd)
 
 			if tc.err != "" {
-				assert.EqualError(t, err, strings.ReplaceAll(tc.err, "{file}", file))
+				require.Error(t, err)
+
+				// The wording is deliberately chosen at random by encoding/json/v2 once per process.
+				assert.Equal(t, strings.ReplaceAll(tc.err, "{file}", file), strings.Replace(err.Error(), "unable to unmarshal", "cannot unmarshal", 1))
 				assert.Nil(t, user)
 
 				return

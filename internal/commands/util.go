@@ -511,7 +511,7 @@ func importFile(filename string, data []byte, out any) (err error) {
 	case fileFormatTOML:
 		err = toml.Unmarshal(data, out)
 	case fileFormatJSON:
-		err = json.Unmarshal(data, out)
+		err = utils.UnmarshalJSON(data, out)
 	default:
 		err = yaml.Unmarshal(data, out)
 	}

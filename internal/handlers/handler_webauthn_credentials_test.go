@@ -488,7 +488,7 @@ func TestWebAuthnCredentialsPUT(t *testing.T) {
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			fasthttp.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred modifying WebAuthn credential for user 'john': error parsing the request body", "invalid character 'a' after object key")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred modifying WebAuthn credential for user 'john': error parsing the request body", "jsontext: invalid character 'a' after object name (expecting ':') within \"/description:\" after offset 15")
 			},
 		},
 		{

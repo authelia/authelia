@@ -512,7 +512,15 @@ func (s *IdentityVerificationFinishProcess) TestShouldFailIfJSONBodyIsMalformed(
 	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), middlewares.ErrorMessageOperationFailed)
-	s.mock.AssertLastLogMessage(s.T(), "Error occurred parsing the identity verification request", "unexpected end of JSON input")
+	s.mock.AssertLastLogMessage(s.T(), "Error occurred parsing the identity verification request", "jsontext: unexpected EOF")
+}
+
+func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsProvidedMoreThanOnce() {
+	s.mock.Ctx.Request.SetBodyString(`{"token":"first","token":"second"}`)
+	middlewares.IdentityVerificationFinish(newFinishArgs(), next)(s.mock.Ctx)
+
+	s.mock.Assert200KO(s.T(), middlewares.ErrorMessageOperationFailed)
+	s.mock.AssertLastLogMessage(s.T(), "Error occurred parsing the identity verification request", `jsontext: duplicate object member name "token"`)
 }
 
 func (s *IdentityVerificationFinishProcess) TestShouldFailIfTokenIsNotProvided() {

@@ -266,7 +266,7 @@ func (s *FirstFactorSuite) TearDownTest() {
 func (s *FirstFactorSuite) TestShouldFailIfBodyIsNil() {
 	FirstFactorPasswordPOST(nil)(s.mock.Ctx)
 
-	s.mock.AssertLastLogMessage(s.T(), "Failed to parse 1FA request body", "unable to parse body: unexpected end of JSON input")
+	s.mock.AssertLastLogMessage(s.T(), "Failed to parse 1FA request body", "unable to parse body: jsontext: unexpected EOF")
 	s.mock.Assert401KO(s.T(), messageAuthenticationFailed)
 }
 
@@ -1765,7 +1765,7 @@ func (s *FirstFactorReauthenticateSuite) ExpectNoBans() {
 func (s *FirstFactorReauthenticateSuite) TestShouldFailIfBodyIsNil() {
 	FirstFactorReauthenticatePOST(nil)(s.mock.Ctx)
 
-	s.mock.AssertLastLogMessage(s.T(), "Failed to parse 1FA request body", "unable to parse body: unexpected end of JSON input")
+	s.mock.AssertLastLogMessage(s.T(), "Failed to parse 1FA request body", "unable to parse body: jsontext: unexpected EOF")
 	s.mock.Assert401KO(s.T(), messageAuthenticationFailed)
 }
 

@@ -6,7 +6,7 @@ package identity
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"time"
 
 	"authelia.com/provider/jose"

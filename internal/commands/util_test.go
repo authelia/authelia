@@ -780,6 +780,13 @@ func TestImportFile(t *testing.T) {
 			"invalid character",
 		},
 		{
+			"ShouldErrorOnDuplicateNamesInJSON",
+			"input.json",
+			`{"theme":"dark","theme":"light"}`,
+			"",
+			`duplicate object member name "theme"`,
+		},
+		{
 			"ShouldErrorOnMalformedYAMLWithUnknownExtension",
 			"input.cfg",
 			"theme:\n\t- bad",

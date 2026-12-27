@@ -161,7 +161,7 @@ func TestNewGroupPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},

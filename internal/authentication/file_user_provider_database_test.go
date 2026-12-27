@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -380,7 +381,28 @@ func TestDatabaseModel_ReadFormats(t *testing.T) {
 			"users.json",
 			`{"users":{`,
 			"",
-			"could not parse the JSON database: unexpected end of JSON input",
+			"could not parse the JSON database: jsontext: unexpected EOF",
+		},
+		{
+			"ShouldReadJSONIgnoringTheCaseOfNames",
+			"users.json",
+			strings.Replace(jsonBody, `"email"`, `"Email"`, 1),
+			"john",
+			"",
+		},
+		{
+			"ShouldErrorOnDuplicateUserInJSON",
+			"users.json",
+			`{"users":{"john":{"displayname":"John","password":"x","groups":["users"]},"john":{"displayname":"John","password":"x","groups":["admins"]}}}`,
+			"",
+			`could not parse the JSON database: jsontext: duplicate object member name "john" within "/users"`,
+		},
+		{
+			"ShouldErrorOnDuplicateAttributeInJSON",
+			"users.json",
+			`{"users":{"john":{"displayname":"John","password":"x","Disabled":true,"disabled":false}}}`,
+			"",
+			`could not parse the JSON database: jsontext: duplicate object member name "disabled" within "/users/john"`,
 		},
 		{
 			"ShouldErrorOnMalformedTOML",

@@ -158,7 +158,7 @@ type jsonParser struct {
 
 // Unmarshal parses the given JSON bytes.
 func (p *jsonParser) Unmarshal(b []byte) (out map[string]any, err error) {
-	if out, err = p.JSON.Unmarshal(b); err != nil {
+	if err = utils.UnmarshalJSON(b, &out); err != nil {
 		return nil, err
 	}
 

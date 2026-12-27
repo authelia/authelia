@@ -7,6 +7,7 @@ package authentication
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	netmail "net/mail"
@@ -159,7 +160,7 @@ type UserDetailsExtended struct {
 //nolint:gocyclo
 func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := jsonv2.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 
@@ -173,7 +174,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	)
 
 	if passwordData, ok := raw["password"]; ok {
-		if err := json.Unmarshal(passwordData, &password); err != nil {
+		if err := jsonv2.Unmarshal(passwordData, &password); err != nil {
 			return fmt.Errorf("invalid password: %w", err)
 		}
 
@@ -187,7 +188,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if profileData, ok := raw["profile"]; ok {
-		if err := json.Unmarshal(profileData, &profile); err != nil {
+		if err := jsonv2.Unmarshal(profileData, &profile); err != nil {
 			return fmt.Errorf("invalid profile: %w", err)
 		}
 
@@ -195,7 +196,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if pictureData, ok := raw["picture"]; ok {
-		if err := json.Unmarshal(pictureData, &picture); err != nil {
+		if err := jsonv2.Unmarshal(pictureData, &picture); err != nil {
 			return fmt.Errorf("invalid picture: %w", err)
 		}
 
@@ -203,7 +204,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if websiteData, ok := raw["website"]; ok {
-		if err := json.Unmarshal(websiteData, &website); err != nil {
+		if err := jsonv2.Unmarshal(websiteData, &website); err != nil {
 			return fmt.Errorf("invalid website: %w", err)
 		}
 
@@ -211,7 +212,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if localeData, ok := raw["locale"]; ok {
-		if err := json.Unmarshal(localeData, &locale); err != nil {
+		if err := jsonv2.Unmarshal(localeData, &locale); err != nil {
 			return fmt.Errorf("invalid locale: %w", err)
 		}
 
@@ -223,7 +224,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 
 	type Alias UserDetailsExtended
 
-	if err := json.Unmarshal(remaining, (*Alias)(d)); err != nil {
+	if err := jsonv2.Unmarshal(remaining, (*Alias)(d)); err != nil {
 		return err
 	}
 
@@ -232,7 +233,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	// Handle 'mail' field.
 	if len(mail) > 0 {
 		var mailStr string
-		if err := json.Unmarshal(mail, &mailStr); err == nil {
+		if err := jsonv2.Unmarshal(mail, &mailStr); err == nil {
 			if mailStr != "" {
 				if d.UserDetails == nil {
 					d.UserDetails = &UserDetails{}
@@ -242,7 +243,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 			}
 		} else {
 			var mailArr []string
-			if err := json.Unmarshal(mail, &mailArr); err != nil {
+			if err := jsonv2.Unmarshal(mail, &mailArr); err != nil {
 				return fmt.Errorf("mail must be a string or array of strings: %w", err)
 			}
 

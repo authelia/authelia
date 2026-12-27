@@ -11,6 +11,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"hash"
@@ -40,8 +41,8 @@ func ValidateIDToken(ctx context.Context, keys KeySet, raw string, opts Validate
 
 	mapped := map[string]any{}
 
-	if err = json.Unmarshal(payload, &mapped); err != nil {
-		return nil, fmt.Errorf("error validating the id token: %w: the payload is not a JSON object", ErrTokenClaimInvalid)
+	if err = jsonv2.Unmarshal(payload, &mapped); err != nil {
+		return nil, fmt.Errorf("error validating the id token: %w: the payload is not a valid JSON object: %w", ErrTokenClaimInvalid, err)
 	}
 
 	if claims, err = validateClaims(mapped, opts); err != nil {

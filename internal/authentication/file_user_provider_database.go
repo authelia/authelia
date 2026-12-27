@@ -671,7 +671,7 @@ func (m *FileDatabaseModel) parse(filePath string, content []byte) (err error) {
 			return fmt.Errorf("could not parse the TOML database: %w", err)
 		}
 	case utils.ExtJSON:
-		if err = json.Unmarshal(content, m); err != nil {
+		if err = utils.UnmarshalJSON(content, m); err != nil {
 			return fmt.Errorf("could not parse the JSON database: %w", err)
 		}
 	default:

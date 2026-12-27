@@ -440,7 +440,7 @@ func TestLogoutPOSTShouldLogoutOnBodyParseError(t *testing.T) {
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	assert.True(t, strings.HasPrefix(string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), "__Host-Http-authelia_session=;"))
 
-	AssertLogEntryMessageAndError(t, mock.Hook.AllEntries()[0], "Error occurred parsing the logout request body", "unable to parse body: invalid character 'o' in literal null (expecting 'u')")
+	AssertLogEntryMessageAndError(t, mock.Hook.AllEntries()[0], "Error occurred parsing the logout request body", "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1")
 }
 
 func TestLogoutPOSTShouldHandleSessionDestroyError(t *testing.T) {
