@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
@@ -639,6 +640,54 @@ func (p *testBearerIntrospectionProvider) GetResourceStrategy(_ context.Context)
 	return nil
 }
 
+func TestHandleVerifyGETAuthorizationBearerSubject(t *testing.T) {
+	subject := uuid.MustParse("e79b6494-8852-4439-860c-159f2cba83dc")
+
+	testCases := []struct {
+		name       string
+		subject    string
+		identifier *model.UserOpaqueIdentifier
+		err        error
+		expected   string
+		invalid    bool
+	}{
+		{"ShouldAllowSubjectOfTheUser", subject.String(), &model.UserOpaqueIdentifier{Identifier: subject, Username: "john"}, nil, "", false},
+		{"ShouldAllowSubjectOfTheUserWithDifferentCase", subject.String(), &model.UserOpaqueIdentifier{Identifier: subject, Username: "John"}, nil, "", false},
+		{"ShouldRejectSubjectOfAnotherUser", subject.String(), &model.UserOpaqueIdentifier{Identifier: subject, Username: "fred"}, nil, "the subject 'e79b6494-8852-4439-860c-159f2cba83dc' of the token for user 'john' belongs to user 'fred'", true},
+		{"ShouldRejectSubjectWhichDoesNotExist", subject.String(), nil, nil, "the subject 'e79b6494-8852-4439-860c-159f2cba83dc' of the token for user 'john' does not exist", true},
+		{"ShouldRejectWithoutSubject", "", nil, nil, "the subject of the token is not a valid opaque identifier: invalid UUID length: 0", true},
+		{"ShouldRejectWhenTheStorageFails", subject.String(), nil, fmt.Errorf("connection refused"), "failed to load the subject of the token for user 'john': connection refused", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			if tc.subject != "" {
+				mock.StorageMock.EXPECT().LoadUserOpaqueIdentifier(gomock.Any(), subject).Return(tc.identifier, tc.err)
+			}
+
+			authn := &Authn{}
+
+			err := handleVerifyGETAuthorizationBearerSubject(mock.Ctx, authn, "john", tc.subject)
+
+			if tc.expected == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.expected)
+			}
+
+			if tc.invalid {
+				require.NotNil(t, authn.Header.Error)
+				assert.Equal(t, "invalid_token", authn.Header.Error.ErrorField)
+			} else {
+				assert.Nil(t, authn.Header.Error)
+			}
+		})
+	}
+}
+
 func (p *testBearerIntrospectionProvider) GetDPoPStrategy(_ context.Context) oauthelia2.DPoPStrategy {
 	return nil
 }
@@ -717,7 +766,7 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionAudience(t *testing.T) {
 
 			require.NoError(t, authn.Header.Authorization.ParseBearer("abc123"))
 
-			_, clientID, _, _, err := handleVerifyGETAuthorizationBearerIntrospection(context.Background(), provider, authn, &object, nil, nil)
+			_, _, clientID, _, _, err := handleVerifyGETAuthorizationBearerIntrospection(context.Background(), provider, authn, &object, nil, nil)
 
 			if tc.expected == "" {
 				assert.NoError(t, err)
@@ -782,7 +831,7 @@ func TestHandleVerifyGETAuthorizationBearerIntrospectionJWTAccessToken(t *testin
 
 			require.NoError(t, authn.Header.Authorization.ParseBearer(token))
 
-			_, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil, nil)
+			_, _, clientID, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil, nil)
 
 			require.NoError(t, err)
 			assert.Equal(t, testOIDCClientCredentialsID, clientID)

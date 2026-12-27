@@ -213,3 +213,5 @@ type AuthzBearerIntrospectionProvider interface {
 var (
 	errTokenIntent = errors.New("the bearer token doesn't appear to be an authelia bearer token")
 )
+
+const errDescriptionBearerTokenInvalid = "The access token is expired, revoked, malformed, or invalid for other reasons. The client can obtain a new access token and try again."
