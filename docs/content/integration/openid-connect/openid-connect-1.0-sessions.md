@@ -98,10 +98,10 @@ Authelia also checks every 5 minutes whether each user with an OpenID Connect se
 exists in the authentication backend, where a user who is disabled is treated as not existing. The sessions of a user are
 ended the first time they don't exist, and the refresh tokens granted with the `offline_access` scope are revoked once
 they haven't existed for 3 checks in a row. Refresh tokens are always refused while the user doesn't exist, however once
-revoked they also can't be used if the user is enabled again. A failure to reach the authentication backend is never treated as a user not
-existing, and when 3 or more users don't exist and none do the refresh tokens are retained, as this is more likely to be
-a problem with the configuration of the authentication backend. The checks aren't performed when the
-[refresh_interval](../../configuration/first-factor/introduction.md#refresh_interval) is `disable`.
+revoked they also can't be used if the user is enabled again. A failure to reach the authentication backend is never
+treated as a user not existing, and when 3 or more users don't exist and none do the refresh tokens are retained, as
+this is more likely to be a problem with the configuration of the authentication backend. The checks aren't performed
+when the [refresh_interval](../../configuration/first-factor/introduction.md#refresh_interval) is `disable`.
 
 As a session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
@@ -167,11 +167,23 @@ a cross-site `POST`, nor with any cross-site request when the session cookie has
 request and redirects the End-User to the logout page, which checks the request against their session when they confirm
 the logout. Both the `GET` and `POST` methods, and every `same_site` value, are supported.
 
+The logout page of the portal, i.e. `/logout`, logs the End-User out without asking when it's opened directly, or by an
+application on the same site as the portal such as one protected by Authelia. When any other site opens it the End-User
+is asked to confirm the logout first, which relies on the browser sending the `Sec-Fetch-Site` header.
+
+A request to the [End Session] endpoint can be confirmed for 5 minutes. After this, or once it has been used, the End-User is told that it's no
+longer valid, and can still choose to log out but is not redirected to the `post_logout_redirect_uri`.
+
+An End-User who cancels the request remains logged in and is not redirected automatically, as the client may have already
+ended its own session. When the request had a trusted `id_token_hint` and a `post_logout_redirect_uri` which uses the
+`https` or `http` scheme, they're offered a link to the root of the host of that URI instead.
+
 ### Mismatched Sessions
 
 When the End-User is logged in, a request with an `id_token_hint` issued to another End-User, or identifying another
-logged in session, is declined: the End-User is asked to confirm an ordinary logout of their own session, after which
-they are not redirected to the `post_logout_redirect_uri`. When the End-User is not logged in, for example because their
+logged in session, is declined: the End-User is told that the request was made for another account or session, and is
+asked to confirm an ordinary logout of their own session, after which they are not redirected to the
+`post_logout_redirect_uri`. When the End-User is not logged in, for example because their
 session already expired, confirming the logout only redirects them to the `post_logout_redirect_uri` and doesn't end any
 other session, as an ID Token alone does not prove the browser belongs to the End-User it was issued to.
 
