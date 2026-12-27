@@ -780,6 +780,7 @@ var Keys = []string{
 	"session.cookies[].anchor_remote_ip.ipv6_mask",
 	"session.cookies[].anonymous_expiration",
 	"session.cookies[].authelia_url",
+	"session.cookies[].clear_site_data",
 	"session.cookies[].default_redirection_url",
 	"session.cookies[].domain",
 	"session.cookies[].expiration",

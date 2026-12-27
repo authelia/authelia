@@ -1330,3 +1330,79 @@ func TestLogoutPOSTShouldReturnOtherDomains(t *testing.T) {
 		})
 	}
 }
+
+func TestLogoutPOSTShouldClearSiteData(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []string
+		body     string
+		expected string
+	}{
+		{"ShouldClearCache", []string{"cache"}, `{}`, `"cache"`},
+		{"ShouldClearEverything", []string{"cache", "cookies", "storage"}, `{}`, `"cache", "cookies", "storage"`},
+		{"ShouldNotSendHeaderWhenEmpty", []string{}, `{}`, ""},
+		{"ShouldKeepCookiesWhenSwitchingUser", []string{"cache", "cookies", "storage"}, `{"flowID":"not-a-uuid"}`, `"cache", "storage"`},
+		{"ShouldClearCookiesWhenTheConfirmedLogoutIsNotPending", []string{"cookies"}, `{"flowID":"not-a-uuid","confirmed":true}`, `"cookies"`},
+		{"ShouldNotSendHeaderWhenSwitchingUserWithOnlyCookies", []string{"cookies"}, `{"flowID":"not-a-uuid"}`, ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			setTestClearSiteData(t, mock, tc.have)
+
+			mock.Ctx.Request.SetBodyString(tc.body)
+
+			LogoutPOST(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Header.Peek("Clear-Site-Data")))
+		})
+	}
+}
+
+func TestLogoutPOSTShouldClearCookiesWhenAClientRequestedTheLogout(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	setTestClearSiteData(t, mock, []string{"cookies"})
+
+	logout := &model.OAuth2SessionLogout{FlowID: uuid.Must(uuid.NewRandom()), ExpiresAt: mock.Ctx.GetClock().Now().Add(time.Minute)}
+
+	mock.StorageMock.EXPECT().LoadOAuth2SessionLogout(gomock.Any(), logout.FlowID).Return(logout, nil)
+	mock.StorageMock.EXPECT().DeleteOAuth2SessionLogout(gomock.Any(), logout.FlowID).Return(true, nil)
+
+	mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s","confirmed":true}`, logout.FlowID))
+
+	LogoutPOST(mock.Ctx)
+
+	assert.Equal(t, `"cookies"`, string(mock.Ctx.Response.Header.Peek("Clear-Site-Data")))
+}
+
+func TestLogoutPOSTShouldNotClearSiteDataWhenTheSessionIsNotDestroyed(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	repository := setTestClearSiteData(t, mock, []string{"cache"})
+
+	mustSaveTestUserSession(t, mock, testUsername)
+
+	repository.errDelete = errors.New("failed to delete")
+
+	LogoutPOST(mock.Ctx)
+
+	assert.Contains(t, string(mock.Ctx.Response.Body()), `"status":"KO"`)
+	assert.Empty(t, mock.Ctx.Response.Header.Peek("Clear-Site-Data"))
+}
+
+func setTestClearSiteData(t *testing.T, mock *mocks.MockAutheliaCtx, values []string) (repository *failingSessionRepository) {
+	t.Helper()
+
+	for i := range mock.Ctx.Configuration.Session.Cookies {
+		mock.Ctx.Configuration.Session.Cookies[i].ClearSiteData = values
+	}
+
+	return setupTestFailingSessionRepository(t, mock)
+}

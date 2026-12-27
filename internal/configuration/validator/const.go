@@ -835,6 +835,7 @@ const (
 
 	errFmtSessionDomainMustBeRoot                        = "session: domain config %s: option 'domain' must be the domain you wish to protect not a wildcard domain but it's configured as '%s'"
 	errFmtSessionDomainAnchorRemoteIPMask                = "session: domain config %s: option 'anchor_remote_ip' option '%s' must be between 1 and %d but it's configured as %d"
+	errFmtSessionDomainClearSiteData                     = "session: domain config %s: option 'clear_site_data' must only have the values %s but the values %s are present"
 	errFmtSessionDomainSameSite                          = "session: domain config %s: option 'same_site' must be one of %s but it's configured as '%s'"
 	errFmtSessionDomainOptionRequired                    = "session: domain config %s: option '%s' is required"
 	errFmtSessionDomainNamePrefix                        = "session: domain config %s: option 'name' must not start with '%s' as the cookie name prefixes are added automatically but it's configured as '%s'"
@@ -1015,6 +1016,7 @@ var (
 	validStoragePostgreSQLSSLModes                   = []string{"disable", "require", "verify-ca", "verify-full"}
 	validThemeNames                                  = []string{"light", "dark", "grey", "oled", auto}
 	validSessionSameSiteValues                       = []string{"none", "lax", "strict"}
+	validSessionClearSiteDataValues                  = []string{schema.ClearSiteDataCache, schema.ClearSiteDataCookies, schema.ClearSiteDataStorage}
 	validSessionStorageValues                        = []string{schema.SessionStorageCache, schema.SessionStorageInternal}
 	validCacheRedisSentinelModes                     = []string{schema.RedisSentinelModeCluster, schema.RedisSentinelModeFailover}
 	validLogLevels                                   = []string{logging.LevelTrace, logging.LevelDebug, logging.LevelInfo, logging.LevelWarn, logging.LevelError}

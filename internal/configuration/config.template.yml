@@ -1066,6 +1066,14 @@ session:
         ## The prefix length of the network when the remote IP is an IPv6 address.
         # ipv6_mask: 64
 
+      ## The types of data the browser is asked to clear when the user logs out, using the Clear-Site-Data header.
+      ## Possible options are 'cache', 'cookies', or 'storage'. An empty list disables the header.
+      ## Note: 'cookies' clears the cookies of every application on the same registrable domain, not only of Authelia.
+      ##
+      ## Please read https://www.authelia.com/c/session#clear_site_data
+      # clear_site_data:
+        # - 'cache'
+
       ## Sets the Cookie SameSite value. Possible options are none, lax, or strict.
       ## Please read https://www.authelia.com/c/session#same_site
       # same_site: 'lax'

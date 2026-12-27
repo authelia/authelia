@@ -33,6 +33,17 @@ const (
 	SessionStorageCache = "cache"
 )
 
+const (
+	// ClearSiteDataCache is the Clear-Site-Data type which clears the cached responses of the origin.
+	ClearSiteDataCache = "cache"
+
+	// ClearSiteDataCookies is the Clear-Site-Data type which clears the cookies of the entire registrable domain.
+	ClearSiteDataCookies = "cookies"
+
+	// ClearSiteDataStorage is the Clear-Site-Data type which clears the storage of the origin such as the local storage.
+	ClearSiteDataStorage = "storage"
+)
+
 // PasswordMaxLength is the maximum length in bytes of a password which is accepted by any endpoint. The standard
 // password policy option 'max_length' must not exceed this value.
 const PasswordMaxLength = 256

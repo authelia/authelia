@@ -1104,6 +1104,15 @@ paths:
       responses:
         "200":
           description: Successful Operation
+          headers:
+            Clear-Site-Data:
+              schema:
+                type: string
+                examples:
+                  - '"cache"'
+              description: >
+                The types of data the browser is asked to clear, which are configured for each session cookie domain. It's
+                absent when none are configured or the session wasn't destroyed.
           content:
             application/json:
               schema:

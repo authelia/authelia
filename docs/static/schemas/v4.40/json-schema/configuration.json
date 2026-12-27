@@ -6771,6 +6771,23 @@
           "$ref": "#/$defs/SessionCookieAnchorRemoteIP",
           "title": "Anchor Remote IP",
           "description": "Destroys sessions for this session cookie configuration when they're used from a remote IP outside of the network they were created from."
+        },
+        "clear_site_data": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "cache",
+              "cookies",
+              "storage"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Clear Site Data",
+          "description": "The types of data the browser is asked to clear for this session cookie configuration when the user logs out, using the Clear-Site-Data header. An empty list disables the header.",
+          "default": [
+            "cache"
+          ]
         }
       },
       "additionalProperties": false,

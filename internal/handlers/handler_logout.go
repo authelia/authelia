@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -153,6 +154,8 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	logoutClearSiteData(ctx, &body)
+
 	// Removed only once the session is destroyed, so the logout can be retried when it fails. A pending logout which
 	// another request consumed first, or which couldn't be removed, is not honored, so it's honored at most once.
 	if !logoutRemove(ctx, pending) {
@@ -186,6 +189,26 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SetJSONBody(responseBody); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred setting the logout response body")
 		ctx.SetJSONError(messageOperationFailed)
+	}
+}
+
+// logoutClearSiteData asks the browser to clear the types of data configured for the session cookie domain. The cookies
+// are kept when the user is switching to another during a consent flow, as the flow is bound to one of them.
+func logoutClearSiteData(ctx *middlewares.AutheliaCtx, body *bodyLogout) {
+	var values []string
+
+	switching := body.FlowID != "" && !body.Confirmed
+
+	for _, value := range ctx.GetSessionConfig().ClearSiteData {
+		if value == schema.ClearSiteDataCookies && switching {
+			continue
+		}
+
+		values = append(values, `"`+value+`"`)
+	}
+
+	if len(values) != 0 {
+		ctx.Response.Header.Set(headerClearSiteData, strings.Join(values, ", "))
 	}
 }
 

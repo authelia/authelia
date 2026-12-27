@@ -54,6 +54,8 @@ session:
       expiration: '1h'
       remember_me: '1d'
       anonymous_expiration: '10m'
+      clear_site_data:
+        - 'cache'
 ```
 
 ## Providers
@@ -265,6 +267,56 @@ The prefix length of the network sessions are anchored to when the remote IP is 
 `1` and `128`. The default of `64` anchors sessions to the network which is typically assigned to a single site, so that
 users of IPv6 temporary addresses aren't required to authenticate each time their address changes. A value of `128`
 anchors sessions to the exact IPv6 address.
+
+#### clear_site_data
+
+{{< confkey type="list(string)" default="cache" required="no" >}}
+
+The types of data the browser is asked to clear when the user logs out, using the [Clear-Site-Data] header. This only
+affects the browser which logs out, and has no effect in browsers which don't support the header or the type. Authelia
+removes its own session cookies when the user logs out regardless of this option.
+
+The following values are supported:
+
+|   Value   |                      What the browser clears                      |
+| :-------: | :---------------------------------------------------------------: |
+|  `cache`  |         The cached responses of the [authelia_url] origin         |
+| `cookies` | The cookies of the entire registrable domain, for every subdomain |
+| `storage` |    The storage of the [authelia_url] origin, such as the theme    |
+
+For example the following clears all of them:
+
+```yaml {title="configuration.yml"}
+session:
+  cookies:
+    - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
+      clear_site_data:
+        - 'cache'
+        - 'cookies'
+        - 'storage'
+```
+
+An empty list i.e. `clear_site_data: []` prevents the header from being sent.
+
+The `storage` value resets the preferences the browser remembers for the portal, such as the theme.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+The `cookies` value isn't limited to Authelia or to the [domain](#domain). Logging out of
+`{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}` clears the
+cookies of every application hosted on `{{< sitevar name="domain" nojs="example.com" >}}` and all of its subdomains,
+including applications which aren't protected by Authelia and any other session cookie domain on the same registrable
+domain.
+
+Those applications aren't informed, so a session they keep on the server isn't ended. An application on the same
+registrable domain which relies on its cookies to process an OpenID Connect Front-Channel Logout 1.0 request may no
+longer receive them.
+{{< /callout >}}
+
+The cookies are kept when the user switches to another user during an OpenID Connect 1.0 authorization request
+regardless of this option, as the request can't be continued without them.
+
+[Clear-Site-Data]: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data
+[authelia_url]: #authelia_url
 
 #### name
 

@@ -346,3 +346,5 @@ const (
 	oidcEndSessionMaxBodySize      = 1 << 20
 	oidcEndSessionMaxStateLength   = 2048
 )
+
+const headerClearSiteData = "Clear-Site-Data"
