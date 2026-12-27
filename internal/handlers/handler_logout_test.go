@@ -421,7 +421,7 @@ func TestLogoutPOSTShouldLogAndContinueWhenEndingTheSessionFails(t *testing.T) {
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 
-	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred ending the OpenID Connect sessions during logout: they'll be ended once it's determined the session no longer exists", "connection refused")
+	AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 1), "Error occurred ending the OpenID Connect sessions during logout: they'll be ended once it's determined the session no longer exists", "connection refused")
 }
 
 func TestLogoutPOSTShouldNotRemoveSessionIDsWithoutOpenIDConnect(t *testing.T) {
@@ -611,6 +611,95 @@ func TestLogoutPOSTShouldBeRefusedCrossSiteByTheCSRFMiddleware(t *testing.T) {
 			assert.Empty(t, mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session"))
 		})
 	}
+}
+
+func TestLogoutPOSTShouldLogTheLogout(t *testing.T) {
+	const message = "User has logged out"
+
+	setup := func(t *testing.T) (mock *mocks.MockAutheliaCtx, subject string) {
+		mock = mocks.NewMockAutheliaCtx(t)
+
+		mock.Ctx.Logger.Logger.SetLevel(logrus.InfoLevel)
+
+		setupTestOIDCLogoutProvider(t, mock,
+			schema.IdentityProvidersOpenIDConnectClient{ID: "one"},
+			schema.IdentityProvidersOpenIDConnectClient{ID: "two"},
+		)
+
+		identifier, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", testUsername)
+		require.NoError(t, err)
+
+		return mock, identifier.String()
+	}
+
+	t.Run("ShouldLogALogoutByTheUserWithEachClientCountedOnce", func(t *testing.T) {
+		mock, _ := setup(t)
+		defer mock.Close()
+
+		userSession, issuer := mustSaveTestUserSession(t, mock, testUsername)
+
+		a, b := uuid.Must(uuid.NewRandom()).String(), uuid.Must(uuid.NewRandom()).String()
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID,
+			testBackChannelLogoutParticipant{sid: a, clientID: "one"},
+			testBackChannelLogoutParticipant{sid: a, clientID: "two"},
+			testBackChannelLogoutParticipant{sid: b, clientID: "one"},
+		)
+
+		LogoutPOST(mock.Ctx)
+
+		entry := findLogEntry(mock, message)
+		require.NotNil(t, entry)
+
+		assert.Equal(t, logrus.InfoLevel, entry.Level)
+		assert.Equal(t, testUsername, entry.Data["username"])
+		assert.Equal(t, "user", entry.Data["trigger"])
+		assert.Equal(t, 2, entry.Data["clients"])
+		assert.NotContains(t, entry.Data, "client_id")
+	})
+
+	t.Run("ShouldLogTheClientWhichRequestedTheLogout", func(t *testing.T) {
+		mock, subject := setup(t)
+		defer mock.Close()
+
+		userSession, issuer := setupTestOIDCLogoutPending(t, mock, testUsername, model.OAuth2SessionLogout{ClientID: "one", Subject: subject})
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
+
+		LogoutPOST(mock.Ctx)
+
+		entry := findLogEntry(mock, message)
+		require.NotNil(t, entry)
+
+		assert.Equal(t, "client", entry.Data["trigger"])
+		assert.Equal(t, "one", entry.Data["client_id"])
+	})
+
+	t.Run("ShouldNotLogTheClientWithoutATrustedHint", func(t *testing.T) {
+		mock, _ := setup(t)
+		defer mock.Close()
+
+		userSession, issuer := setupTestOIDCLogoutPending(t, mock, testUsername, model.OAuth2SessionLogout{ClientID: "one"})
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
+
+		LogoutPOST(mock.Ctx)
+
+		entry := findLogEntry(mock, message)
+		require.NotNil(t, entry)
+
+		assert.Equal(t, "client", entry.Data["trigger"])
+		assert.NotContains(t, entry.Data, "client_id")
+	})
+
+	t.Run("ShouldNotLogAnAnonymousSession", func(t *testing.T) {
+		mock, _ := setup(t)
+		defer mock.Close()
+
+		LogoutPOST(mock.Ctx)
+
+		assert.Nil(t, findLogEntry(mock, message))
+	})
 }
 
 func TestLogoutPOSTFrontChannelLogout(t *testing.T) {
@@ -894,7 +983,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 
-		AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 0), "Error occurred clearing the consent session subject during logout", "error in db")
+		AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 1), "Error occurred clearing the consent session subject during logout", "error in db")
 	})
 }
 

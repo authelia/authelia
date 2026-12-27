@@ -15,6 +15,14 @@ import (
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
+	"github.com/authelia/authelia/v4/internal/session"
+)
+
+const (
+	logoutTriggerUser           = "user"
+	logoutTriggerClient         = "client"
+	logoutTriggerPasswordChange = "password_change"
+	logoutTriggerPasswordReset  = "password_reset"
 )
 
 // LogoutGET is the handler reporting whether an RP-Initiated Logout identified by the flow id is awaiting confirmation,
@@ -155,7 +163,11 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 	// Ended only once the session is destroyed, so a session which survives keeps its OpenID Connect sessions, and a
 	// client can't join the session while its participants are being notified.
 	if errSession == nil {
-		responseBody.FrontChannelLogoutURIs = oidcFrontChannelLogoutURIs(ctx, oidcLogout(ctx, &userSession, logout))
+		ended := oidcLogout(ctx, &userSession, logout)
+
+		logoutLog(ctx, &userSession, logout, ended)
+
+		responseBody.FrontChannelLogoutURIs = oidcFrontChannelLogoutURIs(ctx, ended)
 	}
 
 	var redirectionURL *url.URL
@@ -174,6 +186,35 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).Error("Error occurred setting the logout response body")
 		ctx.SetJSONError(messageOperationFailed)
 	}
+}
+
+// logoutLog records that the user logged out, what requested it, and how many clients participated in the OpenID Connect
+// sessions which ended as a result. Nothing is recorded for a session which wasn't logged in.
+func logoutLog(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, logout *model.OAuth2SessionLogout, ended []model.OAuth2SessionEnded) {
+	if !oidcLogoutAuthenticated(userSession) {
+		return
+	}
+
+	clients := map[string]struct{}{}
+
+	for _, s := range ended {
+		for _, id := range s.ClientIDs {
+			clients[id] = struct{}{}
+		}
+	}
+
+	fields := map[string]any{logging.FieldUsername: userSession.Username, "trigger": logoutTriggerUser, "clients": len(clients)}
+
+	if logout != nil {
+		fields["trigger"] = logoutTriggerClient
+
+		// The client is only known when a trusted 'id_token_hint' was provided.
+		if logout.ClientID != "" && logout.Subject != "" {
+			fields[logging.FieldClientID] = logout.ClientID
+		}
+	}
+
+	ctx.GetLogger().WithFields(fields).Info("User has logged out")
 }
 
 func isLogoutHintMismatch(err error) bool {

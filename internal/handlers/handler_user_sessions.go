@@ -7,6 +7,7 @@ package handlers
 import (
 	"github.com/valyala/fasthttp"
 
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/session"
 )
@@ -47,22 +48,20 @@ func UserSessionsLogoutPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if !logoutOtherSessions(ctx, userSession.Username, userSession.PublicID, bodyJSON.LogoutEverywhere) {
+	if !logoutOtherSessions(ctx, userSession.Username, userSession.PublicID, logoutTriggerUser, bodyJSON.LogoutEverywhere) {
 		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
 		ctx.SetJSONWarning(messageIncompleteUserSessionsLogout)
 
 		return
 	}
 
-	ctx.GetLogger().WithFields(map[string]any{"username": userSession.Username, "everywhere": bodyJSON.LogoutEverywhere}).
-		Info("User has ended their other sessions")
-
 	ctx.ReplyOK()
 }
 
 // logoutOtherSessions ends every session of the user, including their OpenID Connect sessions, except the session with
-// the given public identifier. The refresh tokens granted offline access are only revoked when everywhere is true.
-func logoutOtherSessions(ctx *middlewares.AutheliaCtx, username, publicID string, everywhere bool) (complete bool) {
+// the given public identifier. The refresh tokens granted offline access are only revoked when everywhere is true. The
+// trigger is what caused the sessions to end, which is recorded in the log.
+func logoutOtherSessions(ctx *middlewares.AutheliaCtx, username, publicID, trigger string, everywhere bool) (complete bool) {
 	complete = true
 
 	if err := ctx.Providers.Session.DestroyByUsername(ctx, username, publicID); err != nil {
@@ -77,6 +76,12 @@ func logoutOtherSessions(ctx *middlewares.AutheliaCtx, username, publicID string
 
 	if everywhere {
 		complete = oidcLogoutRevokeUser(ctx, username) && complete
+	}
+
+	if complete {
+		ctx.GetLogger().
+			WithFields(map[string]any{logging.FieldUsername: username, "trigger": trigger, "everywhere": everywhere}).
+			Info("The other sessions of the user have been ended")
 	}
 
 	return complete

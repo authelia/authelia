@@ -822,7 +822,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to resolve the canonical username of user 'john' to update their password changed date", "lookup failed")
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(2), "failed to resolve the canonical username of user 'john' to update their password changed date", "lookup failed")
 			},
 		},
 		{
@@ -856,7 +856,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to update user password changed date for user 'john'", "metadata failed")
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(2), "failed to update user password changed date for user 'john'", "metadata failed")
 			},
 		},
 		{
@@ -1028,7 +1028,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				assert.Nil(t, us.PasswordResetUsername)
 				assert.Nil(t, us.Elevations.Admin)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password reset", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password reset", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
 			},
 		},
 		{

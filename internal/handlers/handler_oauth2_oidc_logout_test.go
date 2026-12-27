@@ -554,7 +554,7 @@ func TestLogoutPOSTShouldRevokeTheEndedSessions(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
-	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking the refresh tokens of an ended OpenID Connect session during logout: they'll be revoked shortly", "connection refused")
+	AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 1), "Error occurred revoking the refresh tokens of an ended OpenID Connect session during logout: they'll be revoked shortly", "connection refused")
 }
 
 func setupTestOIDCLogoutProvider(t *testing.T, mock *mocks.MockAutheliaCtx, clients ...schema.IdentityProvidersOpenIDConnectClient) (config *schema.IdentityProvidersOpenIDConnect) {

@@ -269,7 +269,7 @@ func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID 
 
 		return false
 	default:
-		return logoutOtherSessions(ctx, username, publicID, false)
+		return logoutOtherSessions(ctx, username, publicID, logoutTriggerPasswordReset, false)
 	}
 }
 

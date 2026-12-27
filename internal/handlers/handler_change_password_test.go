@@ -119,7 +119,7 @@ func TestChangePasswordPOST(t *testing.T) {
 			Expected:       "",
 			ExpectedStatus: fasthttp.StatusOK,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "failed to update user password changed date for user 'john'", map[string]any{"error": "metadata failed"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "failed to update user password changed date for user 'john'", map[string]any{"error": "metadata failed"})
 			},
 		},
 		{
@@ -175,7 +175,7 @@ func TestChangePasswordPOST(t *testing.T) {
 				require.NoError(t, err)
 				assert.Nil(t, us.Elevations.Admin)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password change", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password change", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
 			},
 		},
 		{
@@ -282,7 +282,7 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 
 	ChangePasswordPOST(nil)(mock.Ctx)
 
-	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
+	mock.AssertLogEntryAdvanced(t, 2, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
@@ -1200,7 +1200,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserHasNoEmail(t *testin
 
 	ChangePasswordPOST(nil)(mock.Ctx)
 
-	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
+	mock.AssertLogEntryAdvanced(t, 2, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }

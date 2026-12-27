@@ -12,6 +12,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/model"
 )
 
@@ -165,6 +166,10 @@ func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OA
 		}
 
 		for _, session := range endedSessions {
+			logging.Logger().
+				WithFields(map[string]any{logging.FieldSessionID: session.SessionID, "clients": len(session.ClientIDs)}).
+				Info("OpenID Connect session has ended as the session of the user expired or was removed")
+
 			if err = c.storage.RevokeOAuth2RefreshTokenSessionsBySessionID(ctx, session.SessionID); err != nil {
 				*errs = append(*errs, err)
 			}

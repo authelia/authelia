@@ -122,7 +122,7 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		return
 	}
 
-	complete := logoutOtherSessions(ctx, username, userSession.PublicID, requestBody.LogoutEverywhere)
+	complete := logoutOtherSessions(ctx, username, userSession.PublicID, logoutTriggerPasswordChange, requestBody.LogoutEverywhere)
 
 	handleChangePasswordNotify(ctx, username)
 
