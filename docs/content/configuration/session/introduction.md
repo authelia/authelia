@@ -58,6 +58,9 @@ session:
         - 'cache'
 ```
 
+See the [Ending Sessions](../../reference/guides/ending-sessions.md) guide for what ends a session and what is signed out
+as a result.
+
 ## Providers
 
 Session data is persisted to one of two backends, selected with the [storage](#storage) option:

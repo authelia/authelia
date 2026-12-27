@@ -31,6 +31,9 @@ browser loading Authelia or the client in a third-party iframe, which browsers i
 third-party cookies, so they are discouraged and should only be used when a client supports neither of the recommended
 mechanisms. See [Recommendations](#recommendations).
 
+See the [Ending Sessions](../../reference/guides/ending-sessions.md) guide for a summary of which actions end a session
+and which applications keep their access.
+
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 Each client manages its own session, which Authelia has no control over. These mechanisms notify a client that the
 End-User's session with Authelia ended, and each client decides how to act on that notification. Authelia makes a best
