@@ -18,6 +18,7 @@ export type SignOutBody = {
 export type SignOutPending = {
     clientID?: string;
     clientName?: string;
+    mismatch?: boolean;
     pending: boolean;
     redirectHost?: string;
 };

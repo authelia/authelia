@@ -237,7 +237,10 @@ type bodyLogoutResponse struct {
 }
 
 type bodyLogoutPendingResponse struct {
-	Pending      bool   `json:"pending"`
+	Pending bool `json:"pending"`
+
+	// Mismatch is true when the request identifies a user or session other than the one which is logged in.
+	Mismatch     bool   `json:"mismatch,omitzero"`
 	ClientID     string `json:"clientID,omitempty"`
 	ClientName   string `json:"clientName,omitempty"`
 	RedirectHost string `json:"redirectHost,omitempty"`

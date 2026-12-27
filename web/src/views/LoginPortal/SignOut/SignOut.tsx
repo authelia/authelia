@@ -52,6 +52,7 @@ const SignOut = function () {
     const [confirmed, setConfirmed] = useState(false);
     const [client, setClient] = useState<string>();
     const [redirectHost, setRedirectHost] = useState<string>();
+    const [mismatch, setMismatch] = useState(false);
     const [redirect, setRedirect] = useState(false);
     const [target, setTarget] = useState<string>();
     const [frames, setFrames] = useState<Frame[]>([]);
@@ -101,6 +102,8 @@ const SignOut = function () {
                     setClient(res.clientName || res.clientID);
                     setRedirectHost(res.redirectHost);
                 }
+
+                setMismatch(res.mismatch === true);
 
                 // A logout which is no longer pending is still confirmed, so a stale link can't log the user out.
                 setStatus("confirming");
@@ -209,6 +212,13 @@ const SignOut = function () {
             <MinimalLayout title={translate("Sign out")}>
                 {client ? (
                     <p className="p-2">{translate("{{client}} has requested that you sign out", { client })}</p>
+                ) : null}
+                {mismatch ? (
+                    <p className="p-2">
+                        {translate(
+                            "This request was made for another account or session. Only the account signed in here will be signed out, and you won't be returned to the application.",
+                        )}
+                    </p>
                 ) : null}
                 <p className="p-2">{translate("Are you sure you want to sign out?")}</p>
                 {redirectHost ? (

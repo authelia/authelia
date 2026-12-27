@@ -259,7 +259,7 @@ func TestOIDCLogoutEndedSessionID(t *testing.T) {
 	}
 }
 
-func TestLogoutGETShouldDeclineAHintOfAnotherEndUser(t *testing.T) {
+func TestLogoutGETShouldReportAHintOfAnotherEndUser(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
@@ -273,7 +273,7 @@ func TestLogoutGETShouldDeclineAHintOfAnotherEndUser(t *testing.T) {
 
 	LogoutGET(mock.Ctx)
 
-	assert.Equal(t, `{"status":"KO","code":"operation_failed","message":"Operation failed."}`, string(mock.Ctx.Response.Body()))
+	assert.Equal(t, `{"status":"OK","data":{"pending":false,"mismatch":true}}`, string(mock.Ctx.Response.Body()))
 }
 
 func TestLogoutPOSTShouldDiscardAHintOfAnotherEndUser(t *testing.T) {

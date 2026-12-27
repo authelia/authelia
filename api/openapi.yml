@@ -1032,7 +1032,7 @@ paths:
         Reports whether the OpenID Connect RP-Initiated Logout 1.0 request of the given flow is awaiting the
         confirmation of the user, in which case the user must be asked to confirm the logout before the POST request to
         this endpoint is made with the flow. A request whose id_token_hint identifies a session or user other than the
-        one logged in results in an error.
+        one logged in is not pending, and is reported as a mismatch.
       parameters:
         - in: query
           name: flow_id
@@ -5252,6 +5252,13 @@ components:
               type: boolean
               examples:
                 - true
+            mismatch:
+              description: >
+                Whether the request identifies a session or user other than the one logged in, in which case it is not
+                honored. Omitted when it does not.
+              type: boolean
+              examples:
+                - false
             clientID:
               description: The identifier of the client which requested the logout, if known.
               type: string

@@ -455,6 +455,25 @@ describe("confirmation of a relying party logout", () => {
         expect(signOutMock).not.toHaveBeenCalled();
     });
 
+    it("explains when the logout was requested for another account or session", async () => {
+        getSignOutPendingMock.mockResolvedValue({ mismatch: true, pending: false });
+
+        render(<SignOut />);
+
+        expect(await screen.findByText(/made for another account or session/)).toBeInTheDocument();
+        expect(screen.getByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(signOutMock).not.toHaveBeenCalled();
+    });
+
+    it("doesn't mention another account when the logout is for this one", async () => {
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+
+        render(<SignOut />);
+
+        expect(await screen.findByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(screen.queryByText(/made for another account or session/)).not.toBeInTheDocument();
+    });
+
     it("does not sign out before it knows whether the logout is pending", async () => {
         getSignOutPendingMock.mockReturnValue(new Promise(() => {}));
 

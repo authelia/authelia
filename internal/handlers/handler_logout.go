@@ -41,7 +41,18 @@ func LogoutGET(ctx *middlewares.AutheliaCtx) {
 
 		if err = oidcLogoutValidate(ctx, &userSession, logout); err != nil {
 			logoutValidateLog(ctx, err, "Error occurred validating the pending logout")
-			ctx.SetJSONError(messageOperationFailed)
+
+			if !isLogoutHintMismatch(err) {
+				ctx.SetJSONError(messageOperationFailed)
+
+				return
+			}
+
+			// The user is told why the request isn't honored, but not who made it or who it's for.
+			if err = ctx.SetJSONBody(bodyLogoutPendingResponse{Mismatch: true}); err != nil {
+				ctx.GetLogger().WithError(err).Error("Error occurred setting the logout response body")
+				ctx.SetJSONError(messageOperationFailed)
+			}
 
 			return
 		}
@@ -164,8 +175,12 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 	}
 }
 
+func isLogoutHintMismatch(err error) bool {
+	return errors.Is(err, errLogoutHintAnotherUser) || errors.Is(err, errLogoutHintAnotherSession)
+}
+
 func logoutValidateLog(ctx *middlewares.AutheliaCtx, err error, message string) {
-	if errors.Is(err, errLogoutHintAnotherUser) || errors.Is(err, errLogoutHintAnotherSession) {
+	if isLogoutHintMismatch(err) {
 		ctx.GetLogger().WithError(err).Debug(message)
 
 		return

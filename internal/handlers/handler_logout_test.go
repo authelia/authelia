@@ -1019,13 +1019,14 @@ func testLogoutPendingFn(logout model.OAuth2SessionLogout, lifespan time.Duratio
 
 func TestLogoutShouldLogTheValidationErrorByCause(t *testing.T) {
 	testCases := []struct {
-		name    string
-		subject string
-		err     error
-		level   logrus.Level
+		name     string
+		subject  string
+		err      error
+		level    logrus.Level
+		expected string
 	}{
-		{"ShouldLogAHintOfAnotherEndUserAtDebug", "not-a-uuid", nil, logrus.DebugLevel},
-		{"ShouldLogAStorageErrorAtError", testLogoutSubject, errors.New("connection refused"), logrus.ErrorLevel},
+		{"ShouldLogAHintOfAnotherEndUserAtDebug", "not-a-uuid", nil, logrus.DebugLevel, `{"status":"OK","data":{"pending":false,"mismatch":true}}`},
+		{"ShouldLogAStorageErrorAtError", testLogoutSubject, errors.New("connection refused"), logrus.ErrorLevel, `{"status":"KO","code":"operation_failed","message":"Operation failed."}`},
 	}
 
 	for _, tc := range testCases {
@@ -1046,7 +1047,8 @@ func TestLogoutShouldLogTheValidationErrorByCause(t *testing.T) {
 
 				LogoutGET(mock.Ctx)
 
-				mock.Assert200KO(t, messageOperationFailed)
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
 
 				entry := findLogEntry(mock, "Error occurred validating the pending logout")
 				require.NotNil(t, entry)
