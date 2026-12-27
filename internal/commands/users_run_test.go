@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -1109,6 +1110,14 @@ func TestFormatUserOutput(t *testing.T) {
 			contains: []string{"Mid", "John Common", "Johnny", "male", "1990-01-02", "https://example.com/site", "https://example.com/pic.png", "Australia/Melbourne", "en-AU", "+61400000000", "123", "1 Main St", "Melbourne", "VIC", "3000", "AU"},
 		},
 		{
+			Name: "ShouldRetainNumberPrecision",
+			setup: func(users []authentication.UserDetailsExtended) {
+				users[0].Extra = map[string]any{"id": int64(math.MaxInt64), "nested": map[string]any{"ids": []any{uint64(math.MaxUint64)}}}
+			},
+			format:   cmdFlagValueFormatJSON,
+			contains: []string{`"id": 9223372036854775807`, `18446744073709551615`},
+		},
+		{
 			Name: "ShouldReturnErrorWhenUserCannotBeEncodedAsJSON",
 			setup: func(users []authentication.UserDetailsExtended) {
 				users[0].Extra = map[string]any{"bad": make(chan int)}
@@ -1261,7 +1270,7 @@ func TestUsersAddRunE(t *testing.T) {
 		{
 			Name:    "ShouldErrorOnMalformedJSON",
 			payload: "{not-json",
-			err:     "error parsing user JSON: invalid character 'n' looking for beginning of object key string",
+			err:     "error parsing user JSON: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 2",
 		},
 		{
 			Name:    "ShouldRejectUnknownJSONField",
@@ -1281,7 +1290,7 @@ func TestUsersAddRunE(t *testing.T) {
 		{
 			Name:    "ShouldRejectNonObjectJSONAddress",
 			payload: `{"username":"john","password":"apple123","address":"1 Main St"}`,
-			err:     "error parsing user JSON: invalid address: json: cannot unmarshal string into Go value of type map[string]jsontext.Value",
+			err:     "error parsing user JSON: invalid address: json: cannot unmarshal JSON string into Go map[string]jsontext.Value",
 		},
 		{
 			Name:    "ShouldAcceptKnownJSONAddressFields",
@@ -1576,7 +1585,10 @@ func TestUsersAddRunE(t *testing.T) {
 			err := ctx.UsersAddRunE()(cmd, nil)
 
 			if tc.err != "" {
-				require.EqualError(t, err, tc.err)
+				require.Error(t, err)
+
+				// The wording is deliberately chosen at random by encoding/json/v2 once per process.
+				require.Equal(t, tc.err, strings.ReplaceAll(err.Error(), "unable to unmarshal", "cannot unmarshal"))
 			} else {
 				require.NoError(t, err)
 			}
@@ -1662,13 +1674,19 @@ func TestUsersAddFromJSON(t *testing.T) {
 			Name:  "ShouldErrorOnBadJSON",
 			file:  func(t *testing.T) string { return "-" },
 			stdin: strings.NewReader(`{"username":`),
-			err:   "error parsing user JSON: unexpected end of JSON input",
+			err:   "error parsing user JSON: jsontext: unexpected EOF within \"/username\" after offset 12",
 		},
 		{
 			Name:  "ShouldErrorOnInvalidFieldType",
 			file:  func(t *testing.T) string { return "-" },
 			stdin: strings.NewReader(`{"username":"john","password":5}`),
-			err:   "error parsing user JSON: invalid password: json: cannot unmarshal JSON number into Go string",
+			err:   "error parsing user JSON: json: cannot unmarshal JSON object into Go authentication.UserDetailsExtended: invalid password: json: cannot unmarshal JSON number into Go string",
+		},
+		{
+			Name:  "ShouldErrorOnDuplicateNames",
+			file:  func(t *testing.T) string { return "-" },
+			stdin: strings.NewReader(`{"username":"john","username":"jane"}`),
+			err:   "error parsing user JSON: jsontext: duplicate object member name \"username\"",
 		},
 		{
 			Name:     "ShouldErrorWhenFileFlagIsNotAString",
@@ -1700,7 +1718,7 @@ func TestUsersAddFromJSON(t *testing.T) {
 				require.Error(t, err)
 
 				// The wording is deliberately chosen at random by encoding/json/v2 once per process.
-				assert.Equal(t, strings.ReplaceAll(tc.err, "{file}", file), strings.Replace(err.Error(), "unable to unmarshal", "cannot unmarshal", 1))
+				assert.Equal(t, strings.ReplaceAll(tc.err, "{file}", file), strings.ReplaceAll(err.Error(), "unable to unmarshal", "cannot unmarshal"))
 				assert.Nil(t, user)
 
 				return

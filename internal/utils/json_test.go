@@ -111,3 +111,19 @@ func TestWriteJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestWithJSONNumbers(t *testing.T) {
+	var actual any
+
+	require.NoError(t, UnmarshalJSON([]byte(`{"a":9007199254740993,"b":[1.50,-0,"2",null,true],"c":{"d":1e3}}`), &actual, WithJSONNumbers()))
+
+	assert.Equal(t, map[string]any{
+		"a": json.Number("9007199254740993"),
+		"b": []any{json.Number("1.50"), json.Number("-0"), "2", nil, true},
+		"c": map[string]any{"d": json.Number("1e3")},
+	}, actual)
+
+	assert.ErrorContains(t, UnmarshalJSON([]byte(`{"a":1,"b":{"c":2,"c":3}}`), &actual, WithJSONNumbers()), "duplicate object member name \"c\"")
+	assert.Error(t, UnmarshalJSON([]byte(`{"a":01}`), &actual, WithJSONNumbers()))
+	assert.Error(t, UnmarshalJSON([]byte(`{"a":1} 2`), &actual, WithJSONNumbers()))
+}

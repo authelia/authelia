@@ -6,9 +6,7 @@ package commands
 
 import (
 	"bufio"
-	"bytes"
 	"database/sql"
-	"encoding/json"
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -436,10 +434,7 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 			var m map[string]any
 
 			if raw, err = jsonv2.Marshal(&users[i]); err == nil {
-				decoder := json.NewDecoder(bytes.NewReader(raw))
-				decoder.UseNumber()
-
-				err = decoder.Decode(&m)
+				err = jsonv2.Unmarshal(raw, &m, utils.WithJSONNumbers())
 			}
 
 			if err != nil {
@@ -697,7 +692,7 @@ func usersAddFromJSON(cmd *cobra.Command) (user *authentication.UserDetailsExten
 
 	user = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
-	if err = json.Unmarshal(data, user); err != nil {
+	if err = jsonv2.Unmarshal(data, user); err != nil {
 		return nil, fmt.Errorf("error parsing user JSON: %w", err)
 	}
 
@@ -723,9 +718,9 @@ var (
 )
 
 func usersCheckJSONKeys(data []byte) (err error) {
-	var raw map[string]json.RawMessage
+	var raw map[string]jsontext.Value
 
-	if err = json.Unmarshal(data, &raw); err != nil {
+	if err = jsonv2.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 
@@ -738,16 +733,16 @@ func usersCheckJSONKeys(data []byte) (err error) {
 		return nil
 	}
 
-	var rawAddress map[string]json.RawMessage
+	var rawAddress map[string]jsontext.Value
 
-	if err = json.Unmarshal(address, &rawAddress); err != nil {
+	if err = jsonv2.Unmarshal(address, &rawAddress); err != nil {
 		return fmt.Errorf("invalid %s: %w", authentication.AttributeAddress, err)
 	}
 
 	return usersCheckKeys(rawAddress, usersJSONAddressKeys, authentication.PrefixAttributeAddress)
 }
 
-func usersCheckKeys(raw map[string]json.RawMessage, known []string, prefix string) error {
+func usersCheckKeys(raw map[string]jsontext.Value, known []string, prefix string) error {
 	unknown := make([]string, 0, len(raw))
 
 	for key := range raw {
