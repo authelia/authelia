@@ -92,6 +92,10 @@ function index(search: Record<string, string>) {
 const otherDomainsText =
     "You may still be signed in to applications on other domains, where you have to sign out separately.";
 
+function unansweredText(hosts: string) {
+    return `You may still be signed in to ${hosts}, which didn't respond when asked to sign you out.`;
+}
+
 async function advance(ms: number) {
     await act(async () => {
         await vi.advanceTimersByTimeAsync(ms);
@@ -782,24 +786,92 @@ describe("front-channel logout", () => {
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
-    it("redirects after the cap when a frame never loads", async () => {
+    it("says which application didn't respond and leaves time to read it", async () => {
+        vi.useFakeTimers();
+
+        render(<SignOut />);
+
+        await advance(0);
+
+        await act(async () => {
+            fireEvent.load(frames()[0]);
+        });
+
+        await advance(4999);
+
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+        await advance(1);
+
+        expect(screen.getByRole("alert")).toHaveTextContent(unansweredText("two.example.com"));
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        await advance(3999);
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        await advance(1);
+
+        expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it("mentions each host once when several applications don't respond", async () => {
+        vi.useFakeTimers();
+        signOutMock.mockResolvedValue({
+            frontChannelLogoutURIs: [...uris, "https://one.example.com/other"],
+            safeTargetURL: false,
+        });
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => expect(frames()).toHaveLength(3));
+
+        await advance(5000);
+
+        expect(screen.getByRole("alert")).toHaveTextContent(unansweredText("one.example.com, two.example.com"));
+    });
+
+    it("redirects once an application responds late", async () => {
         vi.useFakeTimers();
 
         render(<SignOut />);
 
         await vi.waitFor(() => expect(frames()).toHaveLength(2));
 
+        await advance(5000);
+
         await act(async () => {
             fireEvent.load(frames()[0]);
         });
 
-        await advance(4000);
-
+        expect(screen.getByRole("alert")).toHaveTextContent(unansweredText("two.example.com"));
         expect(mocks.navigate).not.toHaveBeenCalled();
 
-        await advance(1000);
+        await act(async () => {
+            fireEvent.load(frames()[1]);
+        });
 
         expect(mocks.navigate).toHaveBeenCalledTimes(1);
+
+        await advance(5000);
+
+        expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't redirect after unmounting while an application hasn't responded", async () => {
+        vi.useFakeTimers();
+
+        const { unmount } = render(<SignOut />);
+
+        await vi.waitFor(() => expect(frames()).toHaveLength(2));
+
+        await advance(5000);
+
+        unmount();
+
+        await advance(5000);
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
     it("keeps the 2 second delay without front-channel logout uris", async () => {

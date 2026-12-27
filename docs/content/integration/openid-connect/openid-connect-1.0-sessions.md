@@ -247,16 +247,19 @@ only configure Front-Channel Logout for a client which doesn't support Back-Chan
 the End-User load a URI of the client, which allows the client to clear its own session cookies. When the End-User signs
 out in their browser, either via the Authelia portal, by switching user, or via the [End Session] endpoint, the sign out
 page loads the [frontchannel_logout_uri] of each participating client in a hidden iframe, and redirects the End-User
-once every iframe has loaded or after 5 seconds, whichever comes first. When [frontchannel_logout_session_required] is
-`true` the `iss` and `sid` query parameters are added to the URI, where the `sid` is the same value as the `sid` claim
-of the ID Tokens issued to that client.
+once every iframe has loaded. When an iframe hasn't loaded after 5 seconds the page tells the End-User which hosts didn't
+respond and that they may still be signed in to them, and redirects the End-User 4 seconds later or once the remaining
+iframes load, whichever comes first. When [frontchannel_logout_session_required] is `true` the `iss` and `sid` query
+parameters are added to the URI, where the `sid` is the same value as the `sid` claim of the ID Tokens issued to that
+client.
 
 Front-Channel Logout only occurs when the End-User signs out in the browser. Sessions which end by expiring, through
 inactivity, or by being revoked have no browser to load the iframes, so their clients are only notified by
 [Back-Channel Logout](#back-channel-logout).
 
 As the notification depends on the browser, Authelia can't determine whether the client received it or ended its
-session. A client which is slow to respond may not be loaded before the End-User is redirected.
+session. The End-User is only told about a client which didn't respond at all. A client which responds but can't end its
+session, for example because the browser blocks its cookies, is indistinguishable from one which did.
 
 ### Redirects
 

@@ -24,8 +24,8 @@ const FrontChannelLogoutTimeout = 5000;
 
 const StandardRedirectDelay = 2000;
 
-// Long enough to read that the user may still be signed in to the other domains.
-const OtherDomainsRedirectDelay = 4000;
+// Long enough to read where the user may still be signed in.
+const NoticeRedirectDelay = 4000;
 
 type Frame = { id: number; uri: string };
 
@@ -37,6 +37,11 @@ function initialStatus(rpInitiated: boolean): Status {
     if (rpInitiated) return "checking";
 
     return getLogoutConfirm() ? "confirming" : "signing-out";
+}
+
+// Several clients may share a host, which is only worth mentioning once.
+function uniqueHosts(frames: Frame[]) {
+    return [...new Set(frames.map((frame) => new URL(frame.uri).host))];
 }
 
 const SignOut = function () {
@@ -60,6 +65,7 @@ const SignOut = function () {
     const [expired, setExpired] = useState(false);
     const [otherDomains, setOtherDomains] = useState(false);
     const [redirect, setRedirect] = useState(false);
+    const [timedOut, setTimedOut] = useState(false);
     const [target, setTarget] = useState<string>();
     const [frames, setFrames] = useState<Frame[]>([]);
     const [loaded, setLoaded] = useState<ReadonlySet<number>>(() => new Set());
@@ -151,18 +157,16 @@ const SignOut = function () {
                 }
 
                 const uris = res?.frontChannelLogoutURIs ?? [];
-                const delay = res?.otherDomains ? OtherDomainsRedirectDelay : StandardRedirectDelay;
+                const delay = res?.otherDomains ? NoticeRedirectDelay : StandardRedirectDelay;
 
                 setOtherDomains(res?.otherDomains === true);
 
                 setFrames(uris.map((uri, id) => ({ id, uri })));
 
-                timeoutId = setTimeout(
-                    () => {
-                        setRedirect(true);
-                    },
-                    uris.length > 0 ? FrontChannelLogoutTimeout : delay,
-                );
+                timeoutId =
+                    uris.length > 0
+                        ? setTimeout(() => setTimedOut(true), FrontChannelLogoutTimeout)
+                        : setTimeout(() => setRedirect(true), delay);
             } catch (err) {
                 if (axios.isCancel(err)) return;
                 console.error(err);
@@ -179,7 +183,19 @@ const SignOut = function () {
         };
     }, [status, confirmed, rpInitiated, flowID, redirectionURL]);
 
-    const allLoaded = !otherDomains && frames.length > 0 && loaded.size >= frames.length;
+    // A frame also loads when the application couldn't sign the user out, such as when the browser blocks its cookies, so
+    // only the applications which didn't respond at all are known about.
+    const unanswered = frames.filter((frame) => !loaded.has(frame.id));
+    const allLoaded = frames.length > 0 && unanswered.length === 0 && (timedOut || !otherDomains);
+    const showUnanswered = timedOut && unanswered.length > 0;
+
+    useEffect(() => {
+        if (!showUnanswered) return;
+
+        const timeoutId = setTimeout(() => setRedirect(true), NoticeRedirectDelay);
+
+        return () => clearTimeout(timeoutId);
+    }, [showUnanswered]);
 
     useEffect(() => {
         if ((redirect || allLoaded) && !redirectedRef.current) {
@@ -305,6 +321,14 @@ const SignOut = function () {
                 <p className="p-2">
                     {translate(
                         "You may still be signed in to applications on other domains, where you have to sign out separately.",
+                    )}
+                </p>
+            ) : null}
+            {showUnanswered ? (
+                <p className="p-2" role="alert">
+                    {translate(
+                        "You may still be signed in to {{hosts}}, which didn't respond when asked to sign you out.",
+                        { hosts: uniqueHosts(unanswered).join(", ") },
                     )}
                 </p>
             ) : null}
