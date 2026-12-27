@@ -123,8 +123,13 @@ remain valid until they expire.
 
 The End-User can choose to sign out everywhere in the settings, either when they change their password or when they sign
 out their other sessions. In addition to ending their other sessions, this revokes all of their refresh tokens including
-those granted with the `offline_access` scope and all of their Access Tokens, and then signs them out in their browser
-which performs the [Front-Channel Logout](#front-channel-logout) for the session they're using.
+those granted with the `offline_access` scope, all of their Access Tokens, and any consent they chose to have remembered.
+It then signs them out in their browser which performs the [Front-Channel Logout](#front-channel-logout) for the session
+they're using.
+
+As their remembered consent is revoked, the End-User is asked for consent again the next time each client which requires
+it requests authorization. The remembered consent is revoked in every case below where the refresh tokens granted with the
+`offline_access` scope are revoked.
 
 A revoked Access Token is refused by Authelia, including by the introspection and userinfo endpoints. A Resource Server
 which validates a [JWT Access Token](../../configuration/identity-providers/openid-connect/clients.md#access_token_signed_response_alg)

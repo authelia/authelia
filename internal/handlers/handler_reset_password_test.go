@@ -1390,7 +1390,7 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 			}
 
 			if tc.revoked {
-				mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), testUsername).Return(nil)
 			}
 
 			delivered := 0

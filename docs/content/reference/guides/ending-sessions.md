@@ -34,7 +34,8 @@ Three separate things can end, and most actions only end some of them:
    or OAuth 2.0 can have offline access, and Authelia asks for your permission before granting it.
 
 Signing out doesn't end offline access, as working while you're signed out is its purpose. To end it as well, choose to
-**sign out everywhere**. See [ADR4](../architecture-decision-log/4.md) for the reasons behind this.
+**sign out everywhere**. Whenever offline access ends Authelia also forgets the consent you chose to have remembered, so
+each application has to ask for your permission again. See [ADR4](../architecture-decision-log/4.md) for the reasons behind this.
 
 ## What Each Action Ends
 

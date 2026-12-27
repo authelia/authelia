@@ -132,5 +132,5 @@ func logoutLogTokensError(ctx *middlewares.AutheliaCtx, username string, err err
 		return
 	}
 
-	ctx.GetLogger().WithError(err).Errorf("Error occurred revoking the refresh tokens and access tokens of user '%s': their access tokens and offline refresh tokens remain usable until they expire", username)
+	ctx.GetLogger().WithError(err).Errorf("Error occurred revoking the refresh tokens, access tokens, and remembered consent of user '%s': their access tokens and offline refresh tokens remain usable until they expire", username)
 }

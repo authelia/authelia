@@ -575,10 +575,6 @@ type Provider interface {
 	// session, such as when another request consumed it.
 	DeleteOAuth2SessionLogout(ctx context.Context, flowID uuid.UUID) (deleted bool, err error)
 
-	// RevokeOAuth2TokenSessionsByUsername deactivates and revokes every refresh token session and access token session
-	// of every opaque identifier of a specific user, including those which were granted offline access.
-	RevokeOAuth2TokenSessionsByUsername(ctx context.Context, username string) (err error)
-
 	// RevokeOAuth2RefreshTokenSessionsBySessionID revokes the online refresh token sessions issued with the 'sid' claim
 	// value, leaving those which were granted offline access.
 	RevokeOAuth2RefreshTokenSessionsBySessionID(ctx context.Context, sid string) (err error)

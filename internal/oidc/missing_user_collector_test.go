@@ -70,7 +70,7 @@ func TestMissingUserCollector(t *testing.T) {
 	}
 
 	revoke := func(storage *mocks.MockStorage, username string) *gomock.Call {
-		return storage.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), username)
+		return storage.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), username)
 	}
 
 	t.Run("ShouldDoNothingWhenEveryUserIsFound", func(t *testing.T) {

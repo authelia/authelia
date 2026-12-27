@@ -55,7 +55,8 @@ type LogoutScope struct {
 	Sessions bool
 
 	// Tokens is true when every access token and refresh token of the user is revoked, including the refresh tokens
-	// granted offline access which are otherwise retained.
+	// granted offline access which are otherwise retained. The consent the user chose to have remembered is also
+	// revoked, so a client can't obtain them again without the user being asked.
 	Tokens bool
 }
 

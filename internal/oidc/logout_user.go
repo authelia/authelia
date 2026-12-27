@@ -25,7 +25,7 @@ type UserLogoutStorage interface {
 	EndSessionStorage
 
 	LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error)
-	RevokeOAuth2TokenSessionsByUsername(ctx context.Context, username string) (err error)
+	RevokeOAuth2SessionsByUsername(ctx context.Context, username string) (err error)
 }
 
 // UserLogoutSessions destroys the sessions of a user.
@@ -116,7 +116,7 @@ type UserLogoutResult struct {
 	// OpenIDConnect is each *EndSessionError which occurred ending the OpenID Connect sessions.
 	OpenIDConnect []error
 
-	// Tokens is the failure to revoke the access tokens and refresh tokens.
+	// Tokens is the failure to revoke the access tokens, refresh tokens, and remembered consent.
 	Tokens error
 
 	// Ended is the OpenID Connect sessions which ended.
@@ -153,7 +153,7 @@ func (l *UserLogout) End(ctx context.Context, username string, scope LogoutScope
 
 	if scope.Tokens && l.OpenIDConnect {
 		for range l.Attempts {
-			if result.Tokens = l.Storage.RevokeOAuth2TokenSessionsByUsername(ctx, username); result.Tokens == nil {
+			if result.Tokens = l.Storage.RevokeOAuth2SessionsByUsername(ctx, username); result.Tokens == nil {
 				break
 			}
 		}
