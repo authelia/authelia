@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
     flowID: undefined as string | undefined,
     logout: undefined as string | undefined,
+    logoutConfirm: false,
     navigate: vi.fn(),
     redirectionURL: undefined as string | undefined,
     redirector: vi.fn(),
@@ -76,6 +77,10 @@ vi.mock("@services/SignOut", () => ({
     signOut: vi.fn(),
 }));
 
+vi.mock("@utils/Configuration", () => ({
+    getLogoutConfirm: () => mocks.logoutConfirm,
+}));
+
 const cancelSignOutMock = vi.mocked(cancelSignOut);
 const getSignOutPendingMock = vi.mocked(getSignOutPending);
 const signOutMock = vi.mocked(signOut);
@@ -95,6 +100,7 @@ beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.redirectionURL = undefined;
+    mocks.logoutConfirm = false;
     mocks.flowID = undefined;
     mocks.logout = undefined;
     mocks.search = {};
@@ -325,6 +331,54 @@ describe("confirmation without a flow", () => {
 
         await waitFor(() => expect(signOutMock).toHaveBeenCalled());
         expect(screen.queryByText("Cancel")).not.toBeInTheDocument();
+    });
+});
+
+describe("confirmation when another site opened the page", () => {
+    beforeEach(() => {
+        mocks.logoutConfirm = true;
+        mocks.redirectionURL = "https://app.example.com";
+        mocks.search = { rd: "https://app.example.com" };
+    });
+
+    it("asks for confirmation before signing out", async () => {
+        render(<SignOut />);
+
+        expect(screen.getByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(signOutMock).not.toHaveBeenCalled();
+        expect(getSignOutPendingMock).not.toHaveBeenCalled();
+    });
+
+    it("signs out with the redirection URL once it's confirmed", async () => {
+        render(<SignOut />);
+
+        fireEvent.click(screen.getByText("Sign out"));
+
+        await waitFor(() => expect(signOutMock).toHaveBeenCalledWith("https://app.example.com", expect.anything()));
+    });
+
+    it("stays signed in without cancelling a logout when it's rejected", async () => {
+        mocks.flowID = "consent-1";
+
+        render(<SignOut />);
+
+        fireEvent.click(screen.getByText("Cancel"));
+
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(index({ rd: "https://app.example.com" })));
+        expect(signOutMock).not.toHaveBeenCalled();
+        expect(cancelSignOutMock).not.toHaveBeenCalled();
+    });
+
+    it("doesn't present a consent flow as a confirmed relying party logout", async () => {
+        mocks.flowID = "consent-1";
+
+        render(<SignOut />);
+
+        fireEvent.click(screen.getByText("Sign out"));
+
+        await waitFor(() =>
+            expect(signOutMock).toHaveBeenCalledWith("https://app.example.com", expect.anything(), "consent-1", false),
+        );
     });
 });
 

@@ -7,6 +7,7 @@ import {
     getEmbeddedVariable,
     getExternalIdentityLogin,
     getLogoOverride,
+    getLogoutConfirm,
     getPasskeyLogin,
     getPrivacyPolicyEnabled,
     getPrivacyPolicyRequireAccept,
@@ -53,6 +54,14 @@ it("returns true when logo override is enabled", () => {
 it("returns false when logo override is not true", () => {
     document.body.dataset.logooverride = "false";
     expect(getLogoOverride()).toBe(false);
+});
+
+it.each([
+    ["true", true],
+    ["false", false],
+])("returns whether a logout must be confirmed when it's %s", (value, expected) => {
+    document.body.dataset.logoutconfirm = value;
+    expect(getLogoutConfirm()).toBe(expected);
 });
 
 it("returns true when remember me is enabled", () => {

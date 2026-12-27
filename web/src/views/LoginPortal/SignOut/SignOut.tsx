@@ -18,6 +18,7 @@ import MinimalLayout from "@layouts/MinimalLayout";
 import { PortalSearch } from "@root/router/Search";
 import { queryClient } from "@services/QueryClient";
 import { cancelSignOut, getSignOutPending, signOut } from "@services/SignOut";
+import { getLogoutConfirm } from "@utils/Configuration";
 
 const FrontChannelLogoutTimeout = 5000;
 
@@ -26,6 +27,14 @@ const StandardRedirectDelay = 2000;
 type Frame = { id: number; uri: string };
 
 type Status = "checking" | "confirming" | "failed" | "signing-out";
+
+// A Relying Party logout is looked up before it's confirmed. Any other logout is only confirmed when another site opened
+// this page, as otherwise a link or redirect from any site could sign the user out.
+function initialStatus(rpInitiated: boolean): Status {
+    if (rpInitiated) return "checking";
+
+    return getLogoutConfirm() ? "confirming" : "signing-out";
+}
 
 const SignOut = function () {
     const { t: translate } = useTranslation();
@@ -39,7 +48,7 @@ const SignOut = function () {
     const rpInitiated = Boolean(flowID) && logout === LogoutRPInitiated;
     const query = usePortalSearch();
 
-    const [status, setStatus] = useState<Status>(rpInitiated ? "checking" : "signing-out");
+    const [status, setStatus] = useState<Status>(() => initialStatus(rpInitiated));
     const [confirmed, setConfirmed] = useState(false);
     const [client, setClient] = useState<string>();
     const [redirectHost, setRedirectHost] = useState<string>();
@@ -120,7 +129,7 @@ const SignOut = function () {
                 // The flow of an unconfirmed sign out is the consent flow it was started from, if any.
                 const res =
                     flowID && (confirmed || !rpInitiated)
-                        ? await signOut(redirectionURL, controller.signal, flowID, confirmed)
+                        ? await signOut(redirectionURL, controller.signal, flowID, confirmed && rpInitiated)
                         : await signOut(redirectionURL, controller.signal);
                 queryClient.clear();
 
@@ -180,7 +189,7 @@ const SignOut = function () {
 
     const handleCancel = useCallback(async () => {
         try {
-            if (flowID) {
+            if (flowID && rpInitiated) {
                 await cancelSignOut(flowID);
             }
         } catch (err) {
@@ -189,7 +198,7 @@ const SignOut = function () {
         }
 
         leave();
-    }, [flowID, createErrorNotification, translate, leave]);
+    }, [flowID, rpInitiated, createErrorNotification, translate, leave]);
 
     if (status === "checking") {
         return <MinimalLayout title={translate("Sign out")} />;
