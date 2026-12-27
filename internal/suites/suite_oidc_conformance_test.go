@@ -124,6 +124,10 @@ func (s *OIDCConformanceSuite) TestBackChannelLogout() {
 	s.assertPlan(conformance.NameBackChannelLogout)
 }
 
+func (s *OIDCConformanceSuite) TestFrontChannelLogout() {
+	s.assertPlan(conformance.NameFrontChannelLogout)
+}
+
 func TestOIDCConformanceSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")
@@ -158,6 +162,7 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 		conformance.NameRelyingPartyConfig:        {"oidcc-client-config-certification-test-plan", true, "conformance-rp-config", 3},
 		conformance.NameRPInitiatedLogout:         {"oidcc-rp-initiated-logout-certification-test-plan", true, "", 0},
 		conformance.NameBackChannelLogout:         {"oidcc-backchannel-rp-initiated-logout-certification-test-plan", true, "", 0},
+		conformance.NameFrontChannelLogout:        {"oidcc-frontchannel-rp-initiated-logout-certification-test-plan", true, "", 0},
 	}
 
 	require.Len(t, plans, len(expected))
@@ -228,7 +233,7 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 			require.NotNilf(t, plan.Variant, "the '%s' profile lost its variant", plan.Name)
 			assert.Equal(t, "static_client", plan.Variant.ClientRegistration)
 
-			if plan.Name == conformance.NameRPInitiatedLogout || plan.Name == conformance.NameBackChannelLogout {
+			if plan.Name == conformance.NameRPInitiatedLogout || plan.Name == conformance.NameBackChannelLogout || plan.Name == conformance.NameFrontChannelLogout {
 				assert.Empty(t, plan.Variant.ServerMetadata, "the logout plan fixes the server metadata itself and rejects it being set again")
 				assert.Equal(t, "code", plan.Variant.ResponseType, "the logout plan does not fix the response type itself")
 			} else {

@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,8 @@ func TestDeleteUserDELETE(t *testing.T) {
 	cookies := map[string][]byte{}
 
 	destroyed := 0
+
+	var rp *testBackChannelLogoutRP
 
 	testCases := []struct {
 		Name     string
@@ -181,6 +184,57 @@ func TestDeleteUserDELETE(t *testing.T) {
 					"error":     "sessions not destroyed",
 				})
 				mock.AssertLogEntryAdvanced(t, 1, logrus.InfoLevel, "User was deleted by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name:     "ShouldEndTheOpenIDConnectSessions",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+			},
+		},
+		{
+			Name:     "ShouldReturnMultiStatusWhenTheOpenIDConnectSessionsCanNotBeEnded",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, true)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
+				assert.Empty(t, rp.Received())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User was deleted but some of their data could not be removed", map[string]any{
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+					"error":     "error ending the OpenID Connect sessions",
+				})
 			},
 		},
 		{
@@ -2202,10 +2256,14 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 	destroyed := 0
 
+	var rp *testBackChannelLogoutRP
+
 	bodyOK := `{"status":"OK"}`
 	bodyPolicyRejected := `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`
 	bodyForbidden := `{"status":"KO","code":"user_self_password_change_forbidden","message":"An administrator cannot change their own password here. Use the password change in the user settings."}`
+	bodyIncomplete := `{"status":"OK","code":"user_password_change_logout_incomplete","message":"The password has been changed but some of the user's sessions could not be signed out."}`
 	password := `{"password":"Sup3rS3cret!Passw0rd"}`
+	everywhere := `{"password":"Sup3rS3cret!Passw0rd","logout_everywhere":true}`
 
 	john := func(emails ...string) *authentication.UserDetailsExtended {
 		return &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", DisplayName: "John", Emails: emails}}
@@ -2333,7 +2391,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 		},
 		{
 			Name: "ShouldNotDestroySessionsWhenChangeFails",
-			Body: password,
+			Body: everywhere,
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(errors.New("backend unavailable"))
@@ -2356,6 +2414,102 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldEndTheSessionsWithoutRevokingOfflineRefreshTokensWhenNotLoggingOutEverywhere",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+			},
+		},
+		{
+			Name: "ShouldWarnWhenTheSessionsCanNotBeDestroyedWhenNotLoggingOutEverywhere",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, 1, destroyed)
+			},
+		},
+		{
+			Name: "ShouldEndTheOpenIDConnectSessions",
+			Body: everywhere,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+			},
+		},
+		{
+			Name: "ShouldWarnWhenTheRefreshTokensCanNotBeRevoked",
+			Body: everywhere,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens of user 'john' after the password change: their offline refresh tokens remain usable until they expire", map[string]any{
+					"error": "connection refused",
+				})
+			},
+		},
+		{
+			Name: "ShouldWarnWhenTheOpenIDConnectSessionsCanNotBeEnded",
+			Body: everywhere,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, true)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
+				assert.Empty(t, rp.Received())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User's password was changed but some of their OpenID Connect sessions could not be ended", map[string]any{
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+				})
 			},
 		},
 		{
@@ -2451,7 +2605,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 		},
 		{
 			Name: "ShouldDestroyTargetSessions",
-			Body: password,
+			Body: everywhere,
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				for _, s := range []struct{ domain, username string }{{"example.com", "john"}, {"example2.com", "john"}, {"example2.com", "fred"}, {"example.com", "admin"}} {
 					strategy, err := mock.Ctx.Providers.Session.GetStrategy(s.domain)
@@ -2489,8 +2643,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldAnswerOKAndLogErrorWhenSessionDestructionFails",
-			Body: password,
+			Name: "ShouldWarnAndLogErrorWhenSessionDestructionFails",
+			Body: everywhere,
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
@@ -2498,8 +2652,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
 				assert.Equal(t, 1, destroyed)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User's password was changed but some of their sessions could not be destroyed", map[string]any{
@@ -2757,6 +2911,34 @@ func (p *failingSessionProvider) DestroyByUsername(_ context.Context, _ string, 
 	*p.calls++
 
 	return errors.New("sessions not destroyed")
+}
+
+func setupTestUserManagementOIDCLogout(t *testing.T, mock *mocks.MockAutheliaCtx, failEnd bool) (rp *testBackChannelLogoutRP) {
+	t.Helper()
+
+	rp = newTestBackChannelLogoutRP(t)
+
+	setupTestOIDCLogoutProvider(t, mock, schema.IdentityProvidersOpenIDConnectClient{ID: "notified", BackChannelLogoutURI: rp.URL})
+
+	provider, err := mock.Ctx.GetSessionProvider()
+	require.NoError(t, err)
+
+	issuer := provider.GetIssuer()
+
+	mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").Return([]model.OAuth2SessionID{{Issuer: issuer, PublicID: "john-session"}}, nil)
+
+	if failEnd {
+		mock.StorageMock.EXPECT().EndOAuth2Session(gomock.Any(), issuer, "john-session", gomock.Any()).Return(nil, errors.New("connection refused")).Times(oidcLogoutEndAttempts)
+
+		return rp
+	}
+
+	subject, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", "john")
+	require.NoError(t, err)
+
+	setupTestBackChannelLogoutStore(mock, issuer, "john-session", testBackChannelLogoutParticipant{sid: uuid.Must(uuid.NewRandom()).String(), clientID: "notified", subject: subject.String()})
+
+	return rp
 }
 
 func expectDeleteUserData(mock *mocks.MockAutheliaCtx) {

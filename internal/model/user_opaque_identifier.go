@@ -52,6 +52,12 @@ type OAuth2SessionID struct {
 	CreatedAt time.Time `db:"created_at"`
 }
 
+// OAuth2SessionEnded is an ended OpenID Connect session and the identifiers of the clients which participated in it.
+type OAuth2SessionEnded struct {
+	SessionID string
+	ClientIDs []string
+}
+
 // OAuth2SessionLogout is a validated OpenID Connect RP-Initiated Logout 1.0 request awaiting the confirmation of the
 // End-User. It is identified by the flow id rather than kept in the session, as the request is made cross-site and the
 // session cookie isn't available when the session cookie has the SameSite attribute set to Strict, or for a POST.

@@ -1105,6 +1105,12 @@ func TestConfig_GetContext(t *testing.T) {
 	}
 }
 
+func TestConfig_GetFrontChannelLogoutEnabled(t *testing.T) {
+	config := &oidc.Config{}
+
+	assert.True(t, config.GetFrontChannelLogoutEnabled(context.Background()))
+}
+
 type testConfigContext struct {
 	context.Context
 }

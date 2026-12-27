@@ -122,8 +122,29 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		return
 	}
 
-	destroyOtherSessions(ctx, username, userSession.PublicID)
+	complete := handleChangePasswordLogout(ctx, username, userSession.PublicID, requestBody.LogoutEverywhere)
 
+	handleChangePasswordNotify(ctx, username)
+
+	if requestBody.LogoutEverywhere && !complete {
+		ctx.SetStatusCode(http.StatusMultiStatus)
+		ctx.SetJSONWarning(messageIncompletePasswordChangeLogout)
+	}
+}
+
+func handleChangePasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string, everywhere bool) (complete bool) {
+	complete = destroyOtherSessions(ctx, username, publicID)
+
+	complete = oidcLogoutOtherSessions(ctx, username, publicID) && complete
+
+	if everywhere {
+		complete = oidcLogoutRevokeUser(ctx, username) && complete
+	}
+
+	return complete
+}
+
+func handleChangePasswordNotify(ctx *middlewares.AutheliaCtx, username string) {
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred retrieving user details")
@@ -173,12 +194,16 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 	}
 }
 
-func destroyOtherSessions(ctx *middlewares.AutheliaCtx, username, pid string) {
+func destroyOtherSessions(ctx *middlewares.AutheliaCtx, username, pid string) (ok bool) {
 	if err := ctx.Providers.Session.DestroyByUsername(ctx, username, pid); err != nil {
 		ctx.GetLogger().WithError(err).
 			WithFields(map[string]any{"username": username}).
 			Error("User has changed their password but some of their other sessions could not be destroyed")
+
+		return false
 	}
+
+	return true
 }
 
 func handleChangePasswordSession(ctx *middlewares.AutheliaCtx, provider session.Strategy, userSession *session.UserSession, username string) (ok bool) {

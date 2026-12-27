@@ -6,6 +6,7 @@ package storage
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,4 +96,39 @@ func TestSQLProviderOAuth2SessionLogout(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotNil(t, loaded)
 	})
+}
+
+func TestSQLiteShouldUseSubjectIndexesToLoadOAuth2SessionIDsByUsername(t *testing.T) {
+	provider := newTestSQLiteProvider(t)
+	require.NoError(t, provider.StartupCheck())
+
+	rows, err := provider.db.QueryxContext(context.Background(), "EXPLAIN QUERY PLAN "+provider.sqlOAuth2Logout.selectSessionIDsByUsername, "john", "john")
+	require.NoError(t, err)
+
+	defer rows.Close()
+
+	var plan strings.Builder
+
+	for rows.Next() {
+		var (
+			id, parent, notused int
+			detail              string
+		)
+
+		require.NoError(t, rows.Scan(&id, &parent, &notused, &detail))
+
+		plan.WriteString(detail)
+		plan.WriteString("\n")
+	}
+
+	require.NoError(t, rows.Err())
+
+	actual := plan.String()
+
+	assert.Contains(t, actual, "oauth2_session_id_client_subject_idx")
+	assert.Contains(t, actual, "oauth2_refresh_token_session_subject_idx")
+	assert.Contains(t, actual, "user_opaque_identifier_username_idx")
+	assert.NotContains(t, actual, "SCAN oauth2_session_id_client")
+	assert.NotContains(t, actual, "SCAN oauth2_refresh_token_session")
+	assert.NotContains(t, actual, "SCAN user_opaque_identifier")
 }

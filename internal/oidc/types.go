@@ -102,6 +102,9 @@ type RegisteredClient struct {
 	BackChannelLogoutURI             string
 	BackChannelLogoutSessionRequired bool
 
+	FrontChannelLogoutURI             string
+	FrontChannelLogoutSessionRequired bool
+
 	ResponseModes []oauthelia2.ResponseModeType
 
 	Lifespans      schema.IdentityProvidersOpenIDConnectLifespan
@@ -220,6 +223,9 @@ type Client interface {
 
 	GetBackChannelLogoutURI() (uri string)
 	GetBackChannelLogoutSessionRequired() (required bool)
+
+	GetFrontChannelLogoutURI() (uri string)
+	GetFrontChannelLogoutSessionRequired() (required bool)
 
 	GetClaimsStrategy() (strategy ClaimsStrategy)
 
@@ -457,12 +463,13 @@ var (
 	_ oauthelia2.TLSClientAuthClient                                      = (*RegisteredClient)(nil)
 	_ oauthelia2.MTLSClient                                               = (*RegisteredClient)(nil)
 
-	_ rfc8693.Session                    = (*Session)(nil)
-	_ rfc7523.Session                    = (*Session)(nil)
-	_ idjag.RedeemSession                = (*Session)(nil)
-	_ oauthelia2.DPoPBoundSession        = (*Session)(nil)
-	_ oauthelia2.RPInitiatedLogoutClient = (*RegisteredClient)(nil)
-	_ oauthelia2.BackChannelLogoutClient = (*RegisteredClient)(nil)
+	_ rfc8693.Session                     = (*Session)(nil)
+	_ rfc7523.Session                     = (*Session)(nil)
+	_ idjag.RedeemSession                 = (*Session)(nil)
+	_ oauthelia2.DPoPBoundSession         = (*Session)(nil)
+	_ oauthelia2.RPInitiatedLogoutClient  = (*RegisteredClient)(nil)
+	_ oauthelia2.BackChannelLogoutClient  = (*RegisteredClient)(nil)
+	_ oauthelia2.FrontChannelLogoutClient = (*RegisteredClient)(nil)
 
 	_ model.OpenIDSession = (*Session)(nil)
 

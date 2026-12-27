@@ -54,6 +54,8 @@ identity_providers:
           - 'https://oidc.{{< sitevar name="domain" nojs="example.com" >}}:8080/oidc/request-object.jwk'
         backchannel_logout_uri: 'https://oidc.{{< sitevar name="domain" nojs="example.com" >}}:8080/oauth2/logout/backchannel'
         backchannel_logout_session_required: false
+        frontchannel_logout_uri: 'https://oidc.{{< sitevar name="domain" nojs="example.com" >}}:8080/oauth2/logout/frontchannel'
+        frontchannel_logout_session_required: false
         audience:
           - 'https://app.{{< sitevar name="domain" nojs="example.com" >}}'
         resource:
@@ -229,6 +231,10 @@ The host of the URL is automatically appended to the `img-src` directive of the
 flow. The host is only appended for the in-flight client; other clients' logo hosts are not exposed. Operators using a
 custom `csp_template` can opt in to the same behavior by including the `${OIDC_CLIENT_LOGO_URIS}` placeholder in their `img-src`
 directive; otherwise the operator is responsible for allow-listing logo hosts in their own policy.
+
+The host must be a domain name, as a host which is an IP address or isn't a valid domain name, such as one which
+contains an underscore, can't be appended to the directive and the logo isn't displayed. A warning is logged at startup
+for such a host.
 
 ### client_secret
 
@@ -425,7 +431,7 @@ Some restrictions that have been placed on clients and their post logout redirec
 
 {{< confkey type="string" required="no" >}}
 
-The URI Authelia sends a Logout Token to when a session this client participated in ends, as per
+The URI Authelia sends a Logout Token to when a session the client participated in ends, as per
 [OpenID Connect Back-Channel Logout 1.0]. Clients without this option configured are not notified by this mechanism.
 See [Back-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#back-channel-logout) for how and when
 the Logout Tokens are delivered. This is the recommended mechanism for notifying a client that a session ended, see the
@@ -460,6 +466,56 @@ in the Logout Tokens it is sent. Authelia includes the `sid` claim in both the I
 only notifies clients of the end of a specific session, so every Logout Token includes the `sid` claim and this option
 is accepted for compatibility with clients which register it. Enabling it without a
 [backchannel_logout_uri](#backchannel_logout_uri) has no effect and logs a warning at startup.
+
+### frontchannel_logout_uri
+
+{{< confkey type="string" required="no" >}}
+
+{{< callout context="caution" title="Discouraged" icon="outline/alert-triangle" >}}
+Front-Channel Logout is discouraged as it may not function in browsers which block third-party cookies. Configure the
+[backchannel_logout_uri](#backchannel_logout_uri) instead, and only configure this option for a client which doesn't
+support Back-Channel Logout. See the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
+{{< /callout >}}
+
+The URI Authelia loads in a hidden frame in the browser of the End-User when the End-User signs out in the browser,
+as per [OpenID Connect Front-Channel Logout 1.0]. Clients without this option configured are not notified by this
+mechanism. See [Front-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#front-channel-logout) for how
+the notification is made and its limitations.
+
+Unlike [backchannel_logout_uri](#backchannel_logout_uri) the request is made by the browser of the End-User, so the
+client is able to clear its own session cookies, and the URI does not need to be reachable from Authelia.
+
+Some restrictions that have been placed on this URI are as follows:
+
+1. The URI must be absolute i.e. it must include a scheme and a host.
+2. The URI must use the `https` scheme.
+3. The URI must not include a fragment component.
+4. The URI may include a port, a path, and a query component, but the query component must be
+   `application/x-www-form-urlencoded` formatted and must not include an `iss` or `sid` parameter.
+5. The URI must have the same scheme, host, and port as one of the [redirect_uris](#redirect_uris).
+6. The host must be a domain name and not an IP address, as a `frame-src` directive can't allow an IP address. A host
+   whose last label is a number, such as `127.1` or `0x7f.1`, is treated as an IP address as browsers parse it as one.
+   Internationalized domain names are added to the directive in their Punycode form.
+7. The URI must not include a username or password.
+
+The URI must respond without redirecting to a different origin, as the browser blocks such a redirect within the
+iframe, see [Redirects](../../../integration/openid-connect/openid-connect-1.0-sessions.md#redirects).
+
+The origin of the URL is automatically added to the `frame-src` directive of the
+[Content-Security-Policy](../../miscellaneous/server.md#headers) header served with the sign-out page, and is visible to
+anyone who requests it. Operators using a custom `csp_template` must use
+`frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}` in their policy for front-channel logout to function. See
+[Content Security Policy](../../../integration/openid-connect/openid-connect-1.0-sessions.md#content-security-policy) for more
+information.
+
+### frontchannel_logout_session_required
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Whether this client requires the `iss` and `sid` query parameters, which identify the issuer and the specific End-User
+session which ended, to be added to the [frontchannel_logout_uri](#frontchannel_logout_uri) when it is loaded. This
+option should be enabled for clients which need the `sid` value to determine which of their sessions to end.
 
 ### audience
 
@@ -2440,3 +2496,4 @@ To integrate Authelia's [OpenID Connect 1.0] implementation with a relying party
 [Transaction Token Replacement]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#replacement
 [ID-JAG]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant
 [OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html
+[OpenID Connect Front-Channel Logout 1.0]: https://openid.net/specs/openid-connect-frontchannel-1_0.html

@@ -9,6 +9,7 @@ DROP INDEX oauth2_openid_connect_session_session_id_idx ON oauth2_openid_connect
 DROP INDEX oauth2_par_context_session_id_idx ON oauth2_par_context;
 DROP INDEX oauth2_pkce_request_session_session_id_idx ON oauth2_pkce_request_session;
 DROP INDEX oauth2_refresh_token_session_session_id_idx ON oauth2_refresh_token_session;
+DROP INDEX user_opaque_identifier_username_idx ON user_opaque_identifier;
 
 ALTER TABLE oauth2_access_token_session DROP COLUMN session_id;
 ALTER TABLE oauth2_authorization_code_session DROP COLUMN session_id;

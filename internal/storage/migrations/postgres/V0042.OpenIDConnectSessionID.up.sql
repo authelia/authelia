@@ -26,6 +26,8 @@ CREATE INDEX oauth2_openid_connect_session_session_id_idx ON oauth2_openid_conne
 CREATE INDEX oauth2_par_context_session_id_idx ON oauth2_par_context (session_id);
 CREATE INDEX oauth2_pkce_request_session_session_id_idx ON oauth2_pkce_request_session (session_id);
 CREATE INDEX oauth2_refresh_token_session_session_id_idx ON oauth2_refresh_token_session (session_id);
+CREATE INDEX oauth2_refresh_token_session_subject_idx ON oauth2_refresh_token_session (subject);
+CREATE INDEX user_opaque_identifier_username_idx ON user_opaque_identifier (username);
 
 CREATE TABLE IF NOT EXISTS oauth2_session_logout (
     id           BIGSERIAL CONSTRAINT oauth2_session_logout_pkey PRIMARY KEY,
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS oauth2_session_id_client (
 
 CREATE UNIQUE INDEX oauth2_session_id_client_key       ON oauth2_session_id_client (issuer, sid, client_id);
 CREATE INDEX oauth2_session_id_client_public_id_idx    ON oauth2_session_id_client (issuer, public_id);
+CREATE INDEX oauth2_session_id_client_subject_idx      ON oauth2_session_id_client (subject);
 
 CREATE TABLE IF NOT EXISTS oauth2_session_logout_task (
     id              BIGSERIAL CONSTRAINT oauth2_session_logout_task_pkey PRIMARY KEY,

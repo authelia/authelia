@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/net/idna"
+
 	"authelia.com/provider/jose"
 	oauthelia2 "authelia.com/provider/oauth2"
 	"authelia.com/provider/oauth2/token/jwt"
@@ -111,6 +113,8 @@ func validateOIDC(ctx *ValidateCtx, config *schema.Configuration, validator *sch
 	}
 
 	validateOIDCIDJAG(ctx, config.IdentityProviders.OIDC, validator, autheliaURLs)
+
+	validateOIDCFrontChannelLogoutCSPTemplate(config, validator)
 }
 
 func validateOIDCIDJAG(_ *ValidateCtx, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, autheliaURLs []*url.URL) {
@@ -474,6 +478,20 @@ func validateOIDCClientIDJAGRelationship(c, i int, config *schema.IdentityProvid
 	for _, resource := range relationship.Resources {
 		if u, err := url.Parse(resource); err != nil || !u.IsAbs() || u.Fragment != "" || strings.Contains(resource, "#") {
 			validator.Push(fmt.Errorf(errFmtOIDCClientIDJAGRelationshipResourceInvalid, client.ID, attrOIDCIDJAGRelationships, n, resource))
+		}
+	}
+}
+
+func validateOIDCFrontChannelLogoutCSPTemplate(config *schema.Configuration, validator *schema.StructValidator) {
+	if config.Server.Headers.CSPTemplate == "" || strings.Contains(string(config.Server.Headers.CSPTemplate), placeholderCSPOIDCClientFrontChannelLogoutURIs) {
+		return
+	}
+
+	for _, client := range config.IdentityProviders.OIDC.Clients {
+		if client.FrontChannelLogoutURI != "" {
+			validator.PushWarning(fmt.Errorf(errFmtOIDCFrontChannelLogoutCSPTemplateWarn, placeholderCSPOIDCClientFrontChannelLogoutURIs, placeholderCSPOIDCClientFrontChannelLogoutURIs))
+
+			return
 		}
 	}
 }
@@ -1254,7 +1272,44 @@ func validateOIDCOptionsCORSAllowedOrigins(config *schema.IdentityProvidersOpenI
 		if origin.RawQuery != "" {
 			validator.Push(fmt.Errorf(errFmtOIDCCORSInvalidOrigin, origin.String(), "query string"))
 		}
+
+		if err := normalizeOIDCCORSOrigin(origin); err != nil {
+			validator.Push(fmt.Errorf(errFmtOIDCCORSInvalidOriginHost, origin.String(), err))
+		}
 	}
+}
+
+func normalizeOIDCCORSOrigin(origin *url.URL) (err error) {
+	hostname := origin.Hostname()
+
+	if hostname == "" {
+		return nil
+	}
+
+	if net.ParseIP(hostname) == nil {
+		if hostname, err = idnaProfileOrigin.ToASCII(hostname); err != nil {
+			return err
+		}
+	}
+
+	scheme, port := strings.ToLower(origin.Scheme), origin.Port()
+
+	if (scheme == schemeHTTPS && port == "443") || (scheme == schemeHTTP && port == "80") {
+		port = ""
+	}
+
+	hostname = strings.ToLower(hostname)
+
+	switch {
+	case port != "":
+		hostname = net.JoinHostPort(hostname, port)
+	case strings.Contains(hostname, ":"):
+		hostname = "[" + hostname + "]"
+	}
+
+	origin.Scheme, origin.Host = scheme, hostname
+
+	return nil
 }
 
 func validateOIDCOptionsCORSAllowedOriginsFromClientRedirectURIs(config *schema.IdentityProvidersOpenIDConnect) {
@@ -1266,6 +1321,10 @@ func validateOIDCOptionsCORSAllowedOriginsFromClientRedirectURIs(config *schema.
 			}
 
 			origin := utils.OriginFromURL(uri)
+
+			if normalizeOIDCCORSOrigin(origin) != nil {
+				continue
+			}
 
 			if !utils.IsURLInSlice(origin, config.CORS.AllowedOrigins) {
 				config.CORS.AllowedOrigins = append(config.CORS.AllowedOrigins, origin)
@@ -1446,6 +1505,7 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 	validateOIDCClientRefreshTokenRotation(c, config, validator)
 	validateOIDCClientPostLogoutRedirectURIs(c, config, validator, errDeprecatedFunc)
 	validateOIDCClientBackChannelLogoutURI(c, config, validator)
+	validateOIDCClientFrontChannelLogoutURI(c, config, validator)
 	validateOIDCClientRequestURIs(c, config, validator)
 	validateOIDCClientResource(c, config, validator)
 	validateOIDCClientImplicitWildcards(c, config, validator)
@@ -1965,6 +2025,10 @@ func validateOIDCClientLogoURI(ctx *ValidateCtx, c int, config *schema.IdentityP
 	}
 
 	if valid {
+		if _, ok := oidc.CSPHostSource(config.Clients[c].LogoURI); !ok {
+			validator.PushWarning(fmt.Errorf(errFmtOIDCClientLogoURIHostCSP, config.Clients[c].ID, redacted, config.Clients[c].LogoURI.Hostname()))
+		}
+
 		if err := oidc.ValidateLogoURIIsImage(ctx, ctx.cacheLogoURIProbes, config.Clients[c].LogoURI); err != nil {
 			validator.PushWarning(fmt.Errorf(errFmtOIDCClientLogoURINotImage, config.Clients[c].ID, config.Clients[c].LogoURI.String(), err))
 		}
@@ -2950,6 +3014,125 @@ func isOIDCSpecialUseAddressGuarded(config *schema.IdentityProvidersOpenIDConnec
 	}
 
 	return true
+}
+
+func validateOIDCClientFrontChannelLogoutURI(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {
+	uri := config.Clients[c].FrontChannelLogoutURI
+
+	if uri == "" {
+		return
+	}
+
+	var (
+		parsed *url.URL
+		query  url.Values
+		err    error
+	)
+
+	if parsed, err = url.Parse(uri); err != nil {
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURICantBeParsed, config.Clients[c].ID, uri, err))
+
+		return
+	}
+
+	if !parsed.IsAbs() {
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIAbsolute, config.Clients[c].ID, uri))
+
+		return
+	}
+
+	if parsed.Scheme != schemeHTTPS {
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIScheme, config.Clients[c].ID, uri, parsed.Scheme))
+
+		return
+	}
+
+	display := uri
+
+	if parsed.User != nil {
+		display = parsed.Redacted()
+
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIUserInfo, config.Clients[c].ID, display))
+	}
+
+	hostValid := validateOIDCClientFrontChannelLogoutURIHost(c, display, parsed, config, validator)
+
+	if strings.Contains(uri, "#") {
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIFragment, config.Clients[c].ID, display))
+	}
+
+	if query, err = url.ParseQuery(parsed.RawQuery); err != nil {
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIQuery, config.Clients[c].ID, display, err))
+	} else if query.Has("iss") || query.Has("sid") {
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIReservedParameters, config.Clients[c].ID, display))
+	}
+
+	if hostValid && !oidcClientURIMatchesAnyOrigin(parsed, config.Clients[c].RedirectURIs) {
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIOrigin, config.Clients[c].ID, display))
+	}
+}
+
+func validateOIDCClientFrontChannelLogoutURIHost(c int, uri string, parsed *url.URL, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) (valid bool) {
+	host := parsed.Hostname()
+
+	if net.ParseIP(host) == nil {
+		ascii, err := idna.Lookup.ToASCII(host)
+		if err != nil {
+			validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIHostInvalid, config.Clients[c].ID, uri, host, err))
+
+			return false
+		}
+
+		host = ascii
+	}
+
+	switch {
+	case host == "":
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIHost, config.Clients[c].ID, uri))
+
+		return false
+	case net.ParseIP(host) != nil || oidc.HostEndsInNumber(host):
+		validator.Push(fmt.Errorf(errFmtOIDCClientFrontChannelLogoutURIIPAddress, config.Clients[c].ID, uri, host))
+
+		return false
+	default:
+		return true
+	}
+}
+
+func oidcClientURIMatchesAnyOrigin(target *url.URL, candidates []string) bool {
+	origin, ok := oidcClientURIOrigin(target)
+	if !ok {
+		return false
+	}
+
+	for _, candidate := range candidates {
+		parsed, err := url.Parse(candidate)
+		if err != nil {
+			continue
+		}
+
+		if other, ok := oidcClientURIOrigin(parsed); ok && other == origin {
+			return true
+		}
+	}
+
+	return false
+}
+
+func oidcClientURIOrigin(u *url.URL) (origin string, ok bool) {
+	host, err := idna.Lookup.ToASCII(u.Hostname())
+	if err != nil {
+		return "", false
+	}
+
+	port := u.Port()
+
+	if port == "" && strings.EqualFold(u.Scheme, schemeHTTPS) {
+		port = "443"
+	}
+
+	return strings.ToLower(u.Scheme) + "://" + strings.ToLower(host) + ":" + port, true
 }
 
 func validateOIDCClientRequestURIs(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {

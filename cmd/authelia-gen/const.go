@@ -140,12 +140,13 @@ const (
 )
 
 const (
-	codeCSPDirectiveDefaultSrc   = "default-src"
-	codeCSPSelf                  = "'self'"
-	codeCSPDevelopmentDefaultSrc = "'self' 'unsafe-eval'"
-	codeCSPNone                  = "'none'"
-	codeCSPNonce                 = "${NONCE}"
-	codeCSPOIDCClientLogoURIs    = "${OIDC_CLIENT_LOGO_URIS}"
+	codeCSPDirectiveDefaultSrc              = "default-src"
+	codeCSPSelf                             = "'self'"
+	codeCSPDevelopmentDefaultSrc            = "'self' 'unsafe-eval'"
+	codeCSPNone                             = "'none'"
+	codeCSPNonce                            = "${NONCE}"
+	codeCSPOIDCClientLogoURIs               = "${OIDC_CLIENT_LOGO_URIS}"
+	codeCSPOIDCClientFrontChannelLogoutURIs = "${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}"
 
 	codeCSPImgSrc = "'self' data:" + codeCSPOIDCClientLogoURIs
 )
@@ -164,7 +165,7 @@ const (
 var (
 	codeCSPValuesCommon = []CSPValue{
 		{Name: codeCSPDirectiveDefaultSrc, Value: codeCSPSelf},
-		{Name: "frame-src", Value: codeCSPNone},
+		{Name: "frame-src", Value: codeCSPOIDCClientFrontChannelLogoutURIs},
 		{Name: "img-src", Value: codeCSPImgSrc},
 		{Name: "object-src", Value: codeCSPNone},
 		{Name: "style-src", Value: "'self' 'nonce-${NONCE}'"},

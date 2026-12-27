@@ -362,6 +362,8 @@ var Keys = []string{
 	"identity_providers.oidc.clients[].disable_refresh_token_rotation",
 	"identity_providers.oidc.clients[].dpop_bound_access_tokens",
 	"identity_providers.oidc.clients[].dpop_strict_refresh_token_binding",
+	"identity_providers.oidc.clients[].frontchannel_logout_session_required",
+	"identity_providers.oidc.clients[].frontchannel_logout_uri",
 	"identity_providers.oidc.clients[].grant_types",
 	"identity_providers.oidc.clients[].id_token_encrypted_response_alg",
 	"identity_providers.oidc.clients[].id_token_encrypted_response_enc",

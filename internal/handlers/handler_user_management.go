@@ -409,7 +409,12 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 
 	ctx.Logger.WithFields(fields).Info("User was deleted by admin")
 
+	if !oidcLogoutOtherSessions(ctx, username, "") {
+		err = errUserOpenIDConnectSessionsNotEnded
+	}
+
 	if err = errors.Join(
+		err,
 		storage.DeleteUserData(ctx, ctx.Providers.StorageProvider, username, model.NewNullIP(ctx.RemoteIP())),
 		ctx.Providers.Session.DestroyByUsername(ctx, username),
 	); err != nil {
@@ -473,7 +478,8 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	}
 
 	var changePasswordRequestBody struct {
-		Password string `json:"password"`
+		Password         string `json:"password"`
+		LogoutEverywhere bool   `json:"logout_everywhere"`
 	}
 
 	if err = ctx.ParseBody(&changePasswordRequestBody); err != nil {
@@ -540,11 +546,7 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	recordUserPasswordChanged(ctx, username)
 
-	if err = ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
-		ctx.Logger.WithError(err).
-			WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
-			Error("User's password was changed but some of their sessions could not be destroyed")
-	}
+	complete := adminChangePasswordLogout(ctx, userSession.Username, username, changePasswordRequestBody.LogoutEverywhere)
 
 	userInfo := userDetails.UserDetails
 
@@ -564,7 +566,7 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	addresses := userInfo.Addresses()
 
 	if len(addresses) == 0 {
-		ctx.ReplyOK()
+		adminChangePasswordReply(ctx, complete)
 
 		return
 	}
@@ -586,7 +588,43 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 			Debug("Unable to notify user of password change")
 	}
 
-	ctx.ReplyOK()
+	adminChangePasswordReply(ctx, complete)
+}
+
+func adminChangePasswordLogout(ctx *middlewares.AutheliaCtx, admin, username string, everywhere bool) (complete bool) {
+	complete = true
+
+	if err := ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
+		ctx.Logger.WithError(err).
+			WithFields(newAdminAuditFields(ctx, admin, "username", username)).
+			Error("User's password was changed but some of their sessions could not be destroyed")
+
+		complete = false
+	}
+
+	if !oidcLogoutOtherSessions(ctx, username, "") {
+		ctx.Logger.WithFields(newAdminAuditFields(ctx, admin, "username", username)).
+			Error("User's password was changed but some of their OpenID Connect sessions could not be ended")
+
+		complete = false
+	}
+
+	if everywhere && !oidcLogoutRevokeUser(ctx, username) {
+		complete = false
+	}
+
+	return complete
+}
+
+func adminChangePasswordReply(ctx *middlewares.AutheliaCtx, complete bool) {
+	if complete {
+		ctx.ReplyOK()
+
+		return
+	}
+
+	ctx.SetStatusCode(fasthttp.StatusMultiStatus)
+	ctx.SetJSONWarning(messageIncompleteUserPasswordChangeLogout)
 }
 
 // AdminResetPasswordPOST allows an administrator to reset a user's password and notify them by email.

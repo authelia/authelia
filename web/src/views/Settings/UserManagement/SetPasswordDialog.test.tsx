@@ -5,7 +5,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { AxiosError, AxiosResponse } from "axios";
 
-import { postChangePasswordForUser } from "@services/UserManagement";
+import { WarningResult } from "@services/Client";
+import { postChangePasswordForUser, postChangePasswordForUserLogoutEverywhere } from "@services/UserManagement";
 import SetUserPasswordDialog from "@views/Settings/UserManagement/SetPasswordDialog";
 
 vi.mock("react-i18next", () => ({
@@ -15,17 +16,20 @@ vi.mock("react-i18next", () => ({
 const mockCreateError = vi.fn();
 const mockCreateSuccess = vi.fn();
 const mockCreateInfo = vi.fn();
+const mockCreateWarn = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
     useNotifications: () => ({
         createErrorNotification: mockCreateError,
         createInfoNotification: mockCreateInfo,
         createSuccessNotification: mockCreateSuccess,
+        createWarnNotification: mockCreateWarn,
     }),
 }));
 
 vi.mock("@services/UserManagement", () => ({
     postChangePasswordForUser: vi.fn(),
+    postChangePasswordForUserLogoutEverywhere: vi.fn(),
 }));
 
 const onCancel = vi.fn();
@@ -34,11 +38,14 @@ const onSuccess = vi.fn();
 const password = () => document.getElementById("set-password-password") as HTMLInputElement;
 const confirm = () => document.getElementById("set-password-confirm") as HTMLInputElement;
 const submit = () => document.getElementById("set-password-submit") as HTMLButtonElement;
+const submitLogout = () => document.getElementById("set-password-submit-logout") as HTMLButtonElement;
 const cancel = () => document.getElementById("set-password-cancel") as HTMLButtonElement;
 
 beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(postChangePasswordForUser).mockReset();
+    vi.mocked(postChangePasswordForUserLogoutEverywhere).mockReset();
+    mockCreateWarn.mockReset();
     mockCreateError.mockReset();
     mockCreateSuccess.mockReset();
     mockCreateInfo.mockReset();
@@ -72,6 +79,17 @@ it("keeps submit disabled until both passwords are non-empty and match", () => {
 
     fireEvent.change(confirm(), { target: { value: "secret1" } });
     expect(submit()).toBeEnabled();
+    expect(submitLogout()).toBeEnabled();
+});
+
+it("keeps sign out everywhere disabled until the passwords match", () => {
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    expect(submitLogout()).toBeDisabled();
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret2" } });
+    expect(submitLogout()).toBeDisabled();
 });
 
 it("only shows the mismatch message once the confirmation is non-empty", () => {
@@ -88,7 +106,7 @@ it("only shows the mismatch message once the confirmation is non-empty", () => {
 });
 
 it("submits the password, notifies and closes on success", async () => {
-    vi.mocked(postChangePasswordForUser).mockResolvedValue(undefined);
+    vi.mocked(postChangePasswordForUser).mockResolvedValue({});
 
     render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
@@ -101,6 +119,85 @@ it("submits the password, notifies and closes on success", async () => {
 
     expect(postChangePasswordForUser).toHaveBeenCalledWith("john", "secret1");
     expect(mockCreateSuccess).toHaveBeenCalledWith("Password updated successfully.");
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
+});
+
+it("only sets the password with the plain submit", async () => {
+    vi.mocked(postChangePasswordForUser).mockResolvedValue({});
+
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(postChangePasswordForUserLogoutEverywhere).not.toHaveBeenCalled();
+});
+
+it("sets the password and signs the user out everywhere", async () => {
+    vi.mocked(postChangePasswordForUserLogoutEverywhere).mockResolvedValue({});
+
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+    await act(async () => {
+        fireEvent.click(submitLogout());
+    });
+
+    expect(postChangePasswordForUserLogoutEverywhere).toHaveBeenCalledWith("john", "secret1");
+    expect(postChangePasswordForUser).not.toHaveBeenCalled();
+    expect(mockCreateSuccess).toHaveBeenCalledWith("Password updated successfully.");
+    expect(mockCreateWarn).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
+});
+
+it("warns when the user could not be signed out everywhere", async () => {
+    vi.mocked(postChangePasswordForUserLogoutEverywhere).mockResolvedValue({
+        warning: "user_password_change_logout_incomplete",
+    });
+
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+    await act(async () => {
+        fireEvent.click(submitLogout());
+    });
+
+    expect(mockCreateWarn).toHaveBeenCalledWith(
+        "The password has been changed but some of the user's sessions could not be signed out",
+    );
+    expect(mockCreateSuccess).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onSuccess).toHaveBeenCalledOnce();
+});
+
+it("warns when the user could not be signed out after only setting the password", async () => {
+    vi.mocked(postChangePasswordForUser).mockResolvedValue({
+        warning: "user_password_change_logout_incomplete",
+    });
+
+    render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
+
+    fireEvent.change(password(), { target: { value: "secret1" } });
+    fireEvent.change(confirm(), { target: { value: "secret1" } });
+
+    await act(async () => {
+        fireEvent.click(submit());
+    });
+
+    expect(mockCreateWarn).toHaveBeenCalledWith(
+        "The password has been changed but some of the user's sessions could not be signed out",
+    );
+    expect(mockCreateSuccess).not.toHaveBeenCalled();
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onSuccess).toHaveBeenCalledOnce();
 });
@@ -128,8 +225,8 @@ it("notifies an error and keeps the dialog open with its values on failure", asy
 it("disables the inputs and buttons while the request is in flight", async () => {
     let resolve: () => void = () => {};
     vi.mocked(postChangePasswordForUser).mockReturnValue(
-        new Promise<undefined>((r) => {
-            resolve = () => r(undefined);
+        new Promise<WarningResult>((r) => {
+            resolve = () => r({});
         }),
     );
 
@@ -227,8 +324,8 @@ it("does not submit when there is no username even with matching passwords", () 
 it("ignores Escape while the request is in flight", async () => {
     let resolve: () => void = () => {};
     vi.mocked(postChangePasswordForUser).mockReturnValue(
-        new Promise<undefined>((r) => {
-            resolve = () => r(undefined);
+        new Promise<WarningResult>((r) => {
+            resolve = () => r({});
         }),
     );
 
@@ -268,7 +365,7 @@ it("sets autocomplete to new-password on both inputs", () => {
 });
 
 it("submits on Enter", async () => {
-    vi.mocked(postChangePasswordForUser).mockResolvedValue(undefined);
+    vi.mocked(postChangePasswordForUser).mockResolvedValue({});
 
     render(<SetUserPasswordDialog open={true} username="john" onCancel={onCancel} onSuccess={onSuccess} />);
 
