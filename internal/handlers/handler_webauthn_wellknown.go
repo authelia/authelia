@@ -5,12 +5,11 @@
 package handlers
 
 import (
-	"encoding/json"
-
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/utils"
 	"github.com/authelia/authelia/v4/internal/webauthn"
 )
 
@@ -50,7 +49,7 @@ func WebAuthnWellKnownGET(ctx *middlewares.AutheliaCtx) {
 
 	middlewares.SetContentTypeApplicationJSON(ctx.RequestCtx)
 
-	if err = json.NewEncoder(ctx.RequestCtx).Encode(related); err != nil {
+	if err = utils.WriteJSON(ctx.RequestCtx, related); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred encoding the response")
 	}
 }
