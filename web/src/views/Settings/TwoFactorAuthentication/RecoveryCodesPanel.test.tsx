@@ -72,7 +72,8 @@ vi.mock("@views/Settings/Common/SecondFactorDialog", () => ({
 vi.mock("@views/Settings/TwoFactorAuthentication/RecoveryCodesGenerateDialog", () => ({
     default: (props: any) => (
         <div data-testid="generate-dialog" data-open={String(props.open)}>
-            <button data-testid="generate-close" onClick={() => props.setClosed()} />
+            <button data-testid="generate-close" onClick={() => props.setClosed(true)} />
+            <button data-testid="generate-failed" onClick={() => props.setClosed(false)} />
         </div>
     ),
 }));
@@ -462,6 +463,22 @@ describe("elevation flow", () => {
         fireEvent.click(screen.getByTestId("iv-opened"));
 
         await waitFor(() => expect(screen.getByTestId("identity-dialog")).toHaveAttribute("data-opening", "false"));
+    });
+
+    it.each([
+        ["generate-close", 1],
+        ["generate-failed", 0],
+    ])("only reports codes which were generated: %s", async (id, calls) => {
+        const onGenerated = vi.fn();
+
+        render(<RecoveryCodesPanel info={undefined} onGenerated={onGenerated} />);
+        await openSecondFactor();
+        fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
+        await screen.findByTestId("generate-dialog");
+
+        fireEvent.click(screen.getByTestId(id));
+
+        expect(onGenerated).toHaveBeenCalledTimes(calls);
     });
 
     it("refreshes the status when the generate dialog closes", async () => {

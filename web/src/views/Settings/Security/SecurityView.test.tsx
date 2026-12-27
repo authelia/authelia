@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     createErrorNotification: vi.fn(),
     createSuccessNotification: vi.fn(),
     navigate: vi.fn(),
-    params: {} as Record<string, string | undefined>,
+    params: {} as Record<string, string>,
     state: { username: "johndoe" } as any,
     userInfo: { display_name: "John Doe", emails: ["john@example.com"] } as any,
     userInfoError: null as Error | null,
@@ -27,7 +27,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("@hooks/QueryParam", () => ({
-    useQueryParam: (param: string) => mocks.params[param],
+    usePortalSearch: () => mocks.params,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -521,7 +521,7 @@ describe("sign out sessions flow", () => {
     });
 
     it("starts when requested by the address, but only opens once the user has elevated", async () => {
-        mocks.params = { sign_out: "true" };
+        mocks.params = { flow: "openid_connect", sign_out: "true" };
 
         render(<SecurityView />);
 
@@ -533,7 +533,11 @@ describe("sign out sessions flow", () => {
         );
         expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute("data-opening", "true");
         expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
-        expect(mocks.navigate).toHaveBeenCalledWith({ replace: true, search: {}, to: "/settings/security" });
+        expect(mocks.navigate).toHaveBeenCalledWith({
+            replace: true,
+            search: { flow: "openid_connect" },
+            to: "/settings/security",
+        });
 
         fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
 

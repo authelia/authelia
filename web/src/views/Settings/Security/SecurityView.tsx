@@ -14,7 +14,7 @@ import { SecuritySubRoute, SettingsRoute } from "@constants/Routes";
 import { SignOut } from "@constants/SearchParams";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
-import { useQueryParam } from "@hooks/QueryParam";
+import { usePortalSearch } from "@hooks/QueryParam";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoGET } from "@hooks/UserInfo";
 import { Configuration } from "@models/Configuration";
@@ -70,7 +70,8 @@ const SettingsView = function () {
     const [dialogSignOutOpening, setDialogSignOutOpening] = useState(false);
     const { data: configuration, error: fetchConfigurationError } = useConfiguration();
     const navigate = useNavigate();
-    const signOutRequested = useQueryParam(SignOut) !== undefined && userInfo !== undefined;
+    const search = usePortalSearch();
+    const signOutRequested = search[SignOut] !== undefined && userInfo !== undefined;
 
     const handleResetStateOpening = () => {
         setDialogSFOpening(false);
@@ -188,7 +189,9 @@ const SettingsView = function () {
 
     // The parameter is removed so the dialog doesn't open again when the page is reloaded.
     const handleSignOutRequested = useEffectEvent(() => {
-        navigate({ replace: true, search: {}, to: `${SettingsRoute}${SecuritySubRoute}` })
+        const remaining = Object.fromEntries(Object.entries(search).filter(([key]) => key !== SignOut));
+
+        navigate({ replace: true, search: remaining, to: `${SettingsRoute}${SecuritySubRoute}` })
             .then(handleSignOutSessions)
             .catch(console.error);
     });
