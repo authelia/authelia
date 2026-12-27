@@ -6,7 +6,8 @@ package authentication
 
 import (
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -698,7 +699,12 @@ func (m *FileDatabaseModel) marshal(fileName string) (data []byte, err error) {
 			return nil, fmt.Errorf("could not marshal the TOML database: %w", err)
 		}
 	case utils.ExtJSON:
-		if data, err = json.MarshalIndent(m, "", "  "); err != nil {
+		if data, err = jsonv2.Marshal(m,
+			jsonv2.Deterministic(true),
+			jsontext.EscapeForHTML(true),
+			jsontext.EscapeForJS(true),
+			jsontext.WithIndent("  "),
+		); err != nil {
 			return nil, fmt.Errorf("could not marshal the JSON database: %w", err)
 		}
 	default:
@@ -843,7 +849,7 @@ type FileDatabaseUserDetailsModel struct {
 	Password       string   `yaml:"password" toml:"password" json:"password" valid:"required"`
 	DisplayName    string   `yaml:"displayname" toml:"displayname" json:"displayname" valid:"required"`
 	Email          string   `yaml:"email,omitempty" toml:"email,omitempty" json:"email,omitempty"`
-	Groups         []string `yaml:"groups,omitempty" toml:"groups,omitempty" json:"groups,omitempty"`
+	Groups         []string `yaml:"groups,omitempty" toml:"groups,omitempty" json:"groups,omitzero"`
 	GivenName      string   `yaml:"given_name,omitempty" toml:"given_name,omitempty" json:"given_name,omitempty"`
 	MiddleName     string   `yaml:"middle_name,omitempty" toml:"middle_name,omitempty" json:"middle_name,omitempty"`
 	FamilyName     string   `yaml:"family_name,omitempty" toml:"family_name,omitempty" json:"family_name,omitempty"`
@@ -859,7 +865,7 @@ type FileDatabaseUserDetailsModel struct {
 	PhoneExtension string   `yaml:"phone_extension,omitempty" toml:"phone_extension,omitempty" json:"phone_extension,omitempty"`
 	Disabled       bool     `yaml:"disabled,omitempty" toml:"disabled,omitempty" json:"disabled,omitempty"`
 
-	Address *FileUserDatabaseUserDetailsAddressModel `yaml:"address,omitempty" toml:"address,omitempty" json:"address,omitempty"`
+	Address *FileUserDatabaseUserDetailsAddressModel `yaml:"address,omitempty" toml:"address,omitempty" json:"address,omitzero"`
 
 	Extra map[string]any `yaml:"extra,omitempty" toml:"extra,omitempty" json:"extra,omitempty"`
 }

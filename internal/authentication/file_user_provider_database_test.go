@@ -1627,10 +1627,68 @@ func TestDatabaseModel_WriteShouldOmitUnsetFields(t *testing.T) {
 
 			require.NoError(t, tc.unmarshal(data, &raw))
 
-			assert.Equal(t, map[string]any{"password": validHash, "displayname": "John"}, raw["users"]["john"])
-			assert.Equal(t, map[string]any{"password": validHash, "displayname": "Jane", "address": map[string]any{"country": "AU"}}, raw["users"]["jane"])
+			john := map[string]any{"password": validHash, "displayname": "John"}
+			jane := map[string]any{"password": validHash, "displayname": "Jane", "address": map[string]any{"country": "AU"}}
+
+			// The JSON format always includes the disabled status.
+			if filepath.Ext(tc.filename) == ".json" {
+				john["disabled"], jane["disabled"] = false, false
+			}
+
+			assert.Equal(t, john, raw["users"]["john"])
+			assert.Equal(t, jane, raw["users"]["jane"])
 		})
 	}
+}
+
+func TestFileDatabaseModelMarshalJSONShape(t *testing.T) {
+	model := &FileDatabaseModel{
+		Users: map[string]FileDatabaseUserDetailsModel{
+			"john": {
+				Password:    "hash",
+				DisplayName: "John <john> & Co",
+				Groups:      []string{},
+				Disabled:    true,
+				Extra:       map[string]any{"b": 2, "a": 1},
+			},
+			"adam": {
+				Password:    "hash",
+				DisplayName: "Adam",
+				Address:     &FileUserDatabaseUserDetailsAddressModel{},
+			},
+		},
+	}
+
+	expected := `{
+  "users": {
+    "adam": {
+      "password": "hash",
+      "displayname": "Adam",
+      "disabled": false,
+      "address": {}
+    },
+    "john": {
+      "password": "hash",
+      "displayname": "John \u003cjohn\u003e \u0026 Co",
+      "groups": [],
+      "disabled": true,
+      "extra": {
+        "a": 1,
+        "b": 2
+      }
+    }
+  }
+}`
+
+	data, err := model.marshal("users.json")
+	require.NoError(t, err)
+	assert.Equal(t, expected, string(data))
+
+	model.Users["adam"] = FileDatabaseUserDetailsModel{Password: "hash", DisplayName: "bad\xff"}
+
+	_, err = model.marshal("users.json")
+	assert.ErrorContains(t, err, "could not marshal the JSON database: ")
+	assert.ErrorContains(t, err, "invalid UTF-8")
 }
 
 func TestFileDatabaseModelWrite(t *testing.T) {
