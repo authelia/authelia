@@ -172,7 +172,7 @@ func oidcLogoutRevokeUser(ctx *middlewares.AutheliaCtx, username string) (ok boo
 		}
 	}
 
-	ctx.GetLogger().WithError(err).Errorf("Error occurred revoking the refresh tokens of user '%s' after the password change: their offline refresh tokens remain usable until they expire", username)
+	ctx.GetLogger().WithError(err).Errorf("Error occurred revoking the refresh tokens of user '%s': their offline refresh tokens remain usable until they expire", username)
 
 	return false
 }

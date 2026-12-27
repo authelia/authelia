@@ -297,6 +297,22 @@ func RequireElevatedOrPasswordChangeRequired(next RequestHandler) RequestHandler
 	}
 }
 
+// IsElevationSecondFactorRequired returns true when the user must perform second factor authentication before an elevated
+// session can be used, which is when the configuration requires it and the user has a second factor method. It returns
+// an error when it can't be determined if the user has one, which must be handled as if it's required.
+func IsElevationSecondFactorRequired(ctx *AutheliaCtx, username string) (required bool, err error) {
+	if !ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor {
+		return false, nil
+	}
+
+	info, err := ctx.Providers.StorageProvider.LoadUserInfo(ctx, username)
+	if err != nil {
+		return true, err
+	}
+
+	return info.HasTOTP || info.HasWebAuthn || info.HasDuo, nil
+}
+
 func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.UserSession) (doNext bool) {
 	var err error
 
@@ -308,10 +324,10 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 		return true
 	}
 
-	if ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor && level < authentication.TwoFactor {
-		var info model.UserInfo
+	if level < authentication.TwoFactor {
+		var required bool
 
-		if info, err = ctx.Providers.StorageProvider.LoadUserInfo(ctx, userSession.Username); err != nil {
+		if required, err = IsElevationSecondFactorRequired(ctx, userSession.Username); err != nil {
 			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user information during a elevation check.")
 
 			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {
@@ -321,7 +337,7 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 			return
 		}
 
-		if info.HasTOTP || info.HasWebAuthn || info.HasDuo {
+		if required {
 			ctx.Logger.WithFields(map[string]any{"user": userSession.Username}).Info("The user session elevation was not checked as the user must have also performed second factor authentication.")
 
 			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {

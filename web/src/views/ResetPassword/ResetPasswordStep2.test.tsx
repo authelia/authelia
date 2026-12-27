@@ -102,7 +102,7 @@ beforeEach(() => {
     queryParam.token = "test-token";
     completeProcessMock.mockResolvedValue(undefined);
     getPolicyMock.mockResolvedValue(standardPolicy);
-    resetPasswordMock.mockResolvedValue(undefined as any);
+    resetPasswordMock.mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -328,6 +328,40 @@ describe("resetting", () => {
         });
 
         expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
+    });
+
+    it("offers the security settings rather than navigating home when the other sessions were kept", async () => {
+        vi.useFakeTimers();
+
+        resetPasswordMock.mockResolvedValue({ warning: "password_reset_logout_incomplete" });
+
+        renderStep();
+        await vi.waitFor(() => expect(getReset()).not.toBeDisabled());
+
+        fireEvent.change(getPassword1(), { target: { value: "password123" } });
+        fireEvent.change(getPassword2(), { target: { value: "password123" } });
+        fireEvent.click(getReset());
+
+        await vi.waitFor(() => expect(screen.getByRole("button", { name: "Security settings" })).toBeInTheDocument());
+        expect(mocks.createSuccessNotification).toHaveBeenCalledWith("Password has been reset");
+        expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1500);
+        });
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "Security settings" }));
+
+        expect(mocks.navigate).toHaveBeenCalledWith({
+            search: { rd: `${globalThis.location.origin}/settings/security` },
+            to: "/settings/security",
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+        expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/" });
     });
 
     it("resets when Enter is pressed on the repeat field", async () => {

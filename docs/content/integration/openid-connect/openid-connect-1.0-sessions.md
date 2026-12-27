@@ -88,8 +88,11 @@ by a security check, or when the End-User signs in again and their previous sess
 same way once Authelia determines that the session no longer exists, which it checks every 5 minutes. Until then the
 OpenID Connect sessions, including their online refresh tokens, may remain usable for up to about 5 minutes after the
 session ended. When the End-User changes their own password their other sessions are ended straight away instead, and
-they can choose to [sign out everywhere](#sign-out-everywhere). Likewise all of their sessions are ended straight away
-when an administrator deletes them or changes their password.
+they can choose to [sign out everywhere](#sign-out-everywhere). The same applies when they sign out their other sessions
+in the settings, and when they reset their password unless they must perform
+[second factor authentication](../../configuration/identity-validation/elevated-session.md#require_second_factor) to end
+them. Likewise all of their sessions are ended straight away when an administrator deletes them or changes their
+password.
 
 As a session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
@@ -102,10 +105,10 @@ remain valid until they expire.
 
 ### Sign Out Everywhere
 
-The End-User can choose to sign out everywhere when they change their password in the settings. In addition to ending
-their other sessions, this revokes all of their refresh tokens including those granted with the `offline_access` scope,
-and then signs them out in their browser which performs the [Front-Channel Logout](#front-channel-logout) for the
-session they're using.
+The End-User can choose to sign out everywhere in the settings, either when they change their password or when they sign
+out their other sessions. In addition to ending their other sessions, this revokes all of their refresh tokens including
+those granted with the `offline_access` scope, and then signs them out in their browser which performs the
+[Front-Channel Logout](#front-channel-logout) for the session they're using.
 
 An administrator who changes the password of a user always ends all of the user's sessions, and can also choose to sign
 the user out everywhere, which revokes all of their refresh tokens in the same way.
@@ -163,9 +166,10 @@ other session, as an ID Token alone does not prove the browser belongs to the En
 [OpenID Connect Back-Channel Logout 1.0] allows Authelia to notify a client that a session ended by making a request
 directly to the client, without involving the browser of the End-User. When a session ends, Authelia attempts to send
 every participating client configured with a [backchannel_logout_uri] its own Logout Token, which includes the `sid`
-claim of the ID Tokens it was issued. The Logout Tokens are queued straight away when the End-User logs out, when they
-change their own password which ends their other sessions, or when an administrator deletes them or changes their
-password, and within a few minutes when the session ends in any other way, see [Session Termination](#session-termination).
+claim of the ID Tokens it was issued. The Logout Tokens are queued straight away when the End-User logs out, when their
+other sessions are ended by changing or resetting their own password or from the settings, or when an administrator
+deletes them or changes their password, and within a few minutes when the session ends in any other way, see
+[Session Termination](#session-termination).
 
 ### Delivery
 

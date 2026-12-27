@@ -1304,6 +1304,9 @@ paths:
         started by an administrator, subject to the token kinds accepted by the identity verification finish endpoint.
         The same session cookie must be used for all steps in this process.
 
+        The other sessions of the user are ended unless the user must perform second factor authentication to use an
+        elevated session, in which case the user can end them with the user sessions logout endpoint after they sign in.
+
         This endpoint is step 3 of 3 in the password reset process.
       tags:
         - Password Reset
@@ -1320,6 +1323,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The password was reset but the other sessions of the user were not ended, either as the user
+            must perform second factor authentication to end them or as some of them could not be ended. The status is
+            OK and the code is password_reset_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
         "403":
           description: Forbidden
           content:
@@ -1607,6 +1619,58 @@ paths:
                   - '403 Forbidden'
       security:
         - {}
+        - authelia_auth: []
+          csrf_token: []
+  /api/user/sessions/logout:
+    post:
+      operationId: postUserSessionsLogout
+      summary: User Sessions Logout
+      description: >
+        The user sessions logout endpoint ends every session of the user other than the current session, including their
+        OpenID Connect 1.0 sessions which sends the Back-Channel Logout requests. It requires an elevated session.
+      tags:
+        - User Information
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.UserSessionsLogout.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. Some of the sessions could not be ended or the refresh tokens could not be revoked. The status
+            is OK and the code is user_sessions_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+      security:
         - authelia_auth: []
           csrf_token: []
   /api/admin/session/elevation:
@@ -6005,6 +6069,15 @@ components:
           description: The One-Time Code sent to the users email address.
           type: string
     {{- if .TOTP }}
+    handlers.UserSessionsLogout.Request:
+      type: object
+      properties:
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Revokes every refresh token of the user including those granted offline access. The current session isn't
+            ended, the client must use the logout endpoint afterwards which also performs the Front-Channel Logout.
     handlers.TOTPOptions:
       type: object
       properties:

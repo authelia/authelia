@@ -13,8 +13,8 @@ import { Button } from "@components/UI/Button";
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { PasswordVisibilityToggle } from "@components/UI/PasswordVisibilityToggle";
-import { IndexRoute } from "@constants/Routes";
-import { IdentityToken } from "@constants/SearchParams";
+import { IndexRoute, SecuritySubRoute, SettingsRoute } from "@constants/Routes";
+import { IdentityToken, RedirectionURL } from "@constants/SearchParams";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { useQueryParam } from "@hooks/QueryParam";
@@ -25,6 +25,7 @@ import { getPasswordPolicyConfiguration } from "@services/PasswordPolicyConfigur
 import { RateLimitedError } from "@services/RateLimit";
 import { completeResetPasswordProcess, resetPassword } from "@services/ResetPassword";
 import { ServiceError } from "@services/ServiceError";
+import { getBasePath } from "@utils/BasePath";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 const uninitiated = Symbol("uninitiated");
@@ -33,6 +34,7 @@ const ResetPasswordStep2 = function () {
     const { t: translate } = useTranslation();
 
     const [formDisabled, setFormDisabled] = useState(true);
+    const [sessionsKept, setSessionsKept] = useState(false);
     const [password1, setPassword1] = useState("");
     const [password2, setPassword2] = useState("");
     const [errorPassword1, setErrorPassword1] = useState(false);
@@ -143,9 +145,16 @@ const ResetPasswordStep2 = function () {
         setFormDisabled(true);
 
         try {
-            await resetPassword(password1);
+            const { warning } = await resetPassword(password1);
 
             createSuccessNotification(translate("Password has been reset"));
+
+            if (warning) {
+                setSessionsKept(true);
+
+                return;
+            }
+
             setTimeout(() => navigate({ to: IndexRoute }), 1500);
         } catch (err) {
             console.error(err);
@@ -169,6 +178,36 @@ const ResetPasswordStep2 = function () {
     };
 
     const handleCancelClick = () => navigate({ to: IndexRoute });
+
+    // The settings send a user who isn't signed in to the portal, which returns them once they've signed in.
+    const handleSettingsClick = () => {
+        const path = `${SettingsRoute}${SecuritySubRoute}`;
+
+        return navigate({
+            search: { [RedirectionURL]: `${globalThis.location.origin}${getBasePath()}${path}` },
+            to: path,
+        });
+    };
+
+    if (sessionsKept) {
+        return (
+            <MinimalLayout title={translate("Password has been reset")} id="reset-password-sessions-stage">
+                <div className="my-4 grid grid-cols-1 gap-4">
+                    <p>
+                        {translate(
+                            "You may still be signed in on other devices. You can sign out your other sessions from the security settings after you sign in.",
+                        )}
+                    </p>
+                    <Button id="security-settings-button" className="w-full" onClick={handleSettingsClick}>
+                        {translate("Security settings")}
+                    </Button>
+                    <Button id="sign-in-button" variant="outline" className="w-full" onClick={handleCancelClick}>
+                        {translate("Sign in")}
+                    </Button>
+                </div>
+            </MinimalLayout>
+        );
+    }
 
     return (
         <MinimalLayout title={translate("Enter new password")} id="reset-password-step2-stage">

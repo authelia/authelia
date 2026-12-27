@@ -100,6 +100,15 @@ Enabling this option also makes the second factor methods available for registra
 no [access control](../security/access-control.md) rule uses the `two_factor` policy. Without that, an instance which
 elevates sessions with a second factor would give users no way to register the method it asks them for.
 
+This option also decides if access to the mailbox of a user is enough to sign them out of their other sessions. Without
+it, somebody with access to the mailbox can reset the password of the user, and use it along with the One-Time Code sent
+to the same mailbox. We recommend enabling it when users can [reset their password](../first-factor/introduction.md#password_reset)
+themselves:
+
+- When the user must perform second factor authentication to use an elevated session, a password reset leaves their other
+  sessions signed in. The user can sign them out from the security settings, which needs an elevated session.
+- Otherwise a password reset signs the user out of their other sessions.
+
 ### skip_second_factor
 
 {{< confkey type="boolean" default="false" required="no" >}}

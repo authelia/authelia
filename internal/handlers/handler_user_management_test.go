@@ -2483,7 +2483,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
 				assert.Len(t, rp.Received(), 1)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens of user 'john' after the password change: their offline refresh tokens remain usable until they expire", map[string]any{
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens of user 'john': their offline refresh tokens remain usable until they expire", map[string]any{
 					"error": "connection refused",
 				})
 			},

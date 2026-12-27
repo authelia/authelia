@@ -383,7 +383,7 @@ func TestChangePasswordPOST_ShouldDestroyTheOtherSessions(t *testing.T) {
 			if tc.Failing {
 				assert.Equal(t, 1, destroyed)
 
-				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "User has changed their password but some of their other sessions could not be destroyed", map[string]any{"username": testUsername, "error": "sessions not destroyed"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "Some of the other sessions of the user could not be destroyed", map[string]any{"username": testUsername, "error": "sessions not destroyed"})
 
 				return
 			}

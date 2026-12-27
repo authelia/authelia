@@ -18,6 +18,7 @@ import { UserSessionElevation, getUserSessionElevation } from "@services/UserSes
 import IdentityVerificationDialog from "@views/Settings/Common/IdentityVerificationDialog";
 import SecondFactorDialog from "@views/Settings/Common/SecondFactorDialog";
 import ChangePasswordDialog from "@views/Settings/Security/ChangePasswordDialog";
+import SignOutSessionsDialog from "@views/Settings/Security/SignOutSessionsDialog";
 
 interface PasswordChangeButtonProps {
     configuration: Configuration | undefined;
@@ -61,12 +62,15 @@ const SettingsView = function () {
     const [dialogIVOpening, setDialogIVOpening] = useState(false);
     const [dialogPWChangeOpen, setDialogPWChangeOpen] = useState(false);
     const [dialogPWChangeOpening, setDialogPWChangeOpening] = useState(false);
+    const [dialogSignOutOpen, setDialogSignOutOpen] = useState(false);
+    const [dialogSignOutOpening, setDialogSignOutOpening] = useState(false);
     const { data: configuration, error: fetchConfigurationError } = useConfiguration();
 
     const handleResetStateOpening = () => {
         setDialogSFOpening(false);
         setDialogIVOpening(false);
         setDialogPWChangeOpening(false);
+        setDialogSignOutOpening(false);
     };
 
     const handleResetState = useCallback(() => {
@@ -74,12 +78,20 @@ const SettingsView = function () {
 
         setElevation(undefined);
         setDialogPWChangeOpen(false);
+        setDialogSignOutOpen(false);
     }, []);
 
-    const handleOpenChangePWDialog = useCallback(() => {
-        handleResetStateOpening();
-        setDialogPWChangeOpen(true);
-    }, []);
+    const handleElevated = useCallback(() => {
+        setElevation(undefined);
+
+        if (dialogPWChangeOpening) {
+            handleResetStateOpening();
+            setDialogPWChangeOpen(true);
+        } else if (dialogSignOutOpening) {
+            handleResetStateOpening();
+            setDialogSignOutOpen(true);
+        }
+    }, [dialogPWChangeOpening, dialogSignOutOpening]);
 
     const handleSFDialogClosed = (ok: boolean, changed: boolean) => {
         if (!ok) {
@@ -97,10 +109,7 @@ const SettingsView = function () {
                         const isElevatedFromRefresh =
                             refreshedElevation.elevated || refreshedElevation.skip_second_factor;
                         if (isElevatedFromRefresh) {
-                            setElevation(undefined);
-                            if (dialogPWChangeOpening) {
-                                handleOpenChangePWDialog();
-                            }
+                            handleElevated();
                         } else {
                             setDialogIVOpening(true);
                         }
@@ -113,10 +122,7 @@ const SettingsView = function () {
         } else {
             const isElevated = elevation && (elevation.elevated || elevation.skip_second_factor);
             if (isElevated) {
-                setElevation(undefined);
-                if (dialogPWChangeOpening) {
-                    handleOpenChangePWDialog();
-                }
+                handleElevated();
             } else {
                 setDialogIVOpening(true);
             }
@@ -139,12 +145,9 @@ const SettingsView = function () {
                 return;
             }
 
-            setElevation(undefined);
-            if (dialogPWChangeOpening) {
-                handleOpenChangePWDialog();
-            }
+            handleElevated();
         },
-        [dialogPWChangeOpening, handleOpenChangePWDialog, handleResetState],
+        [handleElevated, handleResetState],
     );
 
     const handleIVDialogOpened = () => {
@@ -165,6 +168,14 @@ const SettingsView = function () {
 
     const handleChangePassword = () => {
         setDialogPWChangeOpening(true);
+        setDialogSignOutOpening(false);
+
+        handleElevation();
+    };
+
+    const handleSignOutSessions = () => {
+        setDialogSignOutOpening(true);
+        setDialogPWChangeOpening(false);
 
         handleElevation();
     };
@@ -200,6 +211,7 @@ const SettingsView = function () {
                     handleResetState();
                 }}
             />
+            <SignOutSessionsDialog open={dialogSignOutOpen} setClosed={handleResetState} />
 
             <div className="flex items-start justify-center h-screen pt-16">
                 <Card className="flex items-center justify-center h-auto">
@@ -240,6 +252,14 @@ const SettingsView = function () {
                                 translate={translate}
                                 handleChangePassword={handleChangePassword}
                             />
+                            <Button
+                                id="sign-out-sessions-button"
+                                variant="outline"
+                                className="mt-2 p-2 w-full"
+                                onClick={handleSignOutSessions}
+                            >
+                                {translate("Sign Out Other Sessions")}
+                            </Button>
                         </div>
                     </div>
                 </Card>

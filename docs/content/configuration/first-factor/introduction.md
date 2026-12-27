@@ -68,6 +68,11 @@ refresh this value, and `disable` will never refresh the profile.
 
 ### password_reset
 
+A password reset signs the user out of their other sessions, unless they must perform second factor authentication to use
+an elevated session. We recommend enabling
+[require_second_factor](../identity-validation/elevated-session.md#require_second_factor) when users can reset their
+password themselves, so that access to the mailbox of a user isn't enough to sign them out.
+
 #### disable
 
 {{< confkey type="boolean" default="false" required="no" >}}

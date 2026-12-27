@@ -4,7 +4,7 @@
 
 import axios from "axios";
 
-import { PostWithOptionalResponse } from "@services/Client";
+import { PostWithOptionalResponse, PostWithWarning } from "@services/Client";
 import {
     completeResetPasswordProcess,
     deleteResetPasswordToken,
@@ -20,6 +20,7 @@ vi.mock("@services/Api", () => ({
 }));
 vi.mock("@services/Client", () => ({
     PostWithOptionalResponse: vi.fn(),
+    PostWithWarning: vi.fn(),
 }));
 
 it("initiates reset password process", async () => {
@@ -36,11 +37,11 @@ it("completes reset password process", async () => {
     expect(result).toBe("response");
 });
 
-it("resets password", async () => {
-    (PostWithOptionalResponse as any).mockResolvedValue("response");
+it("resets password and returns the warning", async () => {
+    vi.mocked(PostWithWarning).mockResolvedValue({ warning: "password_reset_logout_incomplete" });
     const result = await resetPassword("newpass");
-    expect(PostWithOptionalResponse).toHaveBeenCalledWith("/reset-password", { password: "newpass" });
-    expect(result).toBe("response");
+    expect(PostWithWarning).toHaveBeenCalledWith("/reset-password", { password: "newpass" });
+    expect(result).toEqual({ warning: "password_reset_logout_incomplete" });
 });
 
 it("deletes reset password token with ok", async () => {

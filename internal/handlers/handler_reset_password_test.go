@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -918,7 +919,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(nil),
 				)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -966,7 +967,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(nil),
 				)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1017,7 +1018,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(nil),
 				)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1042,7 +1043,7 @@ func TestResetPasswordPOST(t *testing.T) {
 
 				setTestPasswordResetSuccessExpectations(mock)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1187,7 +1188,7 @@ func TestResetPasswordPOST(t *testing.T) {
 
 				setTestPasswordResetSuccessExpectations(mock)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1229,6 +1230,167 @@ func TestResetPasswordPOST(t *testing.T) {
 
 			if tc.expectedf != nil {
 				tc.expectedf(t, mock)
+			}
+		})
+	}
+}
+
+func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
+	const (
+		complete   = `{"status":"OK"}`
+		incomplete = `{"status":"OK","code":"password_reset_logout_incomplete","message":"The password has been reset but other sessions may still be signed in."}`
+	)
+
+	testCases := []struct {
+		name          string
+		require       bool
+		info          *model.UserInfo
+		infoErr       error
+		failSessions  bool
+		withoutOIDC   bool
+		ended         bool
+		expectedCode  int
+		expected      string
+		expectedLevel logrus.Level
+		expectedLog   string
+	}{
+		{
+			name:         "ShouldEndTheOtherSessionsWhenSecondFactorIsNotRequired",
+			ended:        true,
+			expectedCode: fasthttp.StatusOK,
+			expected:     complete,
+		},
+		{
+			name:         "ShouldEndTheOtherSessionsWithoutOpenIDConnect",
+			withoutOIDC:  true,
+			ended:        true,
+			expectedCode: fasthttp.StatusOK,
+			expected:     complete,
+		},
+		{
+			name:         "ShouldEndTheOtherSessionsWhenSecondFactorIsRequiredButTheUserHasNone",
+			require:      true,
+			info:         &model.UserInfo{},
+			ended:        true,
+			expectedCode: fasthttp.StatusOK,
+			expected:     complete,
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsOfUserWithTOTP",
+			require:       true,
+			info:          &model.UserInfo{HasTOTP: true},
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.InfoLevel,
+			expectedLog:   "The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them",
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsOfUserWithWebAuthn",
+			require:       true,
+			info:          &model.UserInfo{HasWebAuthn: true},
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.InfoLevel,
+			expectedLog:   "The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them",
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsOfUserWithDuo",
+			require:       true,
+			info:          &model.UserInfo{HasDuo: true},
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.InfoLevel,
+			expectedLog:   "The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them",
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsWhenTheSecondFactorMethodsCanNotBeLoaded",
+			require:       true,
+			info:          &model.UserInfo{},
+			infoErr:       errors.New("connection refused"),
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.ErrorLevel,
+			expectedLog:   "Error occurred determining if second factor authentication is required to end the other sessions of the user after the password reset, they were not ended",
+		},
+		{
+			name:          "ShouldWarnWhenTheOtherSessionsCanNotBeDestroyed",
+			failSessions:  true,
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.ErrorLevel,
+			expectedLog:   "Some of the other sessions of the user could not be destroyed",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Logger.Logger.SetLevel(logrus.DebugLevel)
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+			mock.Ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor = tc.require
+
+			rp := newTestBackChannelLogoutRP(t)
+
+			setupTestOIDCLogoutProvider(t, mock, schema.IdentityProvidersOpenIDConnectClient{ID: "notified", BackChannelLogoutURI: rp.URL})
+
+			provider, err := mock.Ctx.GetSessionProvider()
+			require.NoError(t, err)
+
+			other, user := newTestOtherSession(t, mock, testUsername), newTestOtherSession(t, mock, "fred")
+
+			setTestPasswordResetUsername(t, mock)
+
+			mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+			setTestPasswordResetSuccessExpectations(mock)
+
+			if tc.info != nil {
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(*tc.info, tc.infoErr)
+			}
+
+			delivered := 0
+
+			switch {
+			case tc.withoutOIDC:
+				mock.Ctx.Configuration.IdentityProviders.OIDC = nil
+			case tc.ended, tc.failSessions:
+				delivered = 1
+
+				mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), testUsername).Return([]model.OAuth2SessionID{{Issuer: provider.GetIssuer(), PublicID: "other"}}, nil)
+
+				subject, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", testUsername)
+				require.NoError(t, err)
+
+				setupTestBackChannelLogoutStore(mock, provider.GetIssuer(), "other", testBackChannelLogoutParticipant{sid: uuid.Must(uuid.NewRandom()).String(), clientID: "notified", subject: subject.String()})
+			}
+
+			if tc.failSessions {
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: new(int)}
+			}
+
+			ResetPasswordPOST(mock.Ctx)
+
+			oidcBackChannelLogoutDeliveries.Wait()
+
+			assert.Equal(t, tc.expectedCode, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
+			assert.Len(t, rp.Received(), delivered)
+
+			if tc.ended {
+				assert.Equal(t, "", other())
+			} else {
+				assert.Equal(t, testUsername, other())
+			}
+
+			assert.Equal(t, "fred", user())
+
+			if tc.expectedLog != "" {
+				assert.True(t, slices.ContainsFunc(mock.Hook.AllEntries(), func(entry *logrus.Entry) bool {
+					return entry.Level == tc.expectedLevel && entry.Message == tc.expectedLog
+				}))
 			}
 		})
 	}

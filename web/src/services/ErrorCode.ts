@@ -33,6 +33,7 @@ export type ErrorCode =
     | "password_incorrect"
     | "password_policy"
     | "password_reset_failed"
+    | "password_reset_logout_incomplete"
     | "rate_limited"
     | "totp_configuration_not_found"
     | "totp_delete_failed"
@@ -59,6 +60,7 @@ export type ErrorCode =
     | "user_self_demote_forbidden"
     | "user_self_password_change_forbidden"
     | "user_self_reset_forbidden"
+    | "user_sessions_logout_incomplete"
     | "user_update_mask_invalid"
     | "user_username_invalid"
     | "user_username_required"
@@ -95,6 +97,7 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
     password_incorrect: "Incorrect password",
     password_policy: "Your supplied password does not meet the password policy requirements",
     password_reset_failed: "Unable to reset your password",
+    password_reset_logout_incomplete: "The password has been reset but you may still be signed in on other devices",
     rate_limited: "You have made too many requests",
     totp_configuration_not_found: "Could not find the One-Time Password configuration",
     totp_delete_failed: "Unable to delete the One-Time Password",
@@ -125,6 +128,7 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
         "An administrator cannot change their own password here, use the password change in the user settings",
     user_self_reset_forbidden:
         "An administrator cannot send themselves a password reset, use the password change in the user settings",
+    user_sessions_logout_incomplete: "Some of your other sessions could not be signed out",
     user_update_mask_invalid: "The update mask is missing or contains an unsupported field",
     user_username_invalid:
         "The username must be 1 to 100 characters of letters, numbers, periods, hyphens and underscores, or a valid email address",

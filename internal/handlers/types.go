@@ -323,6 +323,12 @@ type changePasswordRequestBody struct {
 	LogoutEverywhere bool `json:"logout_everywhere"`
 }
 
+type bodyPOSTUserSessionsLogout struct {
+	// LogoutEverywhere also revokes every refresh token of the user including those granted offline access. The current
+	// session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
+	LogoutEverywhere bool `json:"logout_everywhere"`
+}
+
 // PasswordPolicyBody represents the response sent by the password reset step 2.
 type PasswordPolicyBody struct {
 	Mode             string `json:"mode"`
