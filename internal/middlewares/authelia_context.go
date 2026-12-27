@@ -6,7 +6,6 @@ package middlewares
 
 import (
 	"bytes"
-	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -118,13 +117,14 @@ func (ctx *AutheliaCtx) ReplyStatusCode(statusCode int) {
 	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, fasthttp.StatusMessage(statusCode)))
 }
 
-// ReplyJSON writes a JSON response.
-func (ctx *AutheliaCtx) ReplyJSON(data any, statusCode int) (err error) {
+// ReplyJSON writes a JSON response. A nil slice is written as an empty array, a nil map is written as null, and the names
+// of a map are written in order. The options are applied after these and can be used to adjust them for a response.
+func (ctx *AutheliaCtx) ReplyJSON(data any, statusCode int, opts ...jsonv2.Options) (err error) {
 	var (
 		body []byte
 	)
 
-	if body, err = json.Marshal(data); err != nil {
+	if body, err = jsonv2.Marshal(data, jsonv2.Deterministic(true), jsonv2.FormatNilMapAsNull(true), jsonv2.JoinOptions(opts...)); err != nil {
 		return fmt.Errorf("unable to marshal JSON body: %w", err)
 	}
 

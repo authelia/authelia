@@ -7,6 +7,7 @@ package handlers
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"testing"
 
 	"github.com/fasthttp/router"
@@ -35,6 +36,27 @@ func TestGetGroupsGET(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, `{"status":"OK","data":["admins","my group"]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReturnEmptyGroups",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListGroups().Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":[]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReturnErrorWhenResponseCannotBeEncoded",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins", "bad\xff"}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred writing the groups response", map[string]any{"error": regexp.MustCompile("invalid UTF-8")})
 			},
 		},
 		{

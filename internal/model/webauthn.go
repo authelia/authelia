@@ -9,6 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
 	"time"
@@ -292,9 +294,9 @@ func (c *WebAuthnCredential) ToData() WebAuthnCredentialData {
 	return o
 }
 
-// MarshalJSON returns the WebAuthnCredential in a JSON friendly manner.
-func (c *WebAuthnCredential) MarshalJSON() (data []byte, err error) {
-	return json.Marshal(c.ToData())
+// MarshalJSONTo returns the WebAuthnCredential in a JSON friendly manner.
+func (c *WebAuthnCredential) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
+	return jsonv2.MarshalEncode(enc, c.ToData())
 }
 
 // MarshalYAML marshals this model into YAML.

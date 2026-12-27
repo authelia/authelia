@@ -5745,7 +5745,7 @@ components:
             - 'groups'
         multiple:
           type: boolean
-          description: Indicates the attribute accepts several values. Omitted when false.
+          description: Indicates the attribute accepts several values.
     handlers.AdminNameRule:
       type: object
       description: The rule a username or group name must satisfy.

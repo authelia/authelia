@@ -32,7 +32,11 @@ func GetGroupsGET(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	_ = ctx.SetJSONBody(groups)
+	if err = ctx.SetJSONBody(groups); err != nil {
+		ctx.Logger.WithError(err).Error("Error occurred writing the groups response")
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageOperationFailed)
+	}
 }
 
 // NewGroupPOST creates a new group.

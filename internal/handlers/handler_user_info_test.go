@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"testing"
 	"time"
 
@@ -143,7 +144,7 @@ func TestGetUserGET(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: +Inf", nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data": json: unsupported value: \+Inf$`), nil)
 			},
 		},
 	}
@@ -295,7 +296,7 @@ func TestUserInfoGET(t *testing.T) {
 				config.Administration.AdminGroup = "admins"
 			},
 			Groups:   []string{"admins"},
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
+			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationForNonAdmin",
@@ -377,7 +378,7 @@ func TestUserInfoPOST(t *testing.T) {
 	}{
 		{
 			Name:     "ShouldMatchMasterResponseShape",
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
 		},
 	}
 
@@ -795,7 +796,7 @@ func TestAllUsersInfoGET(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: NaN", nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data/0": json: unsupported value: NaN$`), nil)
 			},
 		},
 	}

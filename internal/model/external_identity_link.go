@@ -6,7 +6,8 @@ package model
 
 import (
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"time"
 )
 
@@ -29,8 +30,8 @@ type ExternalIdentityLink struct {
 	SignatureValid bool `db:"-" json:"-"`
 }
 
-// MarshalJSON returns the ExternalIdentityLink in a JSON friendly manner.
-func (l ExternalIdentityLink) MarshalJSON() (data []byte, err error) {
+// MarshalJSONTo returns the ExternalIdentityLink in a JSON friendly manner.
+func (l ExternalIdentityLink) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
 	o := struct {
 		ID             int        `json:"id"`
 		CreatedAt      time.Time  `json:"created_at"`
@@ -56,5 +57,5 @@ func (l ExternalIdentityLink) MarshalJSON() (data []byte, err error) {
 		o.LastUsedAt = &l.LastUsedAt.Time
 	}
 
-	return json.Marshal(o)
+	return jsonv2.MarshalEncode(enc, o)
 }

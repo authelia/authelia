@@ -2063,7 +2063,17 @@ func TestAutheliaCtx_ReplyJSON(t *testing.T) {
 	defer mock.Close()
 
 	err := mock.Ctx.ReplyJSON(math.Inf(1), 0)
-	assert.EqualError(t, err, "unable to marshal JSON body: json: unsupported value: +Inf")
+	assert.ErrorContains(t, err, "unable to marshal JSON body: json: ")
+	assert.ErrorContains(t, err, "unsupported value: +Inf")
+
+	assert.NoError(t, mock.Ctx.ReplyJSON(middlewares.OKResponse{Status: "OK", Data: map[string]any{"b": map[string]any(nil), "a": []string(nil)}}, 0))
+	assert.Equal(t, `{"status":"OK","data":{"a":[],"b":null}}`, string(mock.Ctx.Response.Body()))
+
+	assert.NoError(t, mock.Ctx.ReplyJSON(middlewares.OKResponse{Status: "OK", Data: map[string]any{}}, 0))
+	assert.Equal(t, `{"status":"OK","data":{}}`, string(mock.Ctx.Response.Body()))
+
+	assert.NoError(t, mock.Ctx.ReplyJSON(middlewares.OKResponse{Status: "OK"}, 0))
+	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 }
 
 func TestAutheliaCtx_SetJSONBody(t *testing.T) {
@@ -2079,7 +2089,7 @@ func TestAutheliaCtx_SetJSONBody(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Equal(t, []byte(middlewares.ContentTypeApplicationJSON), mock.Ctx.Response.Header.ContentType())
-	assert.Equal(t, []byte(`{"status":"OK","data":{"username":"","authentication_level":0,"factor_knowledge":false}}`), mock.Ctx.Response.Body())
+	assert.Equal(t, []byte(`{"status":"OK","data":{"username":"","authentication_level":0,"factor_knowledge":false,"password_change_required":false}}`), mock.Ctx.Response.Body())
 }
 
 func TestAutheliaCtx_Session(t *testing.T) {
