@@ -546,7 +546,7 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	recordUserPasswordChanged(ctx, username)
 
-	complete := adminChangePasswordLogout(ctx, userSession.Username, username, changePasswordRequestBody.LogoutEverywhere)
+	complete := adminLogoutUser(ctx, userSession.Username, username, "User's password was changed", changePasswordRequestBody.LogoutEverywhere)
 
 	userInfo := userDetails.UserDetails
 
@@ -591,20 +591,22 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	adminChangePasswordReply(ctx, complete)
 }
 
-func adminChangePasswordLogout(ctx *middlewares.AutheliaCtx, admin, username string, everywhere bool) (complete bool) {
+// adminLogoutUser ends every session of the user. The refresh tokens granted offline access are only revoked when
+// everywhere is true. The event is what the administrator did, which is included in the log when it's incomplete.
+func adminLogoutUser(ctx *middlewares.AutheliaCtx, admin, username, event string, everywhere bool) (complete bool) {
 	complete = true
 
 	if err := ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
 		ctx.Logger.WithError(err).
 			WithFields(newAdminAuditFields(ctx, admin, "username", username)).
-			Error("User's password was changed but some of their sessions could not be destroyed")
+			Errorf("%s but some of their sessions could not be destroyed", event)
 
 		complete = false
 	}
 
 	if !oidcLogoutOtherSessions(ctx, username, "") {
 		ctx.Logger.WithFields(newAdminAuditFields(ctx, admin, "username", username)).
-			Error("User's password was changed but some of their OpenID Connect sessions could not be ended")
+			Errorf("%s but some of their OpenID Connect sessions could not be ended", event)
 
 		complete = false
 	}
@@ -625,6 +627,74 @@ func adminChangePasswordReply(ctx *middlewares.AutheliaCtx, complete bool) {
 
 	ctx.SetStatusCode(fasthttp.StatusMultiStatus)
 	ctx.SetJSONWarning(messageIncompleteUserPasswordChangeLogout)
+}
+
+// AdminLogoutUserPOST allows an administrator to end every session of a user.
+func AdminLogoutUserPOST(ctx *middlewares.AutheliaCtx) {
+	username, ok := getPathUsername(ctx)
+	if !ok {
+		return
+	}
+
+	userDetails, err := ctx.Providers.UserProvider.GetUser(username)
+	if err != nil {
+		if errors.Is(err, authentication.ErrUserNotFound) {
+			ctx.Logger.Debugf("User '%s' not found to sign them out", username)
+
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetJSONError(messageUserNotFound)
+
+			return
+		}
+
+		ctx.Logger.WithError(err).Errorf("Unable to retrieve specified user '%s' to sign them out", username)
+
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return
+	}
+
+	username = userDetails.Username
+
+	userSession, _ := ctx.GetSession()
+
+	if isActingAdministrator(userSession, username) {
+		ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
+			Debug("Unable to sign out user as it is the account of the administrator making the request")
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageUserSelfLogoutForbidden)
+
+		return
+	}
+
+	var body bodyPOSTUserSessionsLogout
+
+	if err = ctx.ParseBody(&body); err != nil {
+		ctx.Logger.WithError(err).
+			WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
+			Error("Unable to sign out user: unable to parse request body")
+
+		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageInvalidRequest)
+
+		return
+	}
+
+	if !adminLogoutUser(ctx, userSession.Username, username, "User was signed out by admin", body.LogoutEverywhere) {
+		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
+		ctx.SetJSONWarning(messageIncompleteUserLogout)
+
+		return
+	}
+
+	fields := newAdminAuditFields(ctx, userSession.Username, "username", username)
+	fields["everywhere"] = body.LogoutEverywhere
+
+	ctx.Logger.WithFields(fields).Info("User was signed out by admin")
+
+	ctx.ReplyOK()
 }
 
 // AdminResetPasswordPOST allows an administrator to reset a user's password and notify them by email.

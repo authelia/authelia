@@ -94,6 +94,7 @@ const newCodeCases = [
     { code: "user_password_change_logout_incomplete", name: "translates user_password_change_logout_incomplete" },
     { code: "user_self_delete_forbidden", name: "translates user_self_delete_forbidden" },
     { code: "user_self_demote_forbidden", name: "translates user_self_demote_forbidden" },
+    { code: "user_self_logout_forbidden", name: "translates user_self_logout_forbidden" },
     { code: "user_self_password_change_forbidden", name: "translates user_self_password_change_forbidden" },
     { code: "user_self_reset_forbidden", name: "translates user_self_reset_forbidden" },
     { code: "user_sessions_logout_incomplete", name: "translates user_sessions_logout_incomplete" },

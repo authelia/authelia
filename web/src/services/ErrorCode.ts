@@ -51,6 +51,7 @@ export type ErrorCode =
     | "user_email_multiple"
     | "user_family_name_required"
     | "user_invalid"
+    | "user_logout_incomplete"
     | "user_modify_failed"
     | "user_no_email"
     | "user_not_found"
@@ -59,6 +60,7 @@ export type ErrorCode =
     | "user_password_reset_email_failed"
     | "user_self_delete_forbidden"
     | "user_self_demote_forbidden"
+    | "user_self_logout_forbidden"
     | "user_self_password_change_forbidden"
     | "user_self_reset_forbidden"
     | "user_sessions_logout_incomplete"
@@ -118,6 +120,7 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
     user_email_multiple: "Only one email address is supported",
     user_family_name_required: "Last name is required",
     user_invalid: "The user details are invalid",
+    user_logout_incomplete: "Some of the user's sessions could not be signed out",
     user_modify_failed: "Unable to modify the user",
     user_no_email: "The user has no email address, change their password directly instead",
     user_not_found: "User not found",
@@ -127,6 +130,7 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
     user_password_reset_email_failed: "Unable to send the password reset email",
     user_self_delete_forbidden: "An administrator cannot delete their own account",
     user_self_demote_forbidden: "An administrator cannot remove themselves from the administrator group",
+    user_self_logout_forbidden: "An administrator cannot sign themselves out here, use the security settings",
     user_self_password_change_forbidden:
         "An administrator cannot change their own password here, use the password change in the user settings",
     user_self_reset_forbidden:

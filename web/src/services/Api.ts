@@ -64,6 +64,7 @@ export const LocaleInformationPath = basePath + "/locales";
 export const AdminUserRestPath = basePath + "/api/admin/users";
 export const AdminChangePasswordRestSubPath = "/password/change";
 export const AdminSendResetPasswordEmailRestSubPath = "/password/reset";
+export const AdminSignOutRestSubPath = "/sessions/logout";
 export const AdminGroupRestPath = basePath + "/api/admin/groups";
 export const AdminUserAttributeMetadataPath = basePath + "/api/admin/user-fields";
 export const AdminSessionElevationPath = basePath + "/api/admin/session/elevation";

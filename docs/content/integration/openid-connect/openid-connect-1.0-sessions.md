@@ -115,8 +115,8 @@ refresh tokens are revoked in addition to ending their other sessions. The refre
 `offline_access` scope of an End-User who has a second factor method are retained, as a reset only proves access to
 their mailbox. They're offered to sign in and sign out everywhere instead.
 
-An administrator who changes the password of a user always ends all of the user's sessions, and can also choose to sign
-the user out everywhere, which revokes all of their refresh tokens in the same way.
+An administrator who signs out a user, or changes their password, always ends all of their sessions, and can also choose
+to sign the user out everywhere, which revokes all of their refresh tokens in the same way.
 
 ## RP-Initiated Logout
 

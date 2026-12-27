@@ -498,6 +498,8 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 
 	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
 
+	r.POST("/api/admin/users/{username}/sessions/logout", middlewareAdminElevated(handlers.AdminLogoutUserPOST))
+
 	r.POST("/api/admin/users/{username}/password/reset", middlewareAdminReset(handlers.AdminResetPasswordPOST))
 }
 

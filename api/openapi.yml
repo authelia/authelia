@@ -2083,8 +2083,8 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "207":
           description: >
-            Multi-Status. The password was changed but some of the sessions could not be ended or the refresh tokens
-            could not be revoked. Only returned when logout_everywhere is true. The status is OK and the code is
+            Multi-Status. The password was changed but some of the sessions could not be ended, or the refresh tokens
+            could not be revoked when logout_everywhere is true. The status is OK and the code is
             user_password_change_logout_incomplete.
           content:
             application/json:
@@ -2118,6 +2118,73 @@ paths:
           $ref: '#/components/responses/admin.UserNotFound'
         "500":
           description: Internal Server Error. The code is password_change_failed or operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/users/{username}/sessions/logout:
+    parameters:
+      - $ref: '#/components/parameters/admin.username'
+    post:
+      operationId: postAdminUserSessionsLogout
+      summary: Sign Out User
+      description: >
+        The sessions logout endpoint ends every session of a user, including their OpenID Connect 1.0 sessions which
+        sends the Back-Channel Logout requests. With logout_everywhere it also revokes every refresh token of the user
+        including those granted offline access. An administrator can't sign themselves out with it. It requires an
+        elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminUserSessionsLogout.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. Some of the sessions could not be ended, or the refresh tokens could not be revoked when
+            logout_everywhere is true. The status is OK and the code is user_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          description: >
+            Bad Request. The code is user_username_required, user_username_invalid or invalid_request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code user_self_logout_forbidden
+            when the user is the account of the administrator making the request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
           content:
             application/json:
               schema:
@@ -5949,6 +6016,14 @@ components:
           description: >
             Ends every session of the user, including their OpenID Connect 1.0 sessions which sends the Back-Channel
             Logout requests, and revokes every refresh token of the user including those granted offline access.
+    handlers.AdminUserSessionsLogout.Request:
+      type: object
+      properties:
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Revokes every refresh token of the user including those granted offline access.
     handlers.AdminGroups.Response:
       type: object
       properties:
