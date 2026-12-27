@@ -76,7 +76,7 @@ func TestGetUserGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"method":"totp","has_totp":true}}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -88,7 +88,7 @@ func TestGetUserGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[]}}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"has_totp":false,"has_webauthn":false,"has_duo":false}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -100,7 +100,7 @@ func TestGetUserGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":{"username":"disabled","display_name":"Disabled User","mail":[],"groups":[]}}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"disabled","display_name":"Disabled User","mail":[],"groups":[],"has_totp":false,"has_webauthn":false,"has_duo":false}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -144,7 +144,7 @@ func TestGetUserGET(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data": json: unsupported value: \+Inf$`), nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data/extra/score": unsupported value: \+Inf$`), nil)
 			},
 		},
 	}
@@ -750,7 +750,7 @@ func TestAllUsersInfoGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":[{"username":"john","display_name":"John","mail":[],"groups":[],"last_logged_in":"2026-01-02T10:00:00Z","method":"totp","has_totp":true},{"username":"jane","display_name":"","mail":[],"groups":[]}]}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":[{"username":"john","display_name":"John","mail":[],"groups":[],"last_logged_in":"2026-01-02T10:00:00Z","method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false},{"username":"jane","display_name":"","mail":[],"groups":[],"has_totp":false,"has_webauthn":false,"has_duo":false}]}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -788,6 +788,17 @@ func TestAllUsersInfoGET(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldReturnEmptyListWhenThereAreNoUsers",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{}, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":[]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
 			Name: "ShouldReturnErrorWhenResponseCannotBeEncoded",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{*authentication.NewUser("john", "").WithExtra("score", math.NaN()).Build()}, nil)
@@ -796,7 +807,7 @@ func TestAllUsersInfoGET(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data/0": json: unsupported value: NaN$`), nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data/0/extra/score": unsupported value: NaN$`), nil)
 			},
 		},
 	}

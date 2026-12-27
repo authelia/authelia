@@ -1113,7 +1113,7 @@ func TestFormatUserOutput(t *testing.T) {
 				users[0].Extra = map[string]any{"bad": make(chan int)}
 			},
 			format: cmdFlagValueFormatJSON,
-			err:    "error occurred encoding users as JSON: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported type: chan int",
+			err:    "error occurred encoding users as JSON: json: error calling MarshalJSONTo for type *authentication.UserDetailsExtended: json: unsupported type: chan int",
 		},
 		{
 			Name:   "ShouldReturnErrorWhenWriterFailsWritingJSON",

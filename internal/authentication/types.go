@@ -7,6 +7,7 @@ package authentication
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -129,16 +130,16 @@ type UserDetailsExtended struct {
 	MiddleName     string              `json:"middle_name,omitempty"`
 	CommonName     string              `json:"common_name,omitempty"`
 	Nickname       string              `json:"nickname,omitempty"`
-	Profile        *url.URL            `json:"profile,omitempty"`
-	Picture        *url.URL            `json:"picture,omitempty"`
-	Website        *url.URL            `json:"website,omitempty"`
+	Profile        *url.URL            `json:"profile,omitzero"`
+	Picture        *url.URL            `json:"picture,omitzero"`
+	Website        *url.URL            `json:"website,omitzero"`
 	Gender         string              `json:"gender,omitempty"`
 	Birthdate      string              `json:"birthdate,omitempty"`
 	ZoneInfo       string              `json:"zoneinfo,omitempty"`
-	Locale         *language.Tag       `json:"locale,omitempty"`
+	Locale         *language.Tag       `json:"locale,omitzero"`
 	PhoneNumber    string              `json:"phone_number,omitempty"`
 	PhoneExtension string              `json:"phone_extension,omitempty"`
-	Address        *UserDetailsAddress `json:"address,omitempty"`
+	Address        *UserDetailsAddress `json:"address,omitzero"`
 
 	Extra map[string]any `json:"extra,omitempty"`
 
@@ -146,9 +147,9 @@ type UserDetailsExtended struct {
 
 	Password string `json:"-"`
 
-	LastLoggedIn       *time.Time `json:"last_logged_in,omitempty"`
-	LastPasswordChange *time.Time `json:"last_password_change,omitempty"`
-	UserCreatedAt      *time.Time `json:"user_created_at,omitempty"`
+	LastLoggedIn       *time.Time `json:"last_logged_in,omitzero"`
+	LastPasswordChange *time.Time `json:"last_password_change,omitzero"`
+	UserCreatedAt      *time.Time `json:"user_created_at,omitzero"`
 	Method             string     `json:"method,omitempty"`
 	HasTOTP            bool       `json:"has_totp,omitempty"`
 	HasWebAuthn        bool       `json:"has_webauthn,omitempty"`
@@ -294,8 +295,8 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MarshalJSON converts URL and Locale fields to strings for JSON output.
-func (d *UserDetailsExtended) MarshalJSON() ([]byte, error) {
+// MarshalJSONTo converts URL and Locale fields to strings for JSON output.
+func (d *UserDetailsExtended) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
 	type Alias UserDetailsExtended
 
 	aux := &struct {
@@ -324,7 +325,7 @@ func (d *UserDetailsExtended) MarshalJSON() ([]byte, error) {
 		aux.Locale = d.Locale.String()
 	}
 
-	return json.Marshal(aux)
+	return jsonv2.MarshalEncode(enc, aux)
 }
 
 // Addresses returns the Emails []string as []netmail.Address formatted with DisplayName as the Name attribute.
