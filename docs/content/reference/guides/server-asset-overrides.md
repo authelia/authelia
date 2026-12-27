@@ -65,6 +65,9 @@ GitHub. The important part is the key names you wish to override.
 
 A full example for the `en-US` locale for the portal namespace is `locales/en-US/portal.json`.
 
+Each key must only appear once in a file. A file with a duplicate key or invalid UTF-8 results in an error when Authelia
+validates the configuration.
+
 Languages in browsers are supported in two forms. In their language only form such as `en` for English, and in their
 variant form such as `en-AU` for English (Australian). If a user has the browser language `en-AU` we automatically load
 the `en` and `en-AU` languages, where any keys in the `en-AU` language take precedence over the `en` language, and the
