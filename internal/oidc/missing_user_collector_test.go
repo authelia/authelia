@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sirupsen/logrus"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -18,6 +20,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
@@ -294,6 +297,56 @@ func TestMissingUserCollector(t *testing.T) {
 
 		require.Error(t, collector.Collect(t.Context()))
 		assert.Equal(t, usernames, backend.destroyed)
+	})
+
+	t.Run("ShouldOnlyLogTheSessionsHaveEndedOnceTheyHave", func(t *testing.T) {
+		storage, backend, collector := setup(t)
+		backend.errs["john"] = missing
+
+		hook := test.NewLocal(logging.Logger())
+
+		defer logging.Logger().ReplaceHooks(logrus.LevelHooks{})
+
+		record := model.OAuth2SessionID{Issuer: issuer, PublicID: "pid"}
+
+		logged := func() (n int) {
+			for _, entry := range hook.AllEntries() {
+				if entry.Message == "The sessions of a user who is disabled in or missing from the authentication backend have been ended" {
+					n++
+				}
+			}
+
+			return n
+		}
+
+		// The first check fails to destroy the sessions, the second to end the OpenID Connect session, and the third to
+		// revoke the tokens which doesn't affect the sessions.
+		for i, expected := range []int{0, 0, 1, 1} {
+			backend.failing = nil
+
+			list(storage, usernames...)
+
+			switch i {
+			case 0:
+				backend.failing = refused
+
+				none(storage, "john")
+			case 1:
+				storage.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").Return([]model.OAuth2SessionID{record}, nil)
+				storage.EXPECT().EndOAuth2Session(gomock.Any(), issuer, "pid", gomock.Any()).Return(nil, refused)
+			case 2:
+				none(storage, "john")
+				revoke(storage, "john").Return(refused)
+			case 3:
+				none(storage, "john")
+				revoke(storage, "john").Return(nil)
+			}
+
+			err := collector.Collect(t.Context())
+
+			assert.Equal(t, i != 3, err != nil)
+			assert.Equal(t, expected, logged(), "check %d", i)
+		}
 	})
 
 	t.Run("ShouldReturnStorageError", func(t *testing.T) {

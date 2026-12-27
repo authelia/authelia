@@ -50,7 +50,7 @@ type MissingUserLookup interface {
 
 // NewMissingUserCollector returns a new *MissingUserCollector.
 func NewMissingUserCollector(config *schema.IdentityProvidersOpenIDConnect, storage MissingUserStorage, users MissingUserLookup, sessions UserLogoutSessions, clock clock.Provider) *MissingUserCollector {
-	return &MissingUserCollector{config: config, storage: storage, users: users, sessions: sessions, clock: clock, missing: map[string]int{}}
+	return &MissingUserCollector{config: config, storage: storage, users: users, sessions: sessions, clock: clock, missing: map[string]int{}, ended: map[string]struct{}{}}
 }
 
 // MissingUserCollector ends what was issued to users who were disabled in or removed from the authentication backend,
@@ -70,6 +70,9 @@ type MissingUserCollector struct {
 	// missing is how many checks in a row each user has been missing. It isn't persisted, so the count starts again when
 	// Authelia restarts.
 	missing map[string]int
+
+	// ended is the users being counted as missing whose sessions have been ended.
+	ended map[string]struct{}
 }
 
 // GarbageCollection implements the service.GarbageCollectorProvider interface.
@@ -123,7 +126,7 @@ func (c *MissingUserCollector) Collect(ctx context.Context) (err error) {
 			continue
 		}
 
-		delete(c.missing, username)
+		c.forget(username)
 
 		logging.Logger().WithField(logging.FieldUsername, username).
 			Info("The refresh tokens and access tokens of a user who is disabled in or missing from the authentication backend have been revoked")
@@ -148,7 +151,7 @@ func (c *MissingUserCollector) track(usernames []string) []string {
 		}
 
 		if c.missing[username] >= missingUserRevokeChecks {
-			delete(c.missing, username)
+			c.forget(username)
 
 			continue
 		}
@@ -172,7 +175,7 @@ func (c *MissingUserCollector) check(ctx context.Context, usernames []string) (m
 			failed = 0
 			found++
 
-			delete(c.missing, username)
+			c.forget(username)
 		case errors.Is(err, authentication.ErrUserNotFound):
 			failed = 0
 			c.missing[username]++
@@ -201,10 +204,24 @@ func (c *MissingUserCollector) end(ctx context.Context, username string, scope L
 
 	result = logout.End(ctx, username, scope)
 
-	if !HasEndSessionError(result.OpenIDConnect, EndSessionStepLoad) && (c.missing[username] == 1 || len(result.Ended) > 0) {
-		logging.Logger().WithFields(map[string]any{logging.FieldUsername: username, "openid_connect_sessions": len(result.Ended)}).
-			Info("The sessions of a user who is disabled in or missing from the authentication backend have been ended")
+	// The failures are returned by Collect, and what they relate to is attempted again by a later pass.
+	if result.Sessions != nil || !result.CompleteOpenIDConnect() {
+		return result
 	}
 
+	if _, ok := c.ended[username]; ok && len(result.Ended) == 0 {
+		return result
+	}
+
+	c.ended[username] = struct{}{}
+
+	logging.Logger().WithFields(map[string]any{logging.FieldUsername: username, "openid_connect_sessions": len(result.Ended)}).
+		Info("The sessions of a user who is disabled in or missing from the authentication backend have been ended")
+
 	return result
+}
+
+func (c *MissingUserCollector) forget(username string) {
+	delete(c.missing, username)
+	delete(c.ended, username)
 }
