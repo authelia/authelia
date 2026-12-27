@@ -36,3 +36,9 @@ func (rs *RodSession) doOpenSettingsMenuClickClose(t *testing.T, page *rod.Page)
 
 	rs.ClickElementLocatedByID(t, page, "settings-menu-close")
 }
+
+// doDismissSignOutSuggestion dismisses the offer to sign out the other sessions, which is made each time the second
+// factor methods of the user change and covers the settings until it's answered.
+func (rs *RodSession) doDismissSignOutSuggestion(t *testing.T, page *rod.Page) {
+	rs.ClickElementLocatedByID(t, page, "sign-out-suggestion-dismiss")
+}
