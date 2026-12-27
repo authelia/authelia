@@ -39,6 +39,11 @@ func TestOAuth2JSONWebKeySetGET(t *testing.T) {
 		assert.Equal(t, "sig", out.Keys[0]["use"])
 
 		assert.NotContains(t, out.Keys[0], "d")
+
+		legacy, err := json.Marshal(mock.Ctx.Providers.OpenIDConnect.Issuer.GetPublicJSONWebKeys(mock.Ctx))
+		require.NoError(t, err)
+
+		assert.Equal(t, string(legacy)+"\n", string(mock.Ctx.Response.Body()))
 	})
 
 	t.Run("ShouldHandleBadIssuer", func(t *testing.T) {

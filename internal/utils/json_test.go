@@ -5,7 +5,10 @@
 package utils
 
 import (
+	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -57,6 +60,54 @@ func TestUnmarshalJSON(t *testing.T) {
 
 			require.NoError(t, json.Unmarshal([]byte(tc.have), &expected))
 			assert.Equal(t, expected, actual)
+		})
+	}
+}
+
+func TestWriteJSON(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     any
+		opts     []jsonv2.Options
+		expected string
+		err      string
+	}{
+		{
+			"ShouldWriteNamesInOrderWithNewline",
+			map[string]any{"c": 3, "a": "<&>", "b": []string(nil)},
+			nil,
+			"{\"a\":\"<&>\",\"b\":[],\"c\":3}\n",
+			"",
+		},
+		{
+			"ShouldApplyOptions",
+			map[string]any{"b": 1, "a": 2},
+			[]jsonv2.Options{jsontext.WithIndent("  ")},
+			"{\n  \"a\": 2,\n  \"b\": 1\n}\n",
+			"",
+		},
+		{
+			"ShouldWriteNothingOnError",
+			[]string{"valid", "\xff"},
+			nil,
+			"",
+			"invalid UTF-8",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			buf := &bytes.Buffer{}
+
+			err := WriteJSON(buf, tc.have, tc.opts...)
+
+			if tc.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.ErrorContains(t, err, tc.err)
+			}
+
+			assert.Equal(t, tc.expected, buf.String())
 		})
 	}
 }
