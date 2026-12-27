@@ -70,6 +70,9 @@ keep its access token fresh for the lifetime of the End-User's session. A refres
 issued for a session belongs to the same session and is of the same kind as the grant, even when the `scope` parameter
 of the refresh request omits the `offline_access`, `offline`, and `online_access` scopes.
 
+See [ADR4](../../reference/architecture-decision-log/4.md) for why an offline refresh token is retained when the End-User
+logs out, and what does revoke it.
+
 ### Session Termination
 
 When the End-User logs out of Authelia, either directly or via the [End Session] endpoint, Authelia attempts to end the
