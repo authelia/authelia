@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     configurationError: null as Error | null,
     createErrorNotification: vi.fn(),
     createSuccessNotification: vi.fn(),
+    navigate: vi.fn(),
+    params: {} as Record<string, string | undefined>,
     state: { username: "johndoe" } as any,
     userInfo: { display_name: "John Doe", emails: ["john@example.com"] } as any,
     userInfoError: null as Error | null,
@@ -22,6 +24,14 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock("@hooks/QueryParam", () => ({
+    useQueryParam: (param: string) => mocks.params[param],
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => mocks.navigate,
 }));
 
 vi.mock("@hooks/Configuration", async () => {
@@ -116,6 +126,8 @@ beforeEach(() => {
     mocks.userInfo = { display_name: "John Doe", emails: ["john@example.com"] };
     mocks.userInfoError = null;
     mocks.state = { username: "johndoe" };
+    mocks.params = {};
+    mocks.navigate.mockResolvedValue(undefined);
     getElevationMock.mockResolvedValue(elevated);
 });
 
@@ -506,6 +518,42 @@ describe("sign out sessions flow", () => {
         fireEvent.click(screen.getByTestId("sf-closed-cancel"));
 
         expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
+    });
+
+    it("starts when requested by the address, but only opens once the user has elevated", async () => {
+        mocks.params = { sign_out: "true" };
+
+        render(<SecurityView />);
+
+        await waitFor(() =>
+            expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute(
+                "data-elevation",
+                JSON.stringify(elevated),
+            ),
+        );
+        expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute("data-opening", "true");
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
+        expect(mocks.navigate).toHaveBeenCalledWith({ replace: true, search: {}, to: "/settings/security" });
+
+        fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
+
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "true");
+    });
+
+    it("waits for the user info before it starts when requested by the address", () => {
+        mocks.params = { sign_out: "true" };
+        mocks.userInfo = undefined;
+
+        render(<SecurityView />);
+
+        expect(getElevationMock).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does not start unless requested", () => {
+        render(<SecurityView />);
+
+        expect(getElevationMock).not.toHaveBeenCalled();
     });
 
     it("closes the sign out dialog", async () => {

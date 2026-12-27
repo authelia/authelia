@@ -110,6 +110,11 @@ out their other sessions. In addition to ending their other sessions, this revok
 those granted with the `offline_access` scope, and then signs them out in their browser which performs the
 [Front-Channel Logout](#front-channel-logout) for the session they're using.
 
+An End-User who resets their password and has no second factor method is treated in the same way, i.e. all of their
+refresh tokens are revoked in addition to ending their other sessions. The refresh tokens granted with the
+`offline_access` scope of an End-User who has a second factor method are retained, as a reset only proves access to
+their mailbox. They're offered to sign in and sign out everywhere instead.
+
 An administrator who changes the password of a user always ends all of the user's sessions, and can also choose to sign
 the user out everywhere, which revokes all of their refresh tokens in the same way.
 

@@ -34,6 +34,7 @@ export type ErrorCode =
     | "password_policy"
     | "password_reset_failed"
     | "password_reset_logout_incomplete"
+    | "password_reset_offline_access_retained"
     | "rate_limited"
     | "totp_configuration_not_found"
     | "totp_delete_failed"
@@ -98,6 +99,8 @@ export const ErrorCodeTranslationKeys: Record<ErrorCode, string> = {
     password_policy: "Your supplied password does not meet the password policy requirements",
     password_reset_failed: "Unable to reset your password",
     password_reset_logout_incomplete: "The password has been reset but you may still be signed in on other devices",
+    password_reset_offline_access_retained:
+        "The password has been reset but applications which can stay signed in while you are away still have access",
     rate_limited: "You have made too many requests",
     totp_configuration_not_found: "Could not find the One-Time Password configuration",
     totp_delete_failed: "Unable to delete the One-Time Password",

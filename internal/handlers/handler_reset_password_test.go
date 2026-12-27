@@ -1239,6 +1239,7 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 	const (
 		complete   = `{"status":"OK"}`
 		incomplete = `{"status":"OK","code":"password_reset_logout_incomplete","message":"The password has been reset but other sessions may still be signed in."}`
+		retained   = `{"status":"OK","code":"password_reset_offline_access_retained","message":"The password has been reset and other sessions have been signed out but applications may still have offline access."}`
 	)
 
 	testCases := []struct {
@@ -1249,16 +1250,50 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 		failSessions  bool
 		withoutOIDC   bool
 		ended         bool
+		revoked       bool
 		expectedCode  int
 		expected      string
 		expectedLevel logrus.Level
 		expectedLog   string
 	}{
 		{
-			name:         "ShouldEndTheOtherSessionsWhenSecondFactorIsNotRequired",
+			name:         "ShouldEndTheOtherSessionsAndRevokeOfflineAccessOfUserWithoutSecondFactor",
+			info:         &model.UserInfo{},
 			ended:        true,
+			revoked:      true,
 			expectedCode: fasthttp.StatusOK,
 			expected:     complete,
+		},
+		{
+			name:         "ShouldRetainOfflineAccessOfUserWithTOTPWhenSecondFactorIsNotRequired",
+			info:         &model.UserInfo{HasTOTP: true},
+			ended:        true,
+			expectedCode: fasthttp.StatusMultiStatus,
+			expected:     retained,
+		},
+		{
+			name:         "ShouldRetainOfflineAccessOfUserWithWebAuthnWhenSecondFactorIsNotRequired",
+			info:         &model.UserInfo{HasWebAuthn: true},
+			ended:        true,
+			expectedCode: fasthttp.StatusMultiStatus,
+			expected:     retained,
+		},
+		{
+			name:         "ShouldRetainOfflineAccessOfUserWithDuoWhenSecondFactorIsNotRequired",
+			info:         &model.UserInfo{HasDuo: true},
+			ended:        true,
+			expectedCode: fasthttp.StatusMultiStatus,
+			expected:     retained,
+		},
+		{
+			name:          "ShouldRetainOfflineAccessWhenTheSecondFactorMethodsCanNotBeLoaded",
+			info:          &model.UserInfo{},
+			infoErr:       errors.New("connection refused"),
+			ended:         true,
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      retained,
+			expectedLevel: logrus.ErrorLevel,
+			expectedLog:   "Error occurred determining if the user has a second factor method after the password reset, the refresh tokens granted offline access were not revoked",
 		},
 		{
 			name:         "ShouldEndTheOtherSessionsWithoutOpenIDConnect",
@@ -1272,6 +1307,7 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 			require:      true,
 			info:         &model.UserInfo{},
 			ended:        true,
+			revoked:      true,
 			expectedCode: fasthttp.StatusOK,
 			expected:     complete,
 		},
@@ -1314,7 +1350,9 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 		},
 		{
 			name:          "ShouldWarnWhenTheOtherSessionsCanNotBeDestroyed",
+			info:          &model.UserInfo{},
 			failSessions:  true,
+			revoked:       true,
 			expectedCode:  fasthttp.StatusMultiStatus,
 			expected:      incomplete,
 			expectedLevel: logrus.ErrorLevel,
@@ -1349,6 +1387,10 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 
 			if tc.info != nil {
 				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(*tc.info, tc.infoErr)
+			}
+
+			if tc.revoked {
+				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
 			}
 
 			delivered := 0

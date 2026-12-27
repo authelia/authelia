@@ -239,13 +239,19 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	complete := handleResetPasswordLogout(ctx, username, userSession.PublicID)
+	complete, revoked := handleResetPasswordLogout(ctx, username, userSession.PublicID)
 
 	handleResetPasswordNotify(ctx, username)
 
-	if !complete {
+	switch {
+	case !complete:
 		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
 		ctx.SetJSONWarning(messageIncompletePasswordResetLogout)
+
+		return
+	case !revoked:
+		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
+		ctx.SetJSONWarning(messagePasswordResetOfflineRetained)
 
 		return
 	}
@@ -256,21 +262,43 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 // handleResetPasswordLogout ends the other sessions of the user, unless the user would have to perform second factor
 // authentication to end them from the settings. A reset only proves access to the mailbox of the user, so ending them
 // regardless would let somebody with nothing else sign the user out in spite of that requirement.
-func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string) (complete bool) {
+//
+// The refresh tokens granted offline access are only revoked when the user has no second factor method, otherwise the
+// user must ask for it after they sign in. The value of revoked is false when they were retained.
+func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string) (complete, revoked bool) {
 	required, err := middlewares.IsElevationSecondFactorRequired(ctx, username)
 
 	switch {
 	case err != nil:
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if second factor authentication is required to end the other sessions of the user after the password reset, they were not ended")
 
-		return false
+		return false, false
 	case required:
 		ctx.GetLogger().WithFields(map[string]any{"username": username}).Info("The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them")
 
-		return false
-	default:
-		return logoutOtherSessions(ctx, username, publicID, logoutTriggerPasswordReset, false)
+		return false, false
 	}
+
+	revoked = handleResetPasswordRevokeOffline(ctx, username)
+
+	return logoutOtherSessions(ctx, username, publicID, logoutTriggerPasswordReset, revoked), revoked
+}
+
+func handleResetPasswordRevokeOffline(ctx *middlewares.AutheliaCtx, username string) (revoke bool) {
+	// There are no refresh tokens to retain without OpenID Connect 1.0, and when the elevated session option is enabled
+	// it's already been determined that the user has no second factor method.
+	if ctx.Configuration.IdentityProviders.OIDC == nil || ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor {
+		return true
+	}
+
+	info, err := ctx.Providers.StorageProvider.LoadUserInfo(ctx, username)
+	if err != nil {
+		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if the user has a second factor method after the password reset, the refresh tokens granted offline access were not revoked")
+
+		return false
+	}
+
+	return !info.HasTOTP && !info.HasWebAuthn && !info.HasDuo
 }
 
 func handleResetPasswordNotify(ctx *middlewares.AutheliaCtx, username string) {

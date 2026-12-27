@@ -1306,6 +1306,7 @@ paths:
 
         The other sessions of the user are ended unless the user must perform second factor authentication to use an
         elevated session, in which case the user can end them with the user sessions logout endpoint after they sign in.
+        The refresh tokens granted offline access are also revoked when the user has no second factor method.
 
         This endpoint is step 3 of 3 in the password reset process.
       tags:
@@ -1326,8 +1327,10 @@ paths:
         "207":
           description: >
             Multi-Status. The password was reset but the other sessions of the user were not ended, either as the user
-            must perform second factor authentication to end them or as some of them could not be ended. The status is
-            OK and the code is password_reset_logout_incomplete.
+            must perform second factor authentication to end them or as some of them could not be ended, in which case
+            the code is password_reset_logout_incomplete. Alternatively the other sessions were ended but the refresh
+            tokens granted offline access were not revoked as the user has a second factor method, in which case the
+            code is password_reset_offline_access_retained. The status is OK.
           content:
             application/json:
               schema:

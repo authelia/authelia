@@ -14,7 +14,7 @@ import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { PasswordVisibilityToggle } from "@components/UI/PasswordVisibilityToggle";
 import { IndexRoute, SecuritySubRoute, SettingsRoute } from "@constants/Routes";
-import { IdentityToken, RedirectionURL } from "@constants/SearchParams";
+import { IdentityToken, RedirectionURL, SignOut } from "@constants/SearchParams";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { useQueryParam } from "@hooks/QueryParam";
@@ -34,7 +34,7 @@ const ResetPasswordStep2 = function () {
     const { t: translate } = useTranslation();
 
     const [formDisabled, setFormDisabled] = useState(true);
-    const [sessionsKept, setSessionsKept] = useState(false);
+    const [retained, setRetained] = useState<"applications" | "sessions" | null>(null);
     const [password1, setPassword1] = useState("");
     const [password2, setPassword2] = useState("");
     const [errorPassword1, setErrorPassword1] = useState(false);
@@ -150,7 +150,7 @@ const ResetPasswordStep2 = function () {
             createSuccessNotification(translate("Password has been reset"));
 
             if (warning) {
-                setSessionsKept(true);
+                setRetained(warning === "password_reset_offline_access_retained" ? "applications" : "sessions");
 
                 return;
             }
@@ -180,26 +180,33 @@ const ResetPasswordStep2 = function () {
     const handleCancelClick = () => navigate({ to: IndexRoute });
 
     // The settings send a user who isn't signed in to the portal, which returns them once they've signed in.
-    const handleSettingsClick = () => {
+    const handleSignOutClick = () => {
         const path = `${SettingsRoute}${SecuritySubRoute}`;
 
         return navigate({
-            search: { [RedirectionURL]: `${globalThis.location.origin}${getBasePath()}${path}` },
+            search: {
+                [RedirectionURL]: `${globalThis.location.origin}${getBasePath()}${path}?${SignOut}=true`,
+                [SignOut]: "true",
+            },
             to: path,
         });
     };
 
-    if (sessionsKept) {
+    if (retained) {
         return (
             <MinimalLayout title={translate("Password has been reset")} id="reset-password-sessions-stage">
                 <div className="my-4 grid grid-cols-1 gap-4">
                     <p>
-                        {translate(
-                            "You may still be signed in on other devices. You can sign out your other sessions from the security settings after you sign in.",
-                        )}
+                        {retained === "applications"
+                            ? translate(
+                                  "You have been signed out on your other devices. Applications which can stay signed in while you are away still have access, which you can revoke after you sign in.",
+                              )
+                            : translate(
+                                  "You may still be signed in on other devices. You can sign out everywhere after you sign in.",
+                              )}
                     </p>
-                    <Button id="security-settings-button" className="w-full" onClick={handleSettingsClick}>
-                        {translate("Security settings")}
+                    <Button id="sign-in-sign-out-button" className="w-full" onClick={handleSignOutClick}>
+                        {translate("Sign in and sign out everywhere")}
                     </Button>
                     <Button id="sign-in-button" variant="outline" className="w-full" onClick={handleCancelClick}>
                         {translate("Sign in")}
