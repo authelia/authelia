@@ -40,6 +40,7 @@ func (c *Config) GetEndpointURLs(ctx context.Context) (urls oauthelia2.EndpointU
 		Introspection:              fmt.Sprintf("%s%s", issuer, EndpointPathIntrospection),
 		PushedAuthorizationRequest: fmt.Sprintf("%s%s", issuer, EndpointPathPushedAuthorizationRequest),
 		DeviceAuthorization:        fmt.Sprintf("%s%s", issuer, EndpointPathDeviceAuthorization),
+		EndSession:                 fmt.Sprintf("%s%s", issuer, EndpointPathEndSession),
 	}
 }
 
@@ -293,6 +294,13 @@ func (c *Config) GetAllowInsecureRedirectURIForPublicClients(ctx context.Context
 	return false
 }
 
+// GetAllowPostLogoutRedirectWithoutIDTokenHint returns true as the post logout redirect URI must exactly match one
+// registered for the client, and every RP-Initiated Logout request must be confirmed by the End-User on a page which
+// shows the host they're redirected to.
+func (c *Config) GetAllowPostLogoutRedirectWithoutIDTokenHint(ctx context.Context) (allow bool) {
+	return true
+}
+
 // GetAuthorizationDetailsTypeHandlers returns nil as RFC 9396 Rich Authorization Requests are not supported.
 func (c *Config) GetAuthorizationDetailsTypeHandlers(ctx context.Context) (handlers map[string]oauthelia2.AuthorizationDetailsTypeHandler) {
 	return nil
@@ -449,6 +457,7 @@ var (
 	_ oauthelia2.BearerAuthorizationChallengeConfigProvider   = (*Config)(nil)
 	_ oauthelia2.BearerAuthorizationConfig                    = (*Config)(nil)
 	_ rfc9449.StrategyConfig                                  = (*Config)(nil)
+	_ oauthelia2.PostLogoutRedirectWithoutIDTokenHintProvider = (*Config)(nil)
 )
 
 // NewDiscoverySigningClient returns a jwt.Client which selects the issuer key used to sign the discovery metadata by
@@ -512,7 +521,7 @@ type discoveryMetadataHook struct {
 
 func (h discoveryMetadataHook) HandleDiscoveryMetadata(ctx context.Context, metadata *oauthelia2.OpenIDConnectProviderMetadata) (err error) {
 	metadata.ClaimsSupported = slices.DeleteFunc(metadata.ClaimsSupported, func(claim string) bool {
-		return claim == ClaimAuthenticationContextClassReference || claim == ClaimSessionID
+		return claim == ClaimAuthenticationContextClassReference
 	})
 
 	if metadata.DraftIDJAGMetadata != nil {

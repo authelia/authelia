@@ -612,6 +612,7 @@ func TestOAuth2ConsentPOSTSubflowDispatch(t *testing.T) {
 
 		setupTestOIDCConsent(t, mock, consent)
 		setupTestOIDCSubjectStore(t, mock)
+		setupTestOIDCSessionIDStore(t, mock)
 
 		mock.StorageMock.EXPECT().
 			LoadOAuth2DeviceCodeSessionByChallengeID(gomock.Any(), consent.ChallengeID).

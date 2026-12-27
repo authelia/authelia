@@ -260,7 +260,7 @@ func TestConfig_Misc(t *testing.T) {
 
 	assert.Equal(t, []string(nil), config.RefreshTokenScopes)
 	assert.Equal(t, []string{oidc.ScopeOffline, oidc.ScopeOfflineAccess}, config.GetRefreshTokenScopes(ctx))
-	assert.Nil(t, config.GetRefreshTokenOnlineScopes(ctx))
+	assert.Equal(t, []string{oidc.ScopeOnlineAccess}, config.GetRefreshTokenOnlineScopes(ctx))
 
 	assert.Equal(t, "", config.GetMTLSClientCertificateChainHeader(ctx))
 	assert.Nil(t, config.GetMTLSClientCertificateRoots(ctx))

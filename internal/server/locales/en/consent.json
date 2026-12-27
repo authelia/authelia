@@ -66,6 +66,7 @@
 		"email": "Access your email addresses",
 		"groups": "Access your group memberships",
 		"offline_access": "Automatically refresh these permissions without user interaction",
+		"online_access": "Automatically refresh these permissions while you're signed in",
 		"openid": "Use OpenID to verify your identity",
 		"phone": "Access your phone number",
 		"profile": "Access your profile information"

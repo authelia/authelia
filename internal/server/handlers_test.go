@@ -437,6 +437,17 @@ func TestHandlerMainWithOptionalFeatures(t *testing.T) {
 			assertTestAdminRoutesRateLimiters,
 		},
 		{
+			"ShouldRateLimitTheEndSessionEndpoint",
+			func() *schema.Configuration {
+				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
+					config.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{}
+					config.Server.Endpoints.RateLimits.OpenIDConnectEndSession = schema.ServerEndpointRateLimit{Enable: true, Buckets: []schema.ServerEndpointRateLimitBucket{{Period: time.Minute, Requests: 1}}}
+				})
+			},
+			true,
+			assertTestEndSessionRateLimiter,
+		},
+		{
 			"ShouldRegisterAdminResetWhenPasswordResetDisabled",
 			func() *schema.Configuration {
 				return newTestAdminRoutesConfig(func(config *schema.Configuration) {
@@ -962,6 +973,36 @@ func assertTestAdminRoutesRateLimiters(t *testing.T, config *schema.Configuratio
 			r.Handler(ctx)
 
 			assert.Equal(t, tc.Expected, ctx.Response.StatusCode())
+		})
+	}
+}
+
+func assertTestEndSessionRateLimiter(t *testing.T, config *schema.Configuration, providers middlewares.Providers) {
+	r, err := newRouterMain(config, providers)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		Name    string
+		Method  string
+		Limited bool
+	}{
+		{"ShouldPassFirstRequest", fasthttp.MethodGet, false},
+		{"ShouldLimitSecondRequest", fasthttp.MethodGet, true},
+		{"ShouldShareTheLimitWithPOST", fasthttp.MethodPost, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			ctx := newAssetRequestCtx(tc.Method, oidc.EndpointPathEndSession, "")
+			ctx.Request.Header.SetHost("login.example.com")
+
+			r.Handler(ctx)
+
+			if tc.Limited {
+				assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+			} else {
+				assert.NotEqual(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+			}
 		})
 	}
 }

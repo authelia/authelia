@@ -76,10 +76,13 @@ const (
 	queryArgErrorHint             = "error_hint"
 	queryArgLinkProvider          = "link_provider"
 	queryArgExternalIdentityError = "external_identity_error"
+	queryArgLogout                = "logout"
 )
 
 const (
 	queryValueECForbidden = "forbidden"
+
+	queryValueLogoutRPInitiated = "rp_initiated"
 
 	pathError = "error"
 )
@@ -318,3 +321,10 @@ const tmplSourceOAuth2AuthorizationBounce = `<!DOCTYPE html>
 `
 
 var tmplOAuth2AuthorizationBounce = template.Must(template.New("bounce").Parse(tmplSourceOAuth2AuthorizationBounce))
+
+const (
+	oidcFrontendEndpointPathLogout = "/logout"
+	oidcEndSessionLifespan         = time.Minute * 5
+	oidcEndSessionMaxBodySize      = 1 << 20
+	oidcEndSessionMaxStateLength   = 2048
+)

@@ -353,7 +353,7 @@ field is both the required value for the `grant_type` parameter in the access / 
 |               [OAuth 2.0 Resource Owner Password Credentials]                |    No     |                    `password`                     |              This Grant Type has been deprecated as it's highly insecure and should not normally be used              |
 |                        [OAuth 2.0 Client Credentials]                        |    Yes    |               `client_credentials`                | If this is the only grant type for a client then the `openid`, `offline`, and `offline_access` scopes are not allowed |
 |                             [OAuth 2.0 Implicit]                             |    Yes    |                    `implicit`                     |                          This Grant Type has been deprecated and should not normally be used                          |
-|                          [OAuth 2.0 Refresh Token]                           |    Yes    |                  `refresh_token`                  |                 This Grant Type should only be used for clients which have the `offline_access` scope                 |
+|                          [OAuth 2.0 Refresh Token]                           |    Yes    |                  `refresh_token`                  |       This Grant Type should only be used for clients which have the `offline_access` or `online_access` scope        |
 |                           [OAuth 2.0 Device Code]                            |    Yes    |  `urn:ietf:params:oauth:grant-type:device_code`   |                                                                                                                       |
 |                          [OAuth 2.0 Token Exchange]                          |    Yes    | `urn:ietf:params:oauth:grant-type:token-exchange` |                 Only tokens issued by Authelia are supported as the `subject_token` or `actor_token`                  |
 |                 [SAML 2.0 Profile for Authorization Grants]                  |    No     |  `urn:ietf:params:oauth:grant-type:saml2-bearer`  |                                                        Planned                                                        |
@@ -509,6 +509,14 @@ These endpoints implement OpenID Connect 1.0 Provider specifications.
 |           [UserInfo]            |           https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/userinfo           |           userinfo_endpoint           |
 |         [Introspection]         |        https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/introspection         |        introspection_endpoint         |
 |          [Revocation]           |          https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/revocation          |          revocation_endpoint          |
+|          [End Session]          |         https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/end-session          |         end_session_endpoint          |
+
+## Logout
+
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0]. [OpenID Connect Back-Channel Logout 1.0],
+[OpenID Connect Front-Channel Logout 1.0], and [OpenID Connect Session Management 1.0], including the
+`check_session_iframe`, are not supported. See the
+[OpenID Connect 1.0 Sessions](openid-connect-1.0-sessions.md) guide for how Authelia tracks and ends sessions.
 
 ## Security
 
@@ -629,8 +637,8 @@ either implemented, have our eye on, or are refusing to implement.
 |                                        [OAuth 2.0 Multiple Response Types]                                         |   Certified   |                                                 N/A                                                 |
 |                                        [OAuth 2.0 Form Post Response Mode]                                         |   Certified   |                                                 N/A                                                 |
 |                                  [OpenID Connect Dynamic Client Registration 1.0]                                  |     None      |                                                 N/A                                                 |
+|                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     None      |                                                 N/A                                                 |
-|                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |     None      |                                                 N/A                                                 |
 |                                      [OpenID Connect Session Management 1.0]                                       |     None      |                                                 N/A                                                 |
 |                                     [OpenID Connect Front-Channel Logout 1.0]                                      |     None      |                                                 N/A                                                 |
 |                                      [OpenID Connect Back-Channel Logout 1.0]                                      |     None      |                                                 N/A                                                 |
@@ -760,6 +768,7 @@ either implemented, have our eye on, or are refusing to implement.
 [Pushed Authorization Requests]: https://datatracker.ietf.org/doc/html/rfc9126
 [Introspection]: https://datatracker.ietf.org/doc/html/rfc7662
 [Revocation]: https://datatracker.ietf.org/doc/html/rfc7009
+[End Session]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
 [Proof Key for Code Exchange]: https://www.rfc-editor.org/rfc/rfc7636.html
 [Client Authentication]: https://datatracker.ietf.org/doc/html/rfc6749#section-2.3
 [Client Type]: https://oauth.net/2/client-types/

@@ -91,13 +91,14 @@ type RegisteredClient struct {
 	RequirePKCEChallengeMethod bool
 	PKCEChallengeMethod        string
 
-	Audience      []string
-	Resource      []string
-	Scopes        []string
-	RedirectURIs  []string
-	GrantTypes    []string
-	ResponseTypes []string
-	ResponseModes []oauthelia2.ResponseModeType
+	Audience               []string
+	Resource               []string
+	Scopes                 []string
+	RedirectURIs           []string
+	PostLogoutRedirectURIs []string
+	GrantTypes             []string
+	ResponseTypes          []string
+	ResponseModes          []oauthelia2.ResponseModeType
 
 	Lifespans      schema.IdentityProvidersOpenIDConnectLifespan
 	ClaimsStrategy ClaimsStrategy
@@ -194,7 +195,8 @@ type RegisteredClient struct {
 	IDJAGRelationships    map[string]*IDJAGClientRelationship
 	IDJAGResourceOptional bool
 
-	RequestURIs    []string
+	RequestURIs []string
+
 	JSONWebKeys    *jose.JSONWebKeySet
 	JSONWebKeysURI *url.URL
 }
@@ -208,6 +210,9 @@ type Client interface {
 	GetName() (name string)
 	GetLogoURI() (logo *url.URL)
 	GetSectorIdentifierURI() (sector string)
+
+	GetRedirectURIs() (redirectURIs []string)
+	GetPostLogoutRedirectURIs() (redirectURIs []string)
 
 	GetClaimsStrategy() (strategy ClaimsStrategy)
 
@@ -445,10 +450,13 @@ var (
 	_ oauthelia2.TLSClientAuthClient                                      = (*RegisteredClient)(nil)
 	_ oauthelia2.MTLSClient                                               = (*RegisteredClient)(nil)
 
-	_ rfc8693.Session             = (*Session)(nil)
-	_ rfc7523.Session             = (*Session)(nil)
-	_ idjag.RedeemSession         = (*Session)(nil)
-	_ oauthelia2.DPoPBoundSession = (*Session)(nil)
+	_ rfc8693.Session                    = (*Session)(nil)
+	_ rfc7523.Session                    = (*Session)(nil)
+	_ idjag.RedeemSession                = (*Session)(nil)
+	_ oauthelia2.DPoPBoundSession        = (*Session)(nil)
+	_ oauthelia2.RPInitiatedLogoutClient = (*RegisteredClient)(nil)
+
+	_ model.OpenIDSession = (*Session)(nil)
 
 	_ RequesterFormSession = (*model.OAuth2ConsentSession)(nil)
 	_ RequesterFormSession = (*model.OAuth2DeviceCodeSession)(nil)

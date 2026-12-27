@@ -1422,6 +1422,7 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 	validateOIDCClientRedirectURIs(c, config, validator, errDeprecatedFunc)
 	validateOIDCClientApplicationType(c, config, validator)
 	validateOIDCClientRefreshTokenRotation(c, config, validator)
+	validateOIDCClientPostLogoutRedirectURIs(c, config, validator, errDeprecatedFunc)
 	validateOIDCClientRequestURIs(c, config, validator)
 	validateOIDCClientResource(c, config, validator)
 	validateOIDCClientImplicitWildcards(c, config, validator)
@@ -2026,13 +2027,13 @@ func validateOIDCClientScopes(c int, config *schema.IdentityProvidersOpenIDConne
 }
 
 func validateOIDCClientScopesOfflineAccess(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, errDeprecatedFunc func()) {
-	if utils.IsStringSliceContainsAny([]string{oidc.ScopeOfflineAccess, oidc.ScopeOffline}, config.Clients[c].Scopes) &&
+	if utils.IsStringSliceContainsAny([]string{oidc.ScopeOfflineAccess, oidc.ScopeOffline, oidc.ScopeOnlineAccess}, config.Clients[c].Scopes) &&
 		!utils.IsStringSliceContainsAny(validOIDCClientResponseTypesRefreshToken, config.Clients[c].ResponseTypes) {
 		errDeprecatedFunc()
 
 		validator.PushWarning(fmt.Errorf(errFmtOIDCClientInvalidRefreshTokenOptionWithoutCodeResponseType,
 			config.Clients[c].ID, attrOIDCScopes,
-			utils.StringJoinOr([]string{oidc.ScopeOfflineAccess, oidc.ScopeOffline}),
+			utils.StringJoinOr([]string{oidc.ScopeOfflineAccess, oidc.ScopeOffline, oidc.ScopeOnlineAccess}),
 			utils.StringJoinOr(validOIDCClientResponseTypesRefreshToken)),
 		)
 	}
@@ -2113,7 +2114,7 @@ func validateOIDCClientScopesSpecialBearerAuthz(c int, config *schema.IdentityPr
 }
 
 func validateOIDCClientScopesClientCredentialsGrant(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {
-	invalid := validateListNotAllowed(config.Clients[c].Scopes, []string{oidc.ScopeOpenID, oidc.ScopeOffline, oidc.ScopeOfflineAccess})
+	invalid := validateListNotAllowed(config.Clients[c].Scopes, []string{oidc.ScopeOpenID, oidc.ScopeOffline, oidc.ScopeOfflineAccess, oidc.ScopeOnlineAccess})
 
 	if len(invalid) > 0 {
 		validator.Push(fmt.Errorf(errFmtOIDCClientInvalidEntriesClientCredentials, config.Clients[c].ID, utils.StringJoinAnd(config.Clients[c].Scopes), utils.StringJoinOr(invalid)))
@@ -2283,7 +2284,7 @@ func validateOIDCClientGrantTypesCheckRelated(c int, config *schema.IdentityProv
 				validator.Push(fmt.Errorf(errFmtOIDCClientInvalidGrantTypeAuthMethodNone, config.Clients[c].ID, oidc.GrantTypeTokenExchange))
 			}
 		case oidc.GrantTypeRefreshToken:
-			if !utils.IsStringSliceContainsAny([]string{oidc.ScopeOfflineAccess, oidc.ScopeOffline}, config.Clients[c].Scopes) {
+			if !utils.IsStringSliceContainsAny([]string{oidc.ScopeOfflineAccess, oidc.ScopeOffline, oidc.ScopeOnlineAccess}, config.Clients[c].Scopes) {
 				errDeprecatedFunc()
 
 				validator.PushWarning(fmt.Errorf(errFmtOIDCClientInvalidGrantTypeRefresh, config.Clients[c].ID))
@@ -2797,6 +2798,54 @@ func validateOIDCClientApplicationTypeDefault(client schema.IdentityProvidersOpe
 	}
 
 	return schema.DefaultOpenIDConnectClientConfiguration.ApplicationType
+}
+
+func validateOIDCClientPostLogoutRedirectURIs(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, errDeprecatedFunc func()) {
+	var (
+		parsedRedirectURI *url.URL
+		err               error
+	)
+
+	for _, redirectURI := range config.Clients[c].PostLogoutRedirectURIs {
+		if parsedRedirectURI, err = url.Parse(redirectURI); err != nil {
+			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURICantBeParsed, config.Clients[c].ID, redirectURI, err))
+
+			continue
+		}
+
+		if !parsedRedirectURI.IsAbs() {
+			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIAbsolute, config.Clients[c].ID, redirectURI))
+
+			continue
+		}
+
+		switch scheme := parsedRedirectURI.Scheme; {
+		case utils.IsStringInSlice(scheme, validOIDCClientPostLogoutRedirectURIForbiddenSchemes):
+			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIScheme, config.Clients[c].ID, redirectURI, scheme))
+
+			continue
+		case scheme == schemeHTTP && config.Clients[c].Public:
+			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIPublicHTTP, config.Clients[c].ID, redirectURI))
+
+			continue
+		}
+
+		if strings.Contains(redirectURI, "#") {
+			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIFragment, config.Clients[c].ID, redirectURI))
+		}
+
+		if parsedRedirectURI.Query().Has(oidc.FormParameterState) {
+			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURILogoutResponseParameter, config.Clients[c].ID, redirectURI, oidc.FormParameterState))
+		}
+	}
+
+	_, duplicates := validateList(config.Clients[c].PostLogoutRedirectURIs, nil, true)
+
+	if len(duplicates) != 0 {
+		errDeprecatedFunc()
+
+		validator.PushWarning(fmt.Errorf(errFmtOIDCClientInvalidEntryDuplicates, config.Clients[c].ID, attrOIDCPostLogoutRedirectURIs, utils.StringJoinAnd(duplicates)))
+	}
 }
 
 func validateOIDCClientRequestURIs(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {

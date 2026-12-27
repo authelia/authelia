@@ -89,7 +89,7 @@ func TestShouldNotRaiseErrorWhenCORSEndpointsValid(t *testing.T) {
 				HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
 				IssuerPrivateKey: keyRSA2048,
 				CORS: schema.IdentityProvidersOpenIDConnectCORS{
-					Endpoints: []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo},
+					Endpoints: []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo, oidc.EndpointEndSession},
 				},
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
@@ -104,7 +104,7 @@ func TestShouldNotRaiseErrorWhenCORSEndpointsValid(t *testing.T) {
 	ValidateIdentityProviders(NewValidateCtx(), config, validator)
 
 	assert.Len(t, validator.Errors(), 0)
-	assert.Equal(t, []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo}, config.IdentityProviders.OIDC.CORS.Endpoints)
+	assert.Equal(t, []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo, oidc.EndpointEndSession}, config.IdentityProviders.OIDC.CORS.Endpoints)
 }
 
 //nolint:gosec // Test Credentials.
@@ -153,7 +153,7 @@ func TestShouldRaiseErrorWhenCORSEndpointsNotValid(t *testing.T) {
 				HMACSecret:       "rLABDrx87et5KvRHVUgTm3pezWWd8LMN",
 				IssuerPrivateKey: keyRSA2048,
 				CORS: schema.IdentityProvidersOpenIDConnectCORS{
-					Endpoints: []string{oidc.EndpointAuthorization, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo, "invalid_endpoint"},
+					Endpoints: []string{oidc.EndpointAuthorization, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo, oidc.EndpointEndSession, "invalid_endpoint"},
 				},
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
@@ -169,7 +169,7 @@ func TestShouldRaiseErrorWhenCORSEndpointsNotValid(t *testing.T) {
 
 	require.Len(t, validator.Errors(), 1)
 
-	assert.EqualError(t, validator.Errors()[0], "identity_providers: oidc: cors: option 'endpoints' contains an invalid value 'invalid_endpoint': must be one of 'device-authorization', 'pushed-authorization-request', 'token', 'introspection', 'revocation', or 'userinfo'")
+	assert.EqualError(t, validator.Errors()[0], "identity_providers: oidc: cors: option 'endpoints' contains an invalid value 'invalid_endpoint': must be one of 'device-authorization', 'pushed-authorization-request', 'token', 'introspection', 'revocation', 'userinfo', or 'end-session'")
 }
 
 //nolint:gosec // Test Credentials.
@@ -1491,6 +1491,144 @@ func TestValidateIdentityProvidersShouldRaiseWarningOnPlainTextClients(t *testin
 	assert.EqualError(t, validator.Warnings()[0], "identity_providers: oidc: clients: client 'client-with-invalid-secret_standard': option 'client_secret' is plaintext but for clients not using any endpoint authentication method 'client_secret_jwt' it should be a hashed value as plaintext values are deprecated with the exception of 'client_secret_jwt' and will be removed in the near future")
 }
 
+func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
+	testCases := []struct {
+		name     string
+		public   bool
+		uris     []string
+		expected []string
+	}{
+		{
+			"ShouldAllowWebAndPrivateUseSchemesForConfidentialClients",
+			false,
+			[]string{
+				"https://app.example.com/logged-out",
+				"http://app.example.com/logged-out",
+				"com.example.app:/logged-out",
+				"oc://ios.owncloud.com/logged-out",
+			},
+			nil,
+		},
+		{
+			"ShouldAllowHTTPSAndPrivateUseSchemesForPublicClients",
+			true,
+			[]string{
+				"https://app.example.com/logged-out",
+				"com.example.app:/logged-out",
+			},
+			nil,
+		},
+		{
+			"ShouldRejectHTTPForPublicClients",
+			true,
+			[]string{"http://app.example.com/logged-out"},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'http://app.example.com/logged-out' must not use the 'http' scheme when option 'public' is true as this scheme is only permitted for the openid connect confidential client type",
+			},
+		},
+		{
+			"ShouldRejectSchemesWhichEvaluateContent",
+			false,
+			[]string{
+				"javascript:alert(document.cookie)",
+				"vbscript:msgbox",
+				"data:text/html,<script>alert(1)</script>",
+				"blob:https://app.example.com/uuid",
+				"file:///etc/passwd",
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'javascript:alert(document.cookie)' must not use the 'javascript' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'vbscript:msgbox' must not use the 'vbscript' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'data:text/html,<script>alert(1)</script>' must not use the 'data' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'blob:https://app.example.com/uuid' must not use the 'blob' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'file:///etc/passwd' must not use the 'file' scheme",
+			},
+		},
+		{
+			"ShouldRejectFragmentsIncludingEmptyOnes",
+			false,
+			[]string{
+				"https://app.example.com/logged-out#section",
+				"https://app.example.com/logged-out#",
+				"https://app.example.com/logged-out?a=b#",
+				"com.example.app:/logged-out#",
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out#section' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out#' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out?a=b#' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'com.example.app:/logged-out#' must not have a fragment component",
+			},
+		},
+		{
+			"ShouldAllowAnEncodedHashWhichIsNotAFragment",
+			false,
+			[]string{"https://app.example.com/logged%23out"},
+			nil,
+		},
+		{
+			"ShouldRejectTheStateParameter",
+			false,
+			[]string{
+				"https://app.example.com/logged-out?state=abc",
+				"https://app.example.com/logged-out?a=b&state=",
+				"com.example.app:/logged-out?state",
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out?state=abc' must not include the logout response parameter 'state' in the query",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out?a=b&state=' must not include the logout response parameter 'state' in the query",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'com.example.app:/logged-out?state' must not include the logout response parameter 'state' in the query",
+			},
+		},
+		{
+			"ShouldAllowOtherQueryParameters",
+			false,
+			[]string{"https://app.example.com/logged-out?states=abc&a=state"},
+			nil,
+		},
+		{
+			"ShouldRejectSchemesWhichEvaluateContentRegardlessOfCase",
+			false,
+			[]string{"JavaScript:alert(1)"},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'JavaScript:alert(1)' must not use the 'javascript' scheme",
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			have := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                     "test",
+						Public:                 tc.public,
+						PostLogoutRedirectURIs: tc.uris,
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			validateOIDCClientPostLogoutRedirectURIs(0, have, validator, nil)
+
+			assert.Len(t, validator.Warnings(), 0)
+
+			errs := make([]string, len(validator.Errors()))
+
+			for i, err := range validator.Errors() {
+				errs[i] = err.Error()
+			}
+
+			if len(tc.expected) == 0 {
+				assert.Empty(t, errs)
+			} else {
+				assert.Equal(t, tc.expected, errs)
+			}
+		})
+	}
+}
+
 // All valid schemes are supported as defined in https://datatracker.ietf.org/doc/html/rfc8252#section-7.1
 func TestValidateOIDCClientRedirectURIsSupportingPrivateUseURISchemes(t *testing.T) {
 	have := &schema.IdentityProvidersOpenIDConnect{
@@ -1535,10 +1673,11 @@ func TestValidateOIDCClientRedirectURIsSupportingPrivateUseURISchemes(t *testing
 
 func TestValidateOIDCClientRefreshTokenRotation(t *testing.T) {
 	testCases := []struct {
-		name     string
-		public   bool
-		disable  bool
-		warnings []string
+		name       string
+		public     bool
+		disable    bool
+		grantTypes []string
+		warnings   []string
 	}{
 		{name: "ShouldNotWarnRotatedConfidentialClient"},
 		{name: "ShouldNotWarnRotatedPublicClient", public: true},
@@ -1557,7 +1696,7 @@ func TestValidateOIDCClientRefreshTokenRotation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			config := &schema.IdentityProvidersOpenIDConnect{
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
-					{ID: "test", Public: tc.public, DisableRefreshTokenRotation: tc.disable},
+					{ID: "test", Public: tc.public, DisableRefreshTokenRotation: tc.disable, GrantTypes: tc.grantTypes},
 				},
 			}
 
@@ -2103,7 +2242,7 @@ func TestValidateOIDCClients(t *testing.T) {
 				[]string{oidc.GrantTypeAuthorizationCode},
 			},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'scopes' only expects the values 'openid', 'email', 'profile', 'address', 'phone', 'groups', 'offline_access', 'offline', 'authelia.bearer.authz', or 'bound_key' but the unknown values 'group' are present and should generally only be used if a particular client requires a scope outside of our standard scopes",
+				"identity_providers: oidc: clients: client 'test': option 'scopes' only expects the values 'openid', 'email', 'profile', 'address', 'phone', 'groups', 'offline_access', 'offline', 'online_access', 'authelia.bearer.authz', or 'bound_key' but the unknown values 'group' are present and should generally only be used if a particular client requires a scope outside of our standard scopes",
 			},
 			nil,
 		},
@@ -2124,7 +2263,7 @@ func TestValidateOIDCClients(t *testing.T) {
 				[]string{oidc.GrantTypeImplicit, oidc.GrantTypeRefreshToken},
 			},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'scopes' should only have the values 'offline_access' or 'offline' if the client is also configured with a 'response_type' such as 'code', 'code id_token', 'code token', or 'code id_token token' which respond with authorization codes",
+				"identity_providers: oidc: clients: client 'test': option 'scopes' should only have the values 'offline_access', 'offline', or 'online_access' if the client is also configured with a 'response_type' such as 'code', 'code id_token', 'code token', or 'code id_token token' which respond with authorization codes",
 				"identity_providers: oidc: clients: client 'test': option 'grant_types' should only have the values 'refresh_token' if the client is also configured with a 'response_type' such as 'code', 'code id_token', 'code token', or 'code id_token token' which respond with authorization codes",
 			},
 			nil,
@@ -2444,8 +2583,27 @@ func TestValidateOIDCClients(t *testing.T) {
 				[]string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
 			},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'grant_types' should only have the 'refresh_token' value if the client is also configured with the 'offline_access' scope",
+				"identity_providers: oidc: clients: client 'test': option 'grant_types' should only have the 'refresh_token' value if the client is also configured with the 'offline_access' or 'online_access' scope",
 			},
+			nil,
+		},
+		{
+			"ShouldNotRaiseErrorOnGrantTypeRefreshTokenWithScopeOnlineAccess",
+			nil,
+			nil,
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeOnlineAccess},
+				nil,
+				nil,
+				[]string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeOnlineAccess},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken},
+			},
+			nil,
 			nil,
 		},
 		{
@@ -2650,6 +2808,133 @@ func TestValidateOIDCClients(t *testing.T) {
 			},
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' must have unique values but the values 'https://google.com' are duplicated",
+			},
+			nil,
+		},
+		{
+			"ShouldNotRaiseErrorOnValidPostLogoutRedirectURIs",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].PostLogoutRedirectURIs = []string{
+					"https://app.example.com/logged-out",
+					"http://localhost:8080/logged-out",
+				}
+			},
+			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
+				assert.Equal(t, schema.IdentityProvidersOpenIDConnectClientURIs([]string{"https://app.example.com/logged-out", "http://localhost:8080/logged-out"}), have.Clients[0].PostLogoutRedirectURIs)
+			},
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			nil,
+		},
+		{
+			"ShouldRaiseErrorOnInvalidPostLogoutRedirectURIsMalformedURI",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].PostLogoutRedirectURIs = []string{
+					"http://abc@%two",
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'http://abc@%two' could not be parsed: parse \"http://abc@%two\": invalid URL escape \"%tw\"",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidPostLogoutRedirectURIsNotAbsolute",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].PostLogoutRedirectURIs = []string{
+					"google.com",
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'google.com' must have a scheme but it's absent",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnInvalidPostLogoutRedirectURIsWithFragment",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].PostLogoutRedirectURIs = []string{
+					"https://app.example.com/logged-out#fragment",
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			nil,
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out#fragment' must not have a fragment component",
+			},
+		},
+		{
+			"ShouldRaiseErrorOnDuplicatePostLogoutRedirectURI",
+			func(have *schema.IdentityProvidersOpenIDConnect) {
+				have.Clients[0].PostLogoutRedirectURIs = []string{
+					"https://app.example.com/logged-out",
+					"https://app.example.com/logged-out",
+				}
+			},
+			nil,
+			tcv{
+				nil,
+				nil,
+				nil,
+				nil,
+			},
+			tcv{
+				[]string{oidc.ScopeOpenID, oidc.ScopeGroups, oidc.ScopeProfile, oidc.ScopeEmail},
+				[]string{oidc.ResponseTypeAuthorizationCodeFlow},
+				[]string{oidc.ResponseModeFormPost, oidc.ResponseModeQuery},
+				[]string{oidc.GrantTypeAuthorizationCode},
+			},
+			[]string{
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' must have unique values but the values 'https://app.example.com/logged-out' are duplicated",
 			},
 			nil,
 		},
@@ -5111,7 +5396,7 @@ func TestValidateOIDCClients(t *testing.T) {
 				[]string{oidc.GrantTypeRefreshToken},
 			},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'grant_types' should only have the 'refresh_token' value if the client is also configured with the 'offline_access' scope",
+				"identity_providers: oidc: clients: client 'test': option 'grant_types' should only have the 'refresh_token' value if the client is also configured with the 'offline_access' or 'online_access' scope",
 			},
 			[]string{
 				"identity_providers: oidc: clients: client 'test': option 'grant_types' must include 'authorization_code' and 'implicit' when option 'response_types' includes 'code token'",

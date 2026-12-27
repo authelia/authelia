@@ -35,11 +35,13 @@ const (
 	redisKeySeparator     = ":"
 	redisKeySeparatorSlot = "}"
 
-	redisSessionFieldData = "data"
-	redisSessionFieldPID  = "pid"
-	redisKeySession       = "session:{"
-	redisKeySessionUser   = "session-user:{"
-	redisKeySessionPublic = "session-public:{"
+	redisSessionFieldData    = "data"
+	redisSessionFieldPID     = "pid"
+	redisSessionFieldMoved   = "moved"
+	redisSessionFieldDeleted = "deleted"
+	redisKeySession          = "session:{"
+	redisKeySessionUser      = "session-user:{"
+	redisKeySessionPublic    = "session-public:{"
 
 	redisPrefixSession       = redisPrefix + redisKeySession
 	redisPrefixSessionUser   = redisPrefix + redisKeySessionUser

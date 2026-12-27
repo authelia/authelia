@@ -8,6 +8,8 @@ export const ScopeOpenID: string = "openid";
 
 export const ScopeOfflineAccess: string = "offline_access";
 
+export const ScopeOnlineAccess: string = "online_access";
+
 export const ScopeProfile: string = "profile";
 
 export const ScopeGroups: string = "groups";
