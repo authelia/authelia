@@ -110,7 +110,7 @@ identity_providers:
       authorize_code: '1m'
       id_token: '1h'
       refresh_token: '90m'
-      refresh_token_maximum: 0
+      refresh_token_maximum: '90 days'
       refresh_token_grace_period: 0
       pushed_authorization_request: '5m'
     token_exchange:
@@ -780,12 +780,19 @@ is 60 minutes, so the default refresh token lifespan is 90 minutes.
 
 #### refresh_token_maximum
 
-{{< confkey type="string,integer" syntax="duration" default="0 seconds" required="no" >}}
+{{< confkey type="string,integer" syntax="duration" default="90 days" required="no" >}}
 
 The default maximum lifetime of the refresh tokens of a single authorization grant, measured from when the first refresh
 token of the grant is issued. When a refresh token is used to obtain a new refresh token, the new refresh token has the
 [refresh_token](#refresh_token) lifespan but never expires after this maximum, so a client which continually refreshes
-its tokens must eventually send the user through a new authorization. The value `0` applies no maximum.
+its tokens must eventually send the user through a new authorization. This includes refresh tokens granted with the
+`offline_access` scope. The value `0` uses the default, and a negative value such as `-1` applies no maximum.
+
+When this option isn't configured and a [refresh_token](#refresh_token) lifespan is configured to be longer than the
+default, that lifespan is the maximum instead so it isn't shortened.
+
+The maximum of a grant which was authorized before a maximum applied to it, such as before upgrading to a version with
+this default, is measured from the next time its refresh token is used.
 
 Setting a maximum is required for browser-based applications by
 [RFC10017 Section 6.3.2.3](https://datatracker.ietf.org/doc/html/rfc10017#section-6.3.2.3) and is recommended for all
@@ -866,7 +873,8 @@ The `refresh_token_maximum` and `refresh_token_grace_period` options apply to th
 than an individual token, so they are only available directly in the custom lifespan and not per grant type. When they
 are omitted or `0` the global [refresh_token_maximum](#refresh_token_maximum) and
 [refresh_token_grace_period](#refresh_token_grace_period) values are used respectively. A `refresh_token_grace_period`
-of `-1` disables the grace period for the clients using the custom lifespan regardless of the global value.
+of `-1` disables the grace period, and a `refresh_token_maximum` of `-1` applies no maximum, for the clients using the
+custom lifespan regardless of the global value.
 
 ##### Example
 

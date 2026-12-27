@@ -7477,6 +7477,60 @@ func TestValidateOIDCClientEdwardsAlgorithms(t *testing.T) {
 	}
 }
 
+func TestValidateLifespansRefreshTokenMaximum(t *testing.T) {
+	const day = time.Hour * 24
+
+	token := func(lifespan time.Duration) schema.IdentityProvidersOpenIDConnectLifespanToken {
+		return schema.IdentityProvidersOpenIDConnectLifespanToken{RefreshToken: lifespan}
+	}
+
+	testCases := []struct {
+		name           string
+		have           schema.IdentityProvidersOpenIDConnectLifespans
+		expected       time.Duration
+		expectedCustom time.Duration
+	}{
+		{"ShouldSetDefault", schema.IdentityProvidersOpenIDConnectLifespans{}, day * 90, 0},
+		{"ShouldNotOverrideConfigured", schema.IdentityProvidersOpenIDConnectLifespans{RefreshTokenMaximum: day}, day, 0},
+		{"ShouldAllowNoLimit", schema.IdentityProvidersOpenIDConnectLifespans{RefreshTokenMaximum: -1}, -1, 0},
+		{"ShouldNotShortenConfiguredLifespan", schema.IdentityProvidersOpenIDConnectLifespans{IdentityProvidersOpenIDConnectLifespanToken: token(day * 180)}, day * 180, 0},
+		{"ShouldApplyConfiguredToLongerLifespan", schema.IdentityProvidersOpenIDConnectLifespans{RefreshTokenMaximum: day, IdentityProvidersOpenIDConnectLifespanToken: token(day * 180)}, day, 0},
+		{
+			"ShouldAllowNoLimitForCustom",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {RefreshTokenMaximum: -1}}},
+			day * 90, -1,
+		},
+		{
+			"ShouldUseGlobalForCustomWithShorterLifespan",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {IdentityProvidersOpenIDConnectLifespanToken: token(day * 30)}}},
+			day * 90, 0,
+		},
+		{
+			"ShouldNotShortenConfiguredCustomLifespan",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {IdentityProvidersOpenIDConnectLifespanToken: token(day * 365)}}},
+			day * 90, day * 365,
+		},
+		{
+			"ShouldNotShortenConfiguredCustomGrantLifespan",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {Grants: schema.IdentityProvidersOpenIDConnectLifespanGrants{RefreshToken: token(day * 120)}}}},
+			day * 90, day * 120,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{IdentityProviders: schema.IdentityProviders{OIDC: &schema.IdentityProvidersOpenIDConnect{Lifespans: tc.have}}}
+			validator := schema.NewStructValidator()
+
+			validateOIDCLifespans(config, validator)
+
+			assert.Empty(t, validator.Errors())
+			assert.Equal(t, tc.expected, config.IdentityProviders.OIDC.Lifespans.RefreshTokenMaximum)
+			assert.Equal(t, tc.expectedCustom, config.IdentityProviders.OIDC.Lifespans.Custom["custom"].RefreshTokenMaximum)
+		})
+	}
+}
+
 func TestValidateLifespans(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -7522,26 +7576,6 @@ func TestValidateLifespans(t *testing.T) {
 			},
 			[]string{"custom"},
 			nil,
-		},
-		{
-			"ShouldRaiseErrorOnNegativeRefreshTokenMaximum",
-			&schema.Configuration{
-				IdentityProviders: schema.IdentityProviders{
-					OIDC: &schema.IdentityProvidersOpenIDConnect{
-						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
-							RefreshTokenMaximum: -time.Hour,
-							Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{
-								"custom": {RefreshTokenMaximum: -time.Minute},
-							},
-						},
-					},
-				},
-			},
-			[]string{"custom"},
-			[]string{
-				"identity_providers: oidc: lifespans: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '-1h0m0s'",
-				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '-1m0s'",
-			},
 		},
 		{
 			"ShouldHandleRefreshTokenGracePeriod",

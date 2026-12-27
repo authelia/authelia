@@ -1894,8 +1894,9 @@ session:
       # refresh_token: '90 minutes'
 
       ## Configures the maximum lifespan of the refresh tokens of a single authorization grant measured from when the
-      ## first refresh token of the grant is issued. The value 0 applies no maximum.
-      # refresh_token_maximum: 0
+      ## first refresh token of the grant is issued. The value 0 uses the default and a negative value such as -1
+      ## applies no maximum.
+      # refresh_token_maximum: '90 days'
 
       ## Configures how long a rotated refresh token remains redeemable after it is first redeemed, which allows a
       ## client to retry a refresh token request whose response it did not receive. The value 0 disables the grace

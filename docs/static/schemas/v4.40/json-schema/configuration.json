@@ -3965,7 +3965,7 @@
             }
           ],
           "title": "Refresh Token Maximum Lifespan",
-          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value."
+          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value and a negative value applies no limit."
         },
         "refresh_token_grace_period": {
           "oneOf": [
@@ -4180,7 +4180,7 @@
             }
           ],
           "title": "Refresh Token Maximum Lifespan",
-          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 applies no limit."
+          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the default value and a negative value applies no limit."
         },
         "refresh_token_grace_period": {
           "oneOf": [

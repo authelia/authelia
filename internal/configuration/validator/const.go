@@ -265,8 +265,6 @@ const (
 const (
 	errFmtOIDCProviderNoClientsConfigured = "identity_providers: oidc: option 'clients' must have one or " +
 		"more clients configured"
-	errFmtOIDCProviderLifespansRefreshTokenMaximumNegative          = "identity_providers: oidc: lifespans: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '%s'"
-	errFmtOIDCProviderLifespansCustomRefreshTokenMaximumNegative    = "identity_providers: oidc: lifespans: custom: %s: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '%s'"
 	errFmtOIDCProviderLifespansRefreshTokenGracePeriodRange         = "identity_providers: oidc: lifespans: option 'refresh_token_grace_period' must be between 0s and %s but it's configured as '%s'"
 	errFmtOIDCProviderLifespansCustomRefreshTokenGracePeriodMaximum = "identity_providers: oidc: lifespans: custom: %s: option 'refresh_token_grace_period' must be less than or equal to %s but it's configured as '%s'"
 	errFmtOIDCProviderLifespansPushedAuthorizationRequestRange      = "identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least %s and less than %s but it's configured as '%s'"
