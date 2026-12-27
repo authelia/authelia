@@ -94,6 +94,15 @@ in the settings, and when they reset their password unless they must perform
 them. Likewise all of their sessions are ended straight away when an administrator deletes them or changes their
 password.
 
+Authelia also checks every 5 minutes whether each user with an OpenID Connect session or a usable refresh token still
+exists in the authentication backend, where a user who is disabled is treated as not existing. The sessions of a user are
+ended the first time they don't exist, and the refresh tokens granted with the `offline_access` scope are revoked once
+they haven't existed for 3 checks in a row. Refresh tokens are always refused while the user doesn't exist, however once
+revoked they also can't be used if the user is enabled again. A failure to reach the authentication backend is never treated as a user not
+existing, and when 3 or more users don't exist and none do the refresh tokens are retained, as this is more likely to be
+a problem with the configuration of the authentication backend. The checks aren't performed when the
+[refresh_interval](../../configuration/first-factor/introduction.md#refresh_interval) is `disable`.
+
 As a session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
 [cache](../../configuration/cache/introduction.md) used as the session provider should not be configured to evict keys

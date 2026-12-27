@@ -1012,6 +1012,16 @@ const (
 		)
 		ORDER BY id;`
 
+	queryFmtSelectOAuth2Usernames = `
+		SELECT DISTINCT username
+		FROM %[4]s
+		WHERE identifier IN (
+			SELECT subject FROM %[2]s WHERE sid IN (SELECT sid FROM %[1]s)
+		) OR identifier IN (
+			SELECT subject FROM %[3]s WHERE revoked = FALSE
+		)
+		ORDER BY username;`
+
 	queryFmtSelectOAuth2SessionIDIDsBySessionID = `
 		SELECT id
 		FROM %s

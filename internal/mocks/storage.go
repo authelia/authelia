@@ -1207,6 +1207,21 @@ func (mr *MockStorageMockRecorder) LoadOAuth2SessionLogoutTasksDue(ctx, now, lim
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2SessionLogoutTasksDue", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2SessionLogoutTasksDue), ctx, now, limit)
 }
 
+// LoadOAuth2Usernames mocks base method.
+func (m *MockStorage) LoadOAuth2Usernames(ctx context.Context) ([]string, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadOAuth2Usernames", ctx)
+	ret0, _ := ret[0].([]string)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadOAuth2Usernames indicates an expected call of LoadOAuth2Usernames.
+func (mr *MockStorageMockRecorder) LoadOAuth2Usernames(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadOAuth2Usernames", reflect.TypeOf((*MockStorage)(nil).LoadOAuth2Usernames), ctx)
+}
+
 // LoadOneTimeCode mocks base method.
 func (m *MockStorage) LoadOneTimeCode(ctx context.Context, username string, ip model.IP, intent, raw string) (*model.OneTimeCode, error) {
 	m.ctrl.T.Helper()

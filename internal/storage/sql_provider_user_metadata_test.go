@@ -278,6 +278,64 @@ func TestSQLProviderLoadOAuth2SessionIDsByUsername(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestSQLProviderLoadOAuth2Usernames(t *testing.T) {
+	provider := newTestSQLiteProvider(t)
+	require.NoError(t, provider.StartupCheck())
+
+	ctx := context.Background()
+
+	usernames, err := provider.LoadOAuth2Usernames(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, usernames)
+
+	subjects := map[string]uuid.UUID{}
+
+	for _, username := range []string{"session", "refresh", "both", "revoked", "nothing"} {
+		subjects[username] = uuid.Must(uuid.NewRandom())
+
+		newTestUserMetadataOpaqueIdentifier(t, ctx, provider, username, subjects[username])
+	}
+
+	for _, username := range []string{"session", "both"} {
+		record, err := provider.GetOrCreateOAuth2SessionID(ctx, "issuer", "", username)
+		require.NoError(t, err)
+
+		for _, clientID := range []string{"client-a", "client-b"} {
+			require.NoError(t, provider.SaveOAuth2SessionIDClient(ctx, "issuer", "https://auth.example.com", username, record.SessionID.String(), clientID, subjects[username].String()))
+		}
+	}
+
+	// The refresh tokens don't have a session, as is the case for one granted offline access whose session ended.
+	for username, revoked := range map[string]bool{"refresh": false, "both": false, "revoked": true} {
+		require.NoError(t, provider.SaveOAuth2Session(ctx, OAuth2SessionTypeRefreshToken, model.OAuth2Session{
+			ChallengeID:      model.MustNullUUID(model.NewRandomNullUUID()),
+			RequestID:        username,
+			ClientID:         "client-c",
+			Signature:        username,
+			Subject:          sql.NullString{Valid: true, String: subjects[username].String()},
+			Active:           true,
+			Revoked:          revoked,
+			Session:          []byte("{}"),
+			RefreshTokenMode: "offline",
+		}))
+	}
+
+	usernames, err = provider.LoadOAuth2Usernames(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"both", "refresh", "session"}, usernames)
+
+	require.NoError(t, provider.RevokeOAuth2RefreshTokenSessionsByUsername(ctx, "refresh"))
+
+	usernames, err = provider.LoadOAuth2Usernames(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"both", "session"}, usernames)
+
+	require.NoError(t, provider.db.Close())
+
+	_, err = provider.LoadOAuth2Usernames(ctx)
+	assert.Error(t, err)
+}
+
 func TestSQLProviderDeleteIdentityVerificationsByUsername(t *testing.T) {
 	testCases := []struct {
 		Name   string

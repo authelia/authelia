@@ -519,6 +519,9 @@ type Provider interface {
 	// identifier of the user, or at least one refresh token of the user which isn't revoked, ordered by ascending id.
 	LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error)
 
+	// LoadOAuth2Usernames returns the users with an OpenID Connect session or a refresh token which isn't revoked.
+	LoadOAuth2Usernames(ctx context.Context) (usernames []string, err error)
+
 	// LoadOAuth2SessionIDsOldest pages the session id mappings ordered by ascending id.
 	LoadOAuth2SessionIDsOldest(ctx context.Context, after, limit int) (records []model.OAuth2SessionID, err error)
 
