@@ -98,7 +98,7 @@ it("does not render a disclosure when there is nothing to disclose", () => {
     render(
         <DecisionFormRequest
             collapsible
-            response={response({ audience: [], claims: null, essential_claims: null, resource: null, scopes: [] })}
+            response={response({ audience: [], claims: [], essential_claims: [], resource: [], scopes: [] })}
             claims={[]}
             onChangeClaims={vi.fn()}
         />,
@@ -111,7 +111,7 @@ it("renders a disclosure when every optional claim is deselected", () => {
     render(
         <DecisionFormRequest
             collapsible
-            response={response({ audience: [], essential_claims: null, resource: null, scopes: [] })}
+            response={response({ audience: [], essential_claims: [], resource: [], scopes: [] })}
             claims={[]}
             onChangeClaims={vi.fn()}
         />,
@@ -187,7 +187,7 @@ it("does not render a card header when there are no scopes", () => {
 
 it("does not render a card header when the scopes are absent", () => {
     const { container } = render(
-        <DecisionFormRequest response={response({ scopes: null })} claims={["name"]} onChangeClaims={vi.fn()} />,
+        <DecisionFormRequest response={response({ scopes: [] })} claims={["name"]} onChangeClaims={vi.fn()} />,
     );
 
     expect(container.querySelector("[data-slot='card-header']")).toBeNull();

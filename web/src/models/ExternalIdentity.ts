@@ -24,7 +24,7 @@ export interface ExternalIdentityLink {
     subject: string;
     remote_username?: string;
     email?: string;
-    invalid?: boolean;
+    invalid: boolean;
 }
 
 export interface ExternalIdentityPendingLink {

@@ -128,7 +128,7 @@ describe("credential variations", () => {
     });
 
     it("falls back to Unknown for null transports", () => {
-        renderWith({ transports: null });
+        renderWith({ transports: [] });
 
         expect(screen.getAllByText("Unknown").length).toBeGreaterThanOrEqual(1);
     });

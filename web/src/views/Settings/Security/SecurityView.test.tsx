@@ -177,7 +177,7 @@ describe("rendering", () => {
     });
 
     it("tolerates user info without email addresses", () => {
-        mocks.userInfo = { display_name: "John Doe", groups: [] };
+        mocks.userInfo = { display_name: "John Doe", emails: [] };
 
         render(<SecurityView />);
 

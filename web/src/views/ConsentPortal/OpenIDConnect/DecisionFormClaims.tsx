@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
 import { useTranslation } from "react-i18next";
 
@@ -13,15 +13,13 @@ import DecisionFormSection, { DecisionFormSectionItem } from "@views/ConsentPort
 
 export interface Props {
     onChangeChecked: (_claims: string[]) => void;
-    claims: null | string[];
+    claims: string[];
     checked: string[];
-    essential_claims: null | string[];
+    essential_claims: string[];
 }
 
 function DecisionFormClaims({ checked, claims, essential_claims, onChangeChecked }: Props) {
     const { t: translate } = useTranslation(["consent"]);
-
-    const availableClaims = useMemo(() => claims || [], [claims]);
 
     const handleClaimCheckboxOnChange = (claim: string) => {
         const checking = !checked.includes(claim);
@@ -50,9 +48,7 @@ function DecisionFormClaims({ checked, claims, essential_claims, onChangeChecked
         [label],
     );
 
-    const hasClaims = (essential_claims && essential_claims.length > 0) || availableClaims.length > 0;
-
-    if (!hasClaims) {
+    if (essential_claims.length === 0 && claims.length === 0) {
         return null;
     }
 
@@ -62,7 +58,7 @@ function DecisionFormClaims({ checked, claims, essential_claims, onChangeChecked
             title={translate("Information Shared")}
             description={translate("The information about you the application will receive")}
         >
-            {essential_claims?.map((claim: string) => (
+            {essential_claims.map((claim: string) => (
                 <DecisionFormSectionItem
                     key={`${claim}-essential`}
                     icon={<Checkbox id={`claim-${claim}-essential`} disabled checked />}
@@ -78,7 +74,7 @@ function DecisionFormClaims({ checked, claims, essential_claims, onChangeChecked
                     </Label>
                 </DecisionFormSectionItem>
             ))}
-            {availableClaims.map((claim: string) => (
+            {claims.map((claim: string) => (
                 <DecisionFormSectionItem
                     key={claim}
                     icon={

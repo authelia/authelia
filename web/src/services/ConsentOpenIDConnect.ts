@@ -37,10 +37,10 @@ export interface ConsentGetResponseBody {
     client_logo_uri?: string;
     scopes: string[];
     audience: string[];
-    resource: null | string[];
+    resource: string[];
     pre_configuration: boolean;
-    claims: null | string[];
-    essential_claims: null | string[];
+    claims: string[];
+    essential_claims: string[];
     require_login: boolean;
 }
 
