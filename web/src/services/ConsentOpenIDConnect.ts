@@ -31,6 +31,8 @@ interface ConsentPostResponseBody {
     flow_id?: string;
 }
 
+export type ConsentAccessMode = "offline" | "online" | "token";
+
 export interface ConsentGetResponseBody {
     client_id: string;
     client_description: string;
@@ -42,6 +44,9 @@ export interface ConsentGetResponseBody {
     claims: string[];
     essential_claims: string[];
     require_login: boolean;
+    pre_configuration_lifespan?: number;
+    access_mode?: ConsentAccessMode;
+    access_lifespan?: number;
 }
 
 export function getConsentResponse(flowID: string, subflow?: string) {

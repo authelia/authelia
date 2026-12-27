@@ -788,6 +788,8 @@ token of the grant is issued. When a refresh token is used to obtain a new refre
 its tokens must eventually send the user through a new authorization. This includes refresh tokens granted with the
 `offline_access` scope. The value `0` uses the default, and a negative value such as `-1` applies no maximum.
 
+When a client requests the `offline_access` scope the user is told this maximum when they're asked for consent.
+
 When this option isn't configured and a [refresh_token](#refresh_token) lifespan is configured to be longer than the
 default, that lifespan is the maximum instead so it isn't shortened.
 

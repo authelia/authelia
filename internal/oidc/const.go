@@ -565,3 +565,17 @@ const (
 
 // SecurityProfileNames is the list of valid security profile names.
 var SecurityProfileNames = []string{SecurityProfileNone, SecurityProfileFAPI1Baseline, SecurityProfileFAPI1Advanced, SecurityProfileFAPI2}
+
+const (
+	// ConsentAccessModeOffline is the access mode of a client which can refresh its access after the user logs out, in
+	// which case the lifespan is the longest the client can do so for.
+	ConsentAccessModeOffline = "offline"
+
+	// ConsentAccessModeOnline is the access mode of a client which can refresh its access until the user logs out, in which
+	// case the lifespan is how long the last access token can remain valid afterwards.
+	ConsentAccessModeOnline = "online"
+
+	// ConsentAccessModeToken is the access mode of a client which can't refresh its access, in which case the lifespan is
+	// that of the access token.
+	ConsentAccessModeToken = "token"
+)

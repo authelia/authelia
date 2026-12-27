@@ -7041,6 +7041,33 @@ components:
               type: boolean
               examples:
                 - true
+            pre_configuration_lifespan:
+              description: >
+                The number of seconds the consent is remembered for when the user chooses to. It's absent when the consent
+                can't be remembered.
+              type: integer
+              examples:
+                - 604800
+            access_mode:
+              description: >
+                When the access of the client ends if the user provides consent. The access continues after the user logs
+                out when it's offline, continues until the user logs out when it's online, and can't be refreshed when it's
+                token. It's absent when the client isn't requesting an access token.
+              type: string
+              enum:
+                - 'offline'
+                - 'online'
+                - 'token'
+              examples:
+                - 'offline'
+            access_lifespan:
+              description: >
+                The number of seconds which applies to the access_mode, which is the longest the access can be refreshed
+                for when it's offline, how long an access token can remain valid after the user logs out when it's online,
+                and the lifespan of the access token when it's token. It's absent when there is no limit.
+              type: integer
+              examples:
+                - 7776000
     openid.request.consent.body:
       description: The consent decision submitted by the user during the consent workflow.
       type: object

@@ -386,6 +386,7 @@ function DecisionFormView({ state, userInfo }: Props) {
                         ) : (
                             <DecisionFormPreConfiguration
                                 pre_configuration={response.pre_configuration}
+                                pre_configuration_lifespan={response.pre_configuration_lifespan}
                                 checked={preConfigure}
                                 onChangePreConfiguration={setPreConfigure}
                             />

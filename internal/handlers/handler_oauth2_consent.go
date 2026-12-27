@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
-	"authelia.com/provider/oauth2"
+	oauthelia2 "authelia.com/provider/oauth2"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
@@ -102,7 +104,15 @@ func handleOAuth2ConsentFlowIDGET(ctx *middlewares.AutheliaCtx, raw []byte, devi
 		return
 	}
 
-	if err = ctx.SetJSONBody(client.GetConsentResponseBody(consent, form, userSession.LastAuthenticatedTime(), ctx.GetClock().Now(), deviceAuthorization)); err != nil {
+	body := client.GetConsentResponseBody(consent, form, userSession.LastAuthenticatedTime(), ctx.GetClock().Now(), deviceAuthorization)
+
+	if body.PreConfiguration {
+		body.PreConfigurationLifespan = int64(client.GetConsentPolicy().Duration.Seconds())
+	}
+
+	body.AccessMode, body.AccessLifespan = handleOAuth2ConsentAccess(ctx, client, consent.RequestedScopes, form, deviceAuthorization)
+
+	if err = ctx.SetJSONBody(body); err != nil {
 		ctx.GetLogger().
 			WithError(err).
 			WithFields(map[string]any{logging.FieldClientID: consent.ClientID, logging.FieldSessionID: consent.ID, logging.FieldFlowID: consent.ChallengeID.String(), logging.FieldUsername: userSession.Username, logging.FieldExpiration: consent.ExpiresAt.Unix()}).
@@ -112,6 +122,57 @@ func handleOAuth2ConsentFlowIDGET(ctx *middlewares.AutheliaCtx, raw []byte, devi
 
 		return
 	}
+}
+
+// handleOAuth2ConsentAccess returns how long the client can have access for if the user consents to the request, as one
+// of the oidc.ConsentAccessMode values and the number of seconds which applies to it.
+func handleOAuth2ConsentAccess(ctx *middlewares.AutheliaCtx, client oidc.Client, scopes []string, form url.Values, deviceAuthorization bool) (mode string, lifespan int64) {
+	var grants []oauthelia2.GrantType
+
+	refresh := client.GetGrantTypes().Has(oidc.GrantTypeRefreshToken)
+
+	if deviceAuthorization {
+		grants = append(grants, oauthelia2.GrantTypeDeviceCode)
+	} else {
+		types := strings.Fields(form.Get(oidc.FormParameterResponseType))
+
+		if slices.Contains(types, "code") {
+			grants = append(grants, oauthelia2.GrantTypeAuthorizationCode)
+		} else {
+			refresh = false
+		}
+
+		if slices.Contains(types, "token") {
+			grants = append(grants, oauthelia2.GrantTypeImplicit)
+		}
+	}
+
+	if len(grants) == 0 {
+		return "", 0
+	}
+
+	provider := ctx.Providers.OpenIDConnect
+
+	mode = oidc.ConsentAccessModeToken
+
+	if refresh {
+		switch oauthelia2.GetRefreshTokenModeForScopes(provider.GetRefreshTokenScopes(ctx), provider.GetRefreshTokenOnlineScopes(ctx), scopes) {
+		case oauthelia2.RefreshTokenModeOffline:
+			return oidc.ConsentAccessModeOffline, max(0, int64(oauthelia2.GetRefreshTokenMaximumLifespan(ctx, provider, client).Seconds()))
+		case oauthelia2.RefreshTokenModeOnline:
+			mode = oidc.ConsentAccessModeOnline
+
+			grants = append(grants, oauthelia2.GrantTypeRefreshToken)
+		}
+	}
+
+	var longest time.Duration
+
+	for _, grant := range grants {
+		longest = max(longest, oauthelia2.GetEffectiveLifespan(client, grant, oauthelia2.AccessToken, provider.GetAccessTokenLifespan(ctx)))
+	}
+
+	return mode, int64(longest.Seconds())
 }
 
 // OAuth2ConsentPOST handles consent responses for OpenID Connect.
@@ -621,7 +682,7 @@ func handleGetFormFromSession(ctx *middlewares.AutheliaCtx, session oidc.FormSes
 }
 
 func handleGetConsentForm(ctx *middlewares.AutheliaCtx, original url.Values) (form url.Values, err error) {
-	var requester oauth2.AuthorizeRequester
+	var requester oauthelia2.AuthorizeRequester
 
 	if requester, err = handleGetConsentFormFromPushedAuthorizeRequestRedirectURI(ctx, original); err != nil {
 		return nil, err
@@ -632,7 +693,7 @@ func handleGetConsentForm(ctx *middlewares.AutheliaCtx, original url.Values) (fo
 	return original, err
 }
 
-func handleGetConsentFormFromPushedAuthorizeRequestRedirectURI(ctx *middlewares.AutheliaCtx, form url.Values) (requester oauth2.AuthorizeRequester, err error) {
+func handleGetConsentFormFromPushedAuthorizeRequestRedirectURI(ctx *middlewares.AutheliaCtx, form url.Values) (requester oauthelia2.AuthorizeRequester, err error) {
 	if oidc.IsPushedAuthorizedRequestForm(form, ctx.Providers.OpenIDConnect.GetPushedAuthorizeRequestURIPrefix(ctx)) {
 		if requester, err = ctx.Providers.OpenIDConnect.GetPARSession(ctx, form.Get(oidc.FormParameterRequestURI)); err != nil {
 			return nil, err

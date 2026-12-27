@@ -19,6 +19,10 @@
 	"Hide request details": "Hide request details",
 	"Hint": "Hint",
 	"Information Shared": "Information Shared",
+	"It can keep this access for up to {{duration}}": "It can keep this access for up to {{duration}}",
+	"It can keep this access for up to {{duration}}, even after you sign out": "It can keep this access for up to {{duration}}, even after you sign out",
+	"It can keep this access until it is revoked, even after you sign out": "It can keep this access until it is revoked, even after you sign out",
+	"It can keep this access while you are signed in, and for up to {{duration}} afterwards": "It can keep this access while you are signed in, and for up to {{duration}} afterwards",
 	"Remember Consent": "Remember Consent",
 	"Requested Permissions": "Requested Permissions",
 	"Requested Resources": "Requested Resources",
@@ -35,6 +39,7 @@
 	"You may close this tab or return home by clicking the home button": "You may close this tab or return home by clicking the home button",
 	"You must reauthenticate to be able to give consent": "You must reauthenticate to be able to give consent",
 	"You will be asked to review the request next": "You will be asked to review the request next",
+	"You will not be asked for this consent again for {{duration}}": "You will not be asked for this consent again for {{duration}}",
 	"claims": {
 		"address": "Postal Address",
 		"birthdate": "Birthdate",
