@@ -1293,7 +1293,7 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 			expectedCode:  fasthttp.StatusMultiStatus,
 			expected:      retained,
 			expectedLevel: logrus.ErrorLevel,
-			expectedLog:   "Error occurred determining if the user has a second factor method after the password reset, the refresh tokens granted offline access were not revoked",
+			expectedLog:   "Error occurred determining if the user has a second factor method after the password reset, the access tokens and the refresh tokens granted offline access were not revoked",
 		},
 		{
 			name:         "ShouldEndTheOtherSessionsWithoutOpenIDConnect",
@@ -1390,7 +1390,7 @@ func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
 			}
 
 			if tc.revoked {
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
 			}
 
 			delivered := 0

@@ -328,14 +328,14 @@ type changePasswordRequestBody struct {
 	OldPassword string `json:"old_password"`
 	NewPassword string `json:"new_password"`
 
-	// LogoutEverywhere also revokes every refresh token of the user including those granted offline access. The current
-	// session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
+	// LogoutEverywhere also revokes every access token and refresh token of the user including those granted offline
+	// access. The current session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
 	LogoutEverywhere bool `json:"logout_everywhere"`
 }
 
 type bodyPOSTUserSessionsLogout struct {
-	// LogoutEverywhere also revokes every refresh token of the user including those granted offline access. The current
-	// session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
+	// LogoutEverywhere also revokes every access token and refresh token of the user including those granted offline
+	// access. The current session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
 	LogoutEverywhere bool `json:"logout_everywhere"`
 }
 

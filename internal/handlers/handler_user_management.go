@@ -591,8 +591,9 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	adminChangePasswordReply(ctx, complete)
 }
 
-// adminLogoutUser ends every session of the user. The refresh tokens granted offline access are only revoked when
-// everywhere is true. The event is what the administrator did, which is included in the log when it's incomplete.
+// adminLogoutUser ends every session of the user. The access tokens and the refresh tokens granted offline access are
+// only revoked when everywhere is true. The event is what the administrator did, which is included in the log when it's
+// incomplete.
 func adminLogoutUser(ctx *middlewares.AutheliaCtx, admin, username, event string, everywhere bool) (complete bool) {
 	complete = true
 

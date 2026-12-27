@@ -94,8 +94,8 @@ including their OpenID Connect 1.0 sessions, and can choose to sign them out eve
 below. The user can sign in again unless their password is also changed or their account is disabled.
 
 Changing the password of a user ends all of their sessions including their OpenID Connect 1.0 sessions, and an
-administrator can also choose to sign the user out everywhere, which additionally revokes all of their refresh tokens
-including those granted with the `offline_access` scope.
+administrator can also choose to sign the user out everywhere, which additionally revokes all of their access tokens and
+refresh tokens including those granted with the `offline_access` scope.
 
 #### code_lifespan
 

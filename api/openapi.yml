@@ -1145,8 +1145,8 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "207":
           description: >
-            Multi-Status. The password was changed but some of the other sessions could not be ended, or the refresh
-            tokens could not be revoked when logout_everywhere is true. The status is OK and the code is
+            Multi-Status. The password was changed but some of the other sessions could not be ended, or the tokens
+            could not be revoked when logout_everywhere is true. The status is OK and the code is
             password_change_logout_incomplete.
           content:
             application/json:
@@ -1306,7 +1306,8 @@ paths:
 
         The other sessions of the user are ended unless the user must perform second factor authentication to use an
         elevated session, in which case the user can end them with the user sessions logout endpoint after they sign in.
-        The refresh tokens granted offline access are also revoked when the user has no second factor method.
+        The access tokens and the refresh tokens granted offline access are also revoked when the user has no second
+        factor method.
 
         This endpoint is step 3 of 3 in the password reset process.
       tags:
@@ -2063,7 +2064,7 @@ paths:
         The password change endpoint sets the password of a user without knowing their current password, and emails
         the user if they have an email address. With logout_everywhere it also ends every session of the user,
         including their OpenID Connect 1.0 sessions which sends the Back-Channel Logout requests, and revokes every
-        refresh token of the user including those granted offline access. It applies whatever the
+        access token and refresh token of the user including those granted offline access. It applies whatever the
         authentication_backend.password_change.disable option is. An administrator can't change their own password
         with it. It requires an elevated administrator session and user management to be enabled.
       tags:
@@ -2083,7 +2084,7 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "207":
           description: >
-            Multi-Status. The password was changed but some of the sessions could not be ended, or the refresh tokens
+            Multi-Status. The password was changed but some of the sessions could not be ended, or the tokens
             could not be revoked when logout_everywhere is true. The status is OK and the code is
             user_password_change_logout_incomplete.
           content:
@@ -2133,9 +2134,9 @@ paths:
       summary: Sign Out User
       description: >
         The sessions logout endpoint ends every session of a user, including their OpenID Connect 1.0 sessions which
-        sends the Back-Channel Logout requests. With logout_everywhere it also revokes every refresh token of the user
-        including those granted offline access. An administrator can't sign themselves out with it. It requires an
-        elevated administrator session and user management to be enabled.
+        sends the Back-Channel Logout requests. With logout_everywhere it also revokes every access token and refresh
+        token of the user including those granted offline access. An administrator can't sign themselves out with it. It
+        requires an elevated administrator session and user management to be enabled.
       tags:
         - Administration
       requestBody:
@@ -2153,7 +2154,7 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "207":
           description: >
-            Multi-Status. Some of the sessions could not be ended, or the refresh tokens could not be revoked when
+            Multi-Status. Some of the sessions could not be ended, or the tokens could not be revoked when
             logout_everywhere is true. The status is OK and the code is user_logout_incomplete.
           content:
             application/json:
@@ -5446,9 +5447,10 @@ components:
           type: boolean
           default: false
           description: >
-            Revokes every refresh token of the user including those granted offline access. The other sessions of the
-            user are always ended, which sends the Back-Channel Logout requests. The current session isn't ended, the
-            client must use the logout endpoint afterwards which also performs the Front-Channel Logout.
+            Revokes every access token and refresh token of the user including those granted offline access. The other
+            sessions of the user are always ended, which sends the Back-Channel Logout requests. The current session
+            isn't ended, the client must use the logout endpoint afterwards which also performs the Front-Channel
+            Logout.
     {{- end }}
     {{- if .PasswordResetStart }}
     handlers.PasswordResetStep1RequestBody:
@@ -6015,7 +6017,8 @@ components:
           default: false
           description: >
             Ends every session of the user, including their OpenID Connect 1.0 sessions which sends the Back-Channel
-            Logout requests, and revokes every refresh token of the user including those granted offline access.
+            Logout requests, and revokes every access token and refresh token of the user including those granted
+            offline access.
     handlers.AdminUserSessionsLogout.Request:
       type: object
       properties:
@@ -6023,7 +6026,7 @@ components:
           type: boolean
           default: false
           description: >
-            Revokes every refresh token of the user including those granted offline access.
+            Revokes every access token and refresh token of the user including those granted offline access.
     handlers.AdminGroups.Response:
       type: object
       properties:
@@ -6182,8 +6185,9 @@ components:
           type: boolean
           default: false
           description: >
-            Revokes every refresh token of the user including those granted offline access. The current session isn't
-            ended, the client must use the logout endpoint afterwards which also performs the Front-Channel Logout.
+            Revokes every access token and refresh token of the user including those granted offline access. The current
+            session isn't ended, the client must use the logout endpoint afterwards which also performs the
+            Front-Channel Logout.
     handlers.TOTPOptions:
       type: object
       properties:

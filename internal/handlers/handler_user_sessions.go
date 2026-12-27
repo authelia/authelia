@@ -59,8 +59,8 @@ func UserSessionsLogoutPOST(ctx *middlewares.AutheliaCtx) {
 }
 
 // logoutOtherSessions ends every session of the user, including their OpenID Connect sessions, except the session with
-// the given public identifier. The refresh tokens granted offline access are only revoked when everywhere is true. The
-// trigger is what caused the sessions to end, which is recorded in the log.
+// the given public identifier. The access tokens and the refresh tokens granted offline access are only revoked when
+// everywhere is true. The trigger is what caused the sessions to end, which is recorded in the log.
 func logoutOtherSessions(ctx *middlewares.AutheliaCtx, username, publicID, trigger string, everywhere bool) (complete bool) {
 	complete = true
 

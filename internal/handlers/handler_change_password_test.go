@@ -477,11 +477,11 @@ func TestChangePasswordPOST_ShouldLogoutTheOtherSessions(t *testing.T) {
 				}
 
 				if tc.FailRevoke > 0 {
-					mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(errors.New("connection refused")).Times(tc.FailRevoke)
+					mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), testUsername).Return(errors.New("connection refused")).Times(tc.FailRevoke)
 				}
 
 				if tc.Everywhere && tc.FailRevoke < oidcLogoutEndAttempts {
-					mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
+					mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
 				}
 			}
 

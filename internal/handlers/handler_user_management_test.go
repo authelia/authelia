@@ -2456,7 +2456,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), "john").Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				oidcBackChannelLogoutDeliveries.Wait()
@@ -2474,7 +2474,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
+				mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), "john").Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				oidcBackChannelLogoutDeliveries.Wait()
@@ -2483,7 +2483,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
 				assert.Len(t, rp.Received(), 1)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens of user 'john': their offline refresh tokens remain usable until they expire", map[string]any{
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens and access tokens of user 'john': their access tokens and offline refresh tokens remain usable until they expire", map[string]any{
 					"error": "connection refused",
 				})
 			},
@@ -2496,7 +2496,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), "john").Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				oidcBackChannelLogoutDeliveries.Wait()
@@ -3094,7 +3094,7 @@ func TestAdminLogoutUserPOST(t *testing.T) {
 			}
 
 			if tc.revoke {
-				call := mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(tc.revokeErr)
+				call := mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), "john").Return(tc.revokeErr)
 
 				if tc.revokeErr != nil {
 					call.Times(oidcLogoutEndAttempts)

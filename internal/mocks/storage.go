@@ -1725,18 +1725,18 @@ func (mr *MockStorageMockRecorder) RevokeOAuth2RefreshTokenSessionsBySessionID(c
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2RefreshTokenSessionsBySessionID", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2RefreshTokenSessionsBySessionID), ctx, sid)
 }
 
-// RevokeOAuth2RefreshTokenSessionsByUsername mocks base method.
-func (m *MockStorage) RevokeOAuth2RefreshTokenSessionsByUsername(ctx context.Context, username string) error {
+// RevokeOAuth2TokenSessionsByUsername mocks base method.
+func (m *MockStorage) RevokeOAuth2TokenSessionsByUsername(ctx context.Context, username string) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "RevokeOAuth2RefreshTokenSessionsByUsername", ctx, username)
+	ret := m.ctrl.Call(m, "RevokeOAuth2TokenSessionsByUsername", ctx, username)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// RevokeOAuth2RefreshTokenSessionsByUsername indicates an expected call of RevokeOAuth2RefreshTokenSessionsByUsername.
-func (mr *MockStorageMockRecorder) RevokeOAuth2RefreshTokenSessionsByUsername(ctx, username any) *gomock.Call {
+// RevokeOAuth2TokenSessionsByUsername indicates an expected call of RevokeOAuth2TokenSessionsByUsername.
+func (mr *MockStorageMockRecorder) RevokeOAuth2TokenSessionsByUsername(ctx, username any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2RefreshTokenSessionsByUsername", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2RefreshTokenSessionsByUsername), ctx, username)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RevokeOAuth2TokenSessionsByUsername", reflect.TypeOf((*MockStorage)(nil).RevokeOAuth2TokenSessionsByUsername), ctx, username)
 }
 
 // RevokeOAuth2Session mocks base method.

@@ -263,14 +263,18 @@ func (p *SQLProvider) RevokeOAuth2RefreshTokenSessionsBySessionID(ctx context.Co
 	return nil
 }
 
-// RevokeOAuth2RefreshTokenSessionsByUsername deactivates and revokes every refresh token session of the user, including
-// those which were granted offline access. They're revoked twice as the first waits for a refresh token rotation which is
-// in flight, and the second revokes the refresh token session that rotation committed.
-func (p *SQLProvider) RevokeOAuth2RefreshTokenSessionsByUsername(ctx context.Context, username string) (err error) {
+// RevokeOAuth2TokenSessionsByUsername deactivates and revokes every refresh token session and access token session of
+// the user, including those which were granted offline access. They're revoked twice as the first waits for a refresh
+// token rotation which is in flight, and the second revokes the token sessions that rotation committed.
+func (p *SQLProvider) RevokeOAuth2TokenSessionsByUsername(ctx context.Context, username string) (err error) {
 	return p.transaction(ctx, func(ctx context.Context) (err error) {
 		for range 2 {
 			if _, err = p.conn(ctx).ExecContext(ctx, p.sqlRevokeOAuth2RefreshTokenSessionsByUsername, username); err != nil {
 				return fmt.Errorf("error revoking oauth2 refresh token sessions for user '%s': %w", username, err)
+			}
+
+			if _, err = p.conn(ctx).ExecContext(ctx, p.sqlRevokeOAuth2AccessTokenSessionsByUsername, username); err != nil {
+				return fmt.Errorf("error revoking oauth2 access token sessions for user '%s': %w", username, err)
 			}
 		}
 

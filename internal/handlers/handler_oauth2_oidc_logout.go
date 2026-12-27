@@ -167,12 +167,12 @@ func oidcLogoutRevokeUser(ctx *middlewares.AutheliaCtx, username string) (ok boo
 	var err error
 
 	for range oidcLogoutEndAttempts {
-		if err = ctx.Providers.StorageProvider.RevokeOAuth2RefreshTokenSessionsByUsername(ctx, username); err == nil {
+		if err = ctx.Providers.StorageProvider.RevokeOAuth2TokenSessionsByUsername(ctx, username); err == nil {
 			return true
 		}
 	}
 
-	ctx.GetLogger().WithError(err).Errorf("Error occurred revoking the refresh tokens of user '%s': their offline refresh tokens remain usable until they expire", username)
+	ctx.GetLogger().WithError(err).Errorf("Error occurred revoking the refresh tokens and access tokens of user '%s': their access tokens and offline refresh tokens remain usable until they expire", username)
 
 	return false
 }

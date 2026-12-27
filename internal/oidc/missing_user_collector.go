@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
@@ -21,14 +23,15 @@ const (
 	missingUserCollectionFrequency = 5 * time.Minute
 
 	// missingUserRevokeChecks is how many checks in a row a user must be missing before their refresh tokens granted
-	// offline access are revoked, as unlike their sessions the user can't restore them by signing in again.
+	// offline access and access tokens are revoked, as unlike their sessions the user can't restore the refresh tokens
+	// by signing in again.
 	missingUserRevokeChecks = 3
 
 	// missingUserErrorLimit is how many lookups in a row may fail before a pass is abandoned.
 	missingUserErrorLimit = 3
 
 	// missingUserAllMinimum is how many users must be missing, with none being found, for it to be treated as a problem
-	// with the backend rather than the users being removed, in which case no refresh tokens are revoked.
+	// with the backend rather than the users being removed, in which case only their sessions are ended.
 	missingUserAllMinimum = 3
 )
 
@@ -38,7 +41,7 @@ type MissingUserStorage interface {
 	LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error)
 	EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (ended []model.OAuth2SessionEnded, err error)
 	RevokeOAuth2RefreshTokenSessionsBySessionID(ctx context.Context, sid string) (err error)
-	RevokeOAuth2RefreshTokenSessionsByUsername(ctx context.Context, username string) (err error)
+	RevokeOAuth2TokenSessionsByUsername(ctx context.Context, username string) (err error)
 }
 
 // MissingUserLookup retrieves a user from the authentication backend. The authentication.ErrUserNotFound error is the
@@ -61,8 +64,8 @@ func NewMissingUserCollector(config *schema.IdentityProvidersOpenIDConnect, stor
 // which otherwise only happens to a session the next time it's used. A refresh token granted offline access is refused
 // while the user is missing, but unless it's revoked it can be used again once they're enabled.
 //
-// The sessions of a user are ended the first time they're missing. The refresh tokens granted offline access are only
-// revoked once the user has been missing for several checks in a row. A backend which can't answer is never read as a
+// The sessions of a user are ended the first time they're missing. The refresh tokens granted offline access and the
+// access tokens are only revoked once the user has been missing for several checks in a row. A backend which can't answer is never read as a
 // user being missing, so it neither counts as a check nor resets the count.
 type MissingUserCollector struct {
 	config   *schema.IdentityProvidersOpenIDConnect
@@ -86,14 +89,15 @@ func (c *MissingUserCollector) GarbageCollectionFrequency(_ context.Context) (fr
 	return missingUserCollectionFrequency
 }
 
-// Collect performs a single check of every user who has an OpenID Connect session or a usable refresh token.
+// Collect performs a single check of every user who has an OpenID Connect session or a usable refresh token, and of
+// every user who was missing in the previous check.
 func (c *MissingUserCollector) Collect(ctx context.Context) (err error) {
 	usernames, err := c.storage.LoadOAuth2Usernames(ctx)
 	if err != nil {
 		return err
 	}
 
-	c.forget(usernames)
+	usernames = c.track(usernames)
 
 	missing, found, err := c.check(ctx, usernames)
 
@@ -104,7 +108,7 @@ func (c *MissingUserCollector) Collect(ctx context.Context) (err error) {
 
 	if suspect {
 		logging.Logger().WithField("users", len(missing)).
-			Warn("None of the users with OpenID Connect sessions were found in the authentication backend: their offline refresh tokens are retained as this may be a problem with the authentication backend")
+			Warn("None of the users with OpenID Connect sessions were found in the authentication backend: their access tokens and offline refresh tokens are retained as this may be a problem with the authentication backend")
 	}
 
 	for _, username := range missing {
@@ -116,8 +120,8 @@ func (c *MissingUserCollector) Collect(ctx context.Context) (err error) {
 			continue
 		}
 
-		if err = c.storage.RevokeOAuth2RefreshTokenSessionsByUsername(ctx, username); err != nil {
-			errs = append(errs, fmt.Errorf("error revoking the refresh tokens of missing user '%s': %w", username, err))
+		if err = c.storage.RevokeOAuth2TokenSessionsByUsername(ctx, username); err != nil {
+			errs = append(errs, fmt.Errorf("error revoking the tokens of missing user '%s': %w", username, err))
 
 			continue
 		}
@@ -125,25 +129,37 @@ func (c *MissingUserCollector) Collect(ctx context.Context) (err error) {
 		delete(c.missing, username)
 
 		logging.Logger().WithField(logging.FieldUsername, username).
-			Info("The refresh tokens of a user who is disabled in or missing from the authentication backend have been revoked")
+			Info("The refresh tokens and access tokens of a user who is disabled in or missing from the authentication backend have been revoked")
 	}
 
 	return errors.Join(errs...)
 }
 
-// forget drops the count of the users who no longer have anything to end.
-func (c *MissingUserCollector) forget(usernames []string) {
+// track returns the users to check, which includes the users being counted as missing. Ending the sessions of a user can
+// leave them with only access tokens, in which case the storage no longer returns them but their access tokens haven't
+// been revoked yet. A user who reached the count without being revoked is only checked while the storage returns them.
+func (c *MissingUserCollector) track(usernames []string) []string {
 	current := make(map[string]struct{}, len(usernames))
 
 	for _, username := range usernames {
 		current[username] = struct{}{}
 	}
 
-	for username := range c.missing {
-		if _, ok := current[username]; !ok {
-			delete(c.missing, username)
+	for _, username := range slices.Sorted(maps.Keys(c.missing)) {
+		if _, ok := current[username]; ok {
+			continue
 		}
+
+		if c.missing[username] >= missingUserRevokeChecks {
+			delete(c.missing, username)
+
+			continue
+		}
+
+		usernames = append(usernames, username)
 	}
+
+	return usernames
 }
 
 func (c *MissingUserCollector) check(ctx context.Context, usernames []string) (missing []string, found int, err error) {

@@ -81,9 +81,9 @@ func TestUserSessionsLogoutPOST(t *testing.T) {
 
 			switch {
 			case tc.failRevoke:
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
+				mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), testUsername).Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
 			case tc.everywhere:
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
 			}
 
 			if tc.failSessions {

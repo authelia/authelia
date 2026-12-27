@@ -36,7 +36,8 @@ Each client manages its own session, which Authelia has no control over. These m
 End-User's session with Authelia ended, and each client decides how to act on that notification. Authelia makes a best
 effort attempt to notify every client which participated in a session, but a client may be unreachable, may not support
 any of these mechanisms, or may not end its own session when notified. Access Tokens and ID Tokens which were already
-issued are not revoked by a logout and remain valid until they expire.
+issued are not revoked by a logout and remain valid until they expire, except that
+[signing out everywhere](#sign-out-everywhere) also revokes the Access Tokens.
 {{< /callout >}}
 
 ## Sessions
@@ -96,12 +97,12 @@ password.
 
 Authelia also checks every 5 minutes whether each user with an OpenID Connect session or a usable refresh token still
 exists in the authentication backend, where a user who is disabled is treated as not existing. The sessions of a user are
-ended the first time they don't exist, and the refresh tokens granted with the `offline_access` scope are revoked once
-they haven't existed for 3 checks in a row. Refresh tokens are always refused while the user doesn't exist, however once
-revoked they also can't be used if the user is enabled again. A failure to reach the authentication backend is never
-treated as a user not existing, and when 3 or more users don't exist and none do the refresh tokens are retained, as
-this is more likely to be a problem with the configuration of the authentication backend. The checks aren't performed
-when the [refresh_interval](../../configuration/first-factor/introduction.md#refresh_interval) is `disable`.
+ended the first time they don't exist, and their Access Tokens and the refresh tokens granted with the `offline_access`
+scope are revoked once they haven't existed for 3 checks in a row. Refresh tokens are always refused while the user
+doesn't exist, however once revoked they also can't be used if the user is enabled again. A failure to reach the
+authentication backend is never treated as a user not existing, and when 3 or more users don't exist and none do these
+tokens are retained, as this is more likely to be a problem with the configuration of the authentication backend. The
+checks aren't performed when the [refresh_interval](../../configuration/first-factor/introduction.md#refresh_interval) is `disable`.
 
 As a session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
@@ -116,16 +117,20 @@ remain valid until they expire.
 
 The End-User can choose to sign out everywhere in the settings, either when they change their password or when they sign
 out their other sessions. In addition to ending their other sessions, this revokes all of their refresh tokens including
-those granted with the `offline_access` scope, and then signs them out in their browser which performs the
-[Front-Channel Logout](#front-channel-logout) for the session they're using.
+those granted with the `offline_access` scope and all of their Access Tokens, and then signs them out in their browser
+which performs the [Front-Channel Logout](#front-channel-logout) for the session they're using.
+
+A revoked Access Token is refused by Authelia, including by the introspection and userinfo endpoints. A Resource Server
+which validates a [JWT Access Token](../../configuration/identity-providers/openid-connect/clients.md#access_token_signed_response_alg)
+itself rather than introspecting it can't determine that it was revoked, and may accept it until it expires.
 
 An End-User who resets their password and has no second factor method is treated in the same way, i.e. all of their
-refresh tokens are revoked in addition to ending their other sessions. The refresh tokens granted with the
-`offline_access` scope of an End-User who has a second factor method are retained, as a reset only proves access to
-their mailbox. They're offered to sign in and sign out everywhere instead.
+refresh tokens and Access Tokens are revoked in addition to ending their other sessions. The Access Tokens and the
+refresh tokens granted with the `offline_access` scope of an End-User who has a second factor method are retained, as a
+reset only proves access to their mailbox. They're offered to sign in and sign out everywhere instead.
 
 An administrator who signs out a user, or changes their password, always ends all of their sessions, and can also choose
-to sign the user out everywhere, which revokes all of their refresh tokens in the same way.
+to sign the user out everywhere, which revokes all of their refresh tokens and Access Tokens in the same way.
 
 ## RP-Initiated Logout
 

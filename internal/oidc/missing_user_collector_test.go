@@ -67,7 +67,7 @@ func TestMissingUserCollector(t *testing.T) {
 	}
 
 	revoke := func(storage *mocks.MockStorage, username string) *gomock.Call {
-		return storage.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), username)
+		return storage.EXPECT().RevokeOAuth2TokenSessionsByUsername(gomock.Any(), username)
 	}
 
 	t.Run("ShouldDoNothingWhenEveryUserIsFound", func(t *testing.T) {
@@ -136,19 +136,73 @@ func TestMissingUserCollector(t *testing.T) {
 		}
 	})
 
-	t.Run("ShouldStartAgainWhenTheUserHadNothingToEnd", func(t *testing.T) {
+	t.Run("ShouldRevokeAccessTokensWhenTheUserHasNothingElseToEnd", func(t *testing.T) {
 		storage, backend, collector := setup(t)
 		backend.errs["john"] = missing
 
-		for _, usernames := range [][]string{{"james", "john"}, {"james", "john"}, {"james"}, {"james", "john"}} {
+		// Ending the sessions of the user in the first check means the storage no longer returns them.
+		for i, usernames := range [][]string{{"james", "john"}, {"james"}, {"james"}, {"james"}} {
 			list(storage, usernames...)
 
-			if len(usernames) == 2 {
+			if i < 3 {
 				none(storage, "john")
+			}
+
+			if i == 2 {
+				revoke(storage, "john").Return(nil)
 			}
 
 			require.NoError(t, collector.Collect(t.Context()))
 		}
+
+		assert.Equal(t, []string{"john", "john", "john"}, backend.destroyed)
+	})
+
+	t.Run("ShouldStopCheckingAUserWithNothingElseToEndWhenFound", func(t *testing.T) {
+		storage, backend, collector := setup(t)
+
+		for i, err := range []error{missing, nil, missing} {
+			backend.errs["john"] = err
+
+			if i == 0 {
+				list(storage, usernames...)
+				none(storage, "john")
+			} else {
+				list(storage, "james")
+			}
+
+			require.NoError(t, collector.Collect(t.Context()))
+		}
+
+		assert.Equal(t, []string{"john"}, backend.destroyed)
+	})
+
+	t.Run("ShouldStopCheckingUsersWithNothingElseToEndWhenNoUserIsFound", func(t *testing.T) {
+		storage, backend, collector := setup(t)
+
+		all := []string{"a", "b", "c"}
+
+		for _, username := range all {
+			backend.errs[username] = missing
+		}
+
+		for i := range 5 {
+			if i == 0 {
+				list(storage, all...)
+			} else {
+				list(storage)
+			}
+
+			if i < 3 {
+				for _, username := range all {
+					none(storage, username)
+				}
+			}
+
+			require.NoError(t, collector.Collect(t.Context()))
+		}
+
+		assert.Len(t, backend.destroyed, 9)
 	})
 
 	t.Run("ShouldNeitherCountNorResetWhenTheBackendFails", func(t *testing.T) {
@@ -217,7 +271,7 @@ func TestMissingUserCollector(t *testing.T) {
 			switch i {
 			case 2:
 				revoke(storage, "john").Return(refused)
-				require.EqualError(t, collector.Collect(t.Context()), "error revoking the refresh tokens of missing user 'john': connection refused")
+				require.EqualError(t, collector.Collect(t.Context()), "error revoking the tokens of missing user 'john': connection refused")
 
 				continue
 			case 3:

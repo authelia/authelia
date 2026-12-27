@@ -263,8 +263,8 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 // authentication to end them from the settings. A reset only proves access to the mailbox of the user, so ending them
 // regardless would let somebody with nothing else sign the user out in spite of that requirement.
 //
-// The refresh tokens granted offline access are only revoked when the user has no second factor method, otherwise the
-// user must ask for it after they sign in. The value of revoked is false when they were retained.
+// The access tokens and the refresh tokens granted offline access are only revoked when the user has no second factor
+// method, otherwise the user must ask for it after they sign in. The value of revoked is false when they were retained.
 func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string) (complete, revoked bool) {
 	required, err := middlewares.IsElevationSecondFactorRequired(ctx, username)
 
@@ -285,7 +285,7 @@ func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID 
 }
 
 func handleResetPasswordRevokeOffline(ctx *middlewares.AutheliaCtx, username string) (revoke bool) {
-	// There are no refresh tokens to retain without OpenID Connect 1.0, and when the elevated session option is enabled
+	// There are no tokens to retain without OpenID Connect 1.0, and when the elevated session option is enabled
 	// it's already been determined that the user has no second factor method.
 	if ctx.Configuration.IdentityProviders.OIDC == nil || ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor {
 		return true
@@ -293,7 +293,7 @@ func handleResetPasswordRevokeOffline(ctx *middlewares.AutheliaCtx, username str
 
 	info, err := ctx.Providers.StorageProvider.LoadUserInfo(ctx, username)
 	if err != nil {
-		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if the user has a second factor method after the password reset, the refresh tokens granted offline access were not revoked")
+		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if the user has a second factor method after the password reset, the access tokens and the refresh tokens granted offline access were not revoked")
 
 		return false
 	}
