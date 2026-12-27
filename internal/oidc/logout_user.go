@@ -17,6 +17,9 @@ type EndSessionStorage interface {
 	RevokeOAuth2RefreshTokenSessionsBySessionID(ctx context.Context, sid string) (err error)
 }
 
+// UserLogoutAttempts is how many times each change is attempted when nothing else attempts it again soon.
+const UserLogoutAttempts = 3
+
 // UserLogoutStorage is the storage needed to end every OpenID Connect session of a user.
 type UserLogoutStorage interface {
 	EndSessionStorage

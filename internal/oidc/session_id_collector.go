@@ -151,7 +151,7 @@ func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OA
 	}
 
 	for _, record := range candidates {
-		endedSessions, failures := EndSession(ctx, c.storage, record.Issuer, record.PublicID, newLogoutCollectorSchedule(c.config, c.clock.Now()), 1)
+		endedSessions, failures := EndSession(ctx, c.storage, record.Issuer, record.PublicID, NewLogoutCollectorSchedule(c.config, c.clock.Now()), 1)
 
 		*errs = append(*errs, failures...)
 

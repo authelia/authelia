@@ -198,7 +198,7 @@ func (c *MissingUserCollector) end(ctx context.Context, username string, scope L
 		OpenIDConnect: true,
 		Attempts:      1,
 		Schedule: func() model.OAuth2SessionLogoutTaskSchedule {
-			return newLogoutCollectorSchedule(c.config, c.clock.Now())
+			return NewLogoutCollectorSchedule(c.config, c.clock.Now())
 		},
 	}
 

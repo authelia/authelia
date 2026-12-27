@@ -43,11 +43,12 @@ func NewLogoutRevokeSchedule(config *schema.IdentityProvidersOpenIDConnect, now 
 	}
 }
 
-func newLogoutCollectorSchedule(config *schema.IdentityProvidersOpenIDConnect, now time.Time) (schedule model.OAuth2SessionLogoutTaskSchedule) {
+// NewLogoutCollectorSchedule returns the schedule of the OpenID Connect sessions which ended at the time when nothing
+// delivers their Logout Tokens straight away, so the LogoutTaskCollector performs the first attempt as soon as it runs.
+func NewLogoutCollectorSchedule(config *schema.IdentityProvidersOpenIDConnect, now time.Time) (schedule model.OAuth2SessionLogoutTaskSchedule) {
 	schedule = NewLogoutRevokeSchedule(config, now)
 	schedule.BackChannel = NewLogoutBackChannelSchedule(now)
 
-	// Nothing delivers these when the session ends, so they're due immediately.
 	schedule.BackChannel.NextAttemptAt = now
 
 	return schedule

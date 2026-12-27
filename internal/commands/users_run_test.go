@@ -7,6 +7,7 @@ package commands
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,9 +30,11 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/cache"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -2652,6 +2656,8 @@ func TestUsersDeleteRunE(t *testing.T) {
 			ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
 			defer ctrl.Finish()
 
+			ctx.providers.Session = &fakeSessionProvider{}
+
 			if tc.ctxSetup != nil {
 				tc.ctxSetup(ctx)
 			}
@@ -2700,6 +2706,176 @@ func TestUsersDeleteRunE(t *testing.T) {
 			}
 		})
 	}
+}
+
+type fakeSessionProvider struct {
+	session.Provider
+
+	destroyed []string
+	err       error
+}
+
+func (p *fakeSessionProvider) DestroyByUsername(_ context.Context, username string, _ ...string) (err error) {
+	p.destroyed = append(p.destroyed, username)
+
+	return p.err
+}
+
+func TestUsersDeleteRunEShouldEndSessions(t *testing.T) {
+	const (
+		domain = "example.com"
+		issuer = "https://auth.example.com"
+	)
+
+	john := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}
+
+	testCases := []struct {
+		name      string
+		storage   string
+		oidc      bool
+		remaining map[string]int
+		tasks     int
+		log       string
+	}{
+		{"ShouldEndSessionsAndOpenIDConnectSessions", schema.SessionStorageInternal, true, map[string]int{"john": 0, "fred": 1}, 1, ""},
+		{"ShouldOnlyEndSessionsWithoutOpenIDConnect", schema.SessionStorageInternal, false, map[string]int{"john": 0, "fred": 1}, 0, ""},
+		{"ShouldWarnWhenSessionsAreInTheMemoryOfTheServer", schema.SessionStorageCache, true, map[string]int{"john": 1, "fred": 1}, 1, usersSessionMemoryWarning + "\n"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, ctrl, userProvider, _ := newTestUsersCmdCtx(t)
+			defer ctrl.Finish()
+
+			store := newTestSQLiteStore(t)
+
+			defer func() {
+				_ = store.Close()
+			}()
+
+			ctx.providers.StorageProvider = &unclosableStorage{Provider: store}
+			ctx.config.Session = schema.Session{
+				Storage: tc.storage,
+				Secret:  "a-session-secret-for-tests",
+				Cookies: []schema.SessionCookie{{Domain: domain}},
+			}
+
+			if tc.oidc {
+				ctx.config.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{}
+			}
+
+			// The sessions are saved the same way as the running server does, with the providers it would have.
+			server := NewCmdCtx()
+
+			server.config = ctx.config
+			server.providers.StorageProvider = store
+			server.providers.Cache = cache.NewMemory()
+
+			require.NoError(t, server.providers.Finalize(server))
+
+			strategy, err := server.providers.Session.GetStrategy(domain)
+			require.NoError(t, err)
+
+			repository, sector := storage.NewSessionRepository(store), strategy.GetIssuer()
+
+			for username := range tc.remaining {
+				subject := uuid.Must(uuid.NewRandom())
+
+				require.NoError(t, repository.Save(t.Context(), sector, username+"-id", username+"-pid", username, time.Hour, []byte("data")))
+				require.NoError(t, store.SaveUserOpaqueIdentifier(t.Context(), model.UserOpaqueIdentifier{Service: "openid", Username: username, Identifier: subject}))
+
+				record, err := store.GetOrCreateOAuth2SessionID(t.Context(), sector, "", username+"-pid")
+				require.NoError(t, err)
+				require.NoError(t, store.SaveOAuth2SessionIDClient(t.Context(), sector, issuer, username+"-pid", record.SessionID.String(), "client", subject.String()))
+			}
+
+			userProvider.EXPECT().GetUser("john").Return(john, nil)
+			userProvider.EXPECT().DeleteUser("john").Return(nil)
+			userProvider.EXPECT().Close().Return(nil)
+
+			cmd, _, stderr := newTestCmd(t)
+
+			cmd.Flags().Bool(cmdFlagNameForce, true, "")
+
+			require.NoError(t, ctx.UsersDeleteRunE()(cmd, []string{"john"}))
+
+			assert.Equal(t, tc.log, stderr.String())
+
+			for username, expected := range tc.remaining {
+				ids, err := repository.GetIDsByUsername(t.Context(), sector, username)
+				require.NoError(t, err)
+				assert.Len(t, ids, expected, username)
+			}
+
+			// The Logout Token is due immediately as the running server is what delivers it.
+			tasks, err := store.LoadOAuth2SessionLogoutTasksDue(t.Context(), time.Now(), 10)
+			require.NoError(t, err)
+
+			backchannel := 0
+
+			for _, task := range tasks {
+				if task.Kind == model.OAuth2SessionLogoutTaskKindBackChannel {
+					backchannel++
+				}
+			}
+
+			assert.Equal(t, tc.tasks, backchannel)
+		})
+	}
+}
+
+type unclosableStorage struct {
+	storage.Provider
+}
+
+func (s *unclosableStorage) Close() (err error) {
+	return nil
+}
+
+func TestUsersDeleteRunEShouldNotDeleteUserWhenSessionsCanNotBeReached(t *testing.T) {
+	ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
+	defer ctrl.Finish()
+
+	expectCheckSchemaSuccess(storageProvider)
+	storageProvider.EXPECT().LoadHMACKey(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errors.New("no key"))
+	storageProvider.EXPECT().Close().Return(nil)
+	userProvider.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+	userProvider.EXPECT().Close().Return(nil)
+
+	cmd, _, _ := newTestCmd(t)
+
+	cmd.Flags().Bool(cmdFlagNameForce, true, "")
+
+	assert.EqualError(t, ctx.UsersDeleteRunE()(cmd, []string{"john"}), "error occurred initializing the session provider: no key")
+}
+
+func TestUsersLogoutDeletedShouldReturnErrors(t *testing.T) {
+	ctx, ctrl, _, storageProvider := newTestUsersCmdCtx(t)
+	defer ctrl.Finish()
+
+	provider := &fakeSessionProvider{err: errors.New("sessions down")}
+
+	ctx.providers.Session = provider
+	ctx.config.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{}
+
+	storageProvider.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").Return(nil, errors.New("storage down")).AnyTimes()
+
+	err := ctx.usersLogoutDeleted("john")
+
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "error ending the sessions: sessions down\nerror ending the OpenID Connect sessions: ")
+	assert.ErrorContains(t, err, "storage down")
+	assert.Equal(t, []string{"john"}, provider.destroyed)
+}
+
+func TestConfigValidateSessionRunE(t *testing.T) {
+	ctx, ctrl, _, _ := newTestUsersCmdCtx(t)
+	defer ctrl.Finish()
+
+	ctx.config.Session = schema.Session{Secret: "secret", Storage: "nowhere"}
+
+	assert.ErrorContains(t, ctx.ConfigValidateSessionRunE(nil, nil), "storage")
+	assert.Error(t, ctx.ConfigValidateSessionRunE(nil, nil))
 }
 
 func TestUsersGroupsListRunE(t *testing.T) {

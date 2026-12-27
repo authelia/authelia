@@ -72,8 +72,11 @@ only ends the session for the domain you sign out of, and counts the others as o
 A user who is only signed out can sign in again straight away. To prevent it, change their password as well or disable
 them.
 
-Deleting a user with the command line also ends offline access straight away, but their browsers and devices are signed
-out in the same way as a [disabled user](#disabled-and-removed-users).
+Deleting a user with the command line does the same, and applications are asked to sign the user out within a minute. The
+exception is when the sessions are stored in the memory of Authelia, which is when
+[storage](../../configuration/session/introduction.md#storage) is `cache` and no cache is configured. The command line
+can't reach those, so it ends offline access straight away, and the user's browsers and devices are signed out in the same
+way as a [disabled user](#disabled-and-removed-users).
 
 ### Ending Automatically
 

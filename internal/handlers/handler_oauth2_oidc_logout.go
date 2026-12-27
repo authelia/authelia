@@ -14,6 +14,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
@@ -162,7 +163,7 @@ func oidcLogoutRevoke(ctx *middlewares.AutheliaCtx, sid string, recorded bool) {
 	}
 }
 
-const oidcLogoutEndAttempts = 3
+const oidcLogoutEndAttempts = oidc.UserLogoutAttempts
 
 var (
 	errLogoutHintAnotherSession = errors.New("the 'id_token_hint' identifies a session other than the one which is logged in")

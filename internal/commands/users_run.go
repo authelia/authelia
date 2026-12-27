@@ -25,9 +25,11 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/configuration/validator"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -73,6 +75,23 @@ func (ctx *CmdCtx) ConfigValidateUserBackendRunE(_ *cobra.Command, _ []string) (
 	if !ctx.config.Administration.IsUserManagementEnabled() {
 		validator.ValidateAuthenticationBackendUserManagement(ctx.config, ctx.cconfig.validator)
 	}
+
+	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
+		return usersJoinErrors(errs)
+	}
+
+	return nil
+}
+
+// ConfigValidateSessionRunE validates the config of the sessions and the cache they may be stored in.
+func (ctx *CmdCtx) ConfigValidateSessionRunE(_ *cobra.Command, _ []string) (err error) {
+	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
+		return usersJoinErrors(errs)
+	}
+
+	validator.ValidateSession(ctx.config, ctx.cconfig.validator)
+
+	validator.ValidateCache(ctx.config, ctx.cconfig.validator)
 
 	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
 		return usersJoinErrors(errs)
@@ -127,6 +146,61 @@ func (ctx *CmdCtx) usersCloseProviders(err error) error {
 
 	if len(errs) == 1 {
 		return err
+	}
+
+	return errors.Join(errs...)
+}
+
+// usersLoadSessionProvider loads the session provider, which must be done after the storage schema has been checked. The
+// sessions of the server can't be reached when they're stored in its memory, in which case it ends them itself.
+func (ctx *CmdCtx) usersLoadSessionProvider(cmd *cobra.Command) (err error) {
+	if ctx.providers.Session != nil {
+		return nil
+	}
+
+	if ctx.config.Session.Storage == schema.SessionStorageCache {
+		ctx.providers.Cache = middlewares.NewCacheProvider(ctx.config, ctx.trusted)
+
+		if err = ctx.providers.Cache.StartupCheck(); err != nil {
+			return fmt.Errorf("error occurred initializing the cache: %w", err)
+		}
+
+		if ctx.config.Cache.Redis == nil && ctx.config.Cache.RedisSentinel == nil && ctx.config.Cache.RedisCluster == nil {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), usersSessionMemoryWarning)
+		}
+	}
+
+	if err = ctx.providers.Finalize(ctx); err != nil {
+		return fmt.Errorf("error occurred initializing the session provider: %w", err)
+	}
+
+	return nil
+}
+
+func (ctx *CmdCtx) usersLogoutDeleted(username string) (err error) {
+	config := ctx.config.IdentityProviders.OIDC
+
+	logout := &oidc.UserLogout{
+		Storage:       ctx.providers.StorageProvider,
+		Sessions:      ctx.providers.Session,
+		OpenIDConnect: config != nil,
+		Attempts:      oidc.UserLogoutAttempts,
+		Schedule: func() model.OAuth2SessionLogoutTaskSchedule {
+			return oidc.NewLogoutCollectorSchedule(config, ctx.GetClock().Now())
+		},
+	}
+
+	result := logout.End(ctx, username, oidc.NewLogoutScope(oidc.LogoutEventUserDeleted, oidc.LogoutFacts{}))
+
+	var errs []error
+
+	if result.Sessions != nil {
+		errs = append(errs, fmt.Errorf("error ending the sessions: %w", result.Sessions))
+	}
+
+	// The online refresh tokens which couldn't be revoked are revoked with the data of the user.
+	if !result.CompleteOpenIDConnect() {
+		errs = append(errs, fmt.Errorf("error ending the OpenID Connect sessions: %w", errors.Join(result.OpenIDConnect...)))
 	}
 
 	return errors.Join(errs...)
@@ -521,6 +595,8 @@ func attributeFieldLabel(field string) string {
 }
 
 const usersFileWatchDisabledWarning = "Warning: authentication_backend.file.watch is disabled, a running Authelia server will not see this change until it is restarted"
+
+const usersSessionMemoryWarning = "Warning: the sessions are stored in the memory of the running Authelia server, it will end the sessions of the user once it determines they no longer exist"
 
 func (ctx *CmdCtx) usersWarnFileWatchDisabled(cmd *cobra.Command) {
 	if ctx.config.AuthenticationBackend.File == nil || ctx.config.AuthenticationBackend.File.Watch {
@@ -1124,6 +1200,11 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 
 		username = details.Username
 
+		// This is done before the user is deleted, as nothing is changed when the sessions can't be reached.
+		if err = ctx.usersLoadSessionProvider(cmd); err != nil {
+			return err
+		}
+
 		if err = ctx.usersConfirmDeletion(cmd, fmt.Sprintf("This will delete the user '%s' from the authentication backend and all data stored for them, this is not reversible, type '%s' and press return to continue: ", username, usersDeleteConfirmation), fmt.Sprintf("cancelling deletion of user '%s' as it was not confirmed", username)); err != nil {
 			return err
 		}
@@ -1136,7 +1217,10 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 
 		ctx.usersWarnFileWatchDisabled(cmd)
 
-		if err = storage.DeleteUserData(ctx, ctx.providers.StorageProvider, username, model.NullIP{}); err != nil {
+		if err = errors.Join(
+			ctx.usersLogoutDeleted(username),
+			storage.DeleteUserData(ctx, ctx.providers.StorageProvider, username, model.NullIP{}),
+		); err != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting data for user '%s': %v\n", username, err)
 
 			return err
