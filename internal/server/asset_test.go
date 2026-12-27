@@ -7,11 +7,14 @@ package server
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"mime"
 	"net"
 	"path"
+	"regexp"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -818,4 +821,28 @@ func decompressAsset(t *testing.T, encoding, data []byte) (decompressed []byte) 
 	require.NoError(t, err)
 
 	return decompressed
+}
+
+func TestLocalesShouldDescribeSigningOutConsistently(t *testing.T) {
+	// The name of the specification is not an action the user can take.
+	exceptions := []string{"Front-Channel Logout"}
+
+	re := regexp.MustCompile(`(?i)\blog(ging|ged)?[ -]?out\b`)
+
+	for _, namespace := range []string{"portal", "settings"} {
+		t.Run(namespace, func(t *testing.T) {
+			data, err := locales.ReadFile("locales/en/" + namespace + ".json")
+			require.NoError(t, err)
+
+			values := map[string]any{}
+
+			require.NoError(t, json.Unmarshal(data, &values))
+
+			for key, value := range values {
+				if text, ok := value.(string); ok && !slices.Contains(exceptions, key) {
+					assert.NotRegexp(t, re, text)
+				}
+			}
+		})
+	}
 }
