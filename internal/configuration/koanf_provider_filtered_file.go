@@ -237,15 +237,7 @@ func loadValuesFile(path string) (values map[string]any, err error) {
 	case utils.ExtYML, utils.ExtYAML:
 		err = yaml.Unmarshal(data, &raw)
 	case utils.ExtJSON:
-		// The decoder is required to retain the precision of the numbers, but it accepts JSON which must be rejected.
-		if err = utils.UnmarshalJSON(data, new(any)); err != nil {
-			break
-		}
-
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.UseNumber()
-
-		err = decoder.Decode(&raw)
+		err = utils.UnmarshalJSON(data, &raw, utils.WithJSONNumbers())
 
 		if m, ok := raw.(map[string]any); ok {
 			delete(m, "$schema")
