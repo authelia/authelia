@@ -5229,6 +5229,13 @@ components:
               format: uri
               examples:
                 - 'https://app.{{ .Domain | default "example.com" }}/logged-out?state=oV84Vsy7wyCgRk2h4aZBmXZq4q3g2f'
+            otherDomains:
+              description: >
+                True when the user was signed in and there are other session cookie domains configured, which the user
+                may still be signed in to as each has a session of its own. Omitted otherwise.
+              type: boolean
+              examples:
+                - true
             frontChannelLogoutURIs:
               description: >
                 The OpenID Connect Front-Channel Logout 1.0 URIs of the clients which participated in the ended

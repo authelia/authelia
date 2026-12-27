@@ -89,6 +89,9 @@ function index(search: Record<string, string>) {
     return { reloadDocument: true, search, to: "/" };
 }
 
+const otherDomainsText =
+    "You may still be signed in to applications on other domains, where you have to sign out separately.";
+
 async function advance(ms: number) {
     await act(async () => {
         await vi.advanceTimersByTimeAsync(ms);
@@ -816,6 +819,27 @@ describe("front-channel logout", () => {
         expect(mocks.navigate).toHaveBeenCalledWith(index({}));
     });
 
+    it("leaves time to read about the other domains once the frames have loaded", async () => {
+        vi.useFakeTimers();
+
+        signOutMock.mockResolvedValue({ frontChannelLogoutURIs: uris, otherDomains: true, safeTargetURL: false });
+
+        render(<SignOut />);
+        await advance(0);
+
+        for (const frame of frames()) {
+            fireEvent.load(frame);
+        }
+
+        await advance(4000);
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        await advance(1000);
+
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
+    });
+
     it("renders a frame for each of duplicate uris", async () => {
         signOutMock.mockResolvedValue({
             frontChannelLogoutURIs: [uris[0], uris[0]],
@@ -825,5 +849,36 @@ describe("front-channel logout", () => {
         render(<SignOut />);
 
         await waitFor(() => expect(frames()).toHaveLength(2));
+    });
+});
+
+describe("other domains", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("explains the user may be signed in to them and leaves time to read it", async () => {
+        signOutMock.mockResolvedValue({ otherDomains: true, safeTargetURL: false });
+
+        render(<SignOut />);
+        await advance(2000);
+
+        expect(screen.getByText(otherDomainsText)).toBeInTheDocument();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        await advance(2000);
+
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
+    });
+
+    it("isn't mentioned when there are none", async () => {
+        render(<SignOut />);
+        await advance(0);
+
+        expect(screen.queryByText(otherDomainsText)).not.toBeInTheDocument();
     });
 });

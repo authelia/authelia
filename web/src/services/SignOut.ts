@@ -7,7 +7,8 @@ import { LogoutPath } from "@services/Api";
 import { DeleteWithOptionalResponse, Get, PostWithOptionalResponse } from "@services/Client";
 
 export type SignOutResponse =
-    { frontChannelLogoutURIs?: string[]; redirectURL?: string; safeTargetURL: boolean } | undefined;
+    | { frontChannelLogoutURIs?: string[]; otherDomains?: boolean; redirectURL?: string; safeTargetURL: boolean }
+    | undefined;
 
 export type SignOutBody = {
     confirmed?: boolean;

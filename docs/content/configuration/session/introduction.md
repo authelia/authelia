@@ -142,6 +142,11 @@ The list of specific cookie domains that Authelia is configured to handle. Domai
 automatically be denied by Authelia. The list allows administrators to define multiple session cookie domain
 configurations with individual settings.
 
+Each cookie domain has a session of its own, so a user signs in to each of them separately and logging out only ends the
+session of the domain they log out of. The user is informed of this when they log out and more than one domain is
+configured. Signing out their other sessions in the settings, or changing their password, ends their sessions on every
+domain.
+
 #### domain
 
 {{< confkey type="string" required="yes" >}}

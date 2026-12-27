@@ -24,6 +24,9 @@ const FrontChannelLogoutTimeout = 5000;
 
 const StandardRedirectDelay = 2000;
 
+// Long enough to read that the user may still be signed in to the other domains.
+const OtherDomainsRedirectDelay = 4000;
+
 type Frame = { id: number; uri: string };
 
 type Status = "cancelled" | "checking" | "confirming" | "failed" | "signing-out";
@@ -55,6 +58,7 @@ const SignOut = function () {
     const [returnURL, setReturnURL] = useState<string>();
     const [mismatch, setMismatch] = useState(false);
     const [expired, setExpired] = useState(false);
+    const [otherDomains, setOtherDomains] = useState(false);
     const [redirect, setRedirect] = useState(false);
     const [target, setTarget] = useState<string>();
     const [frames, setFrames] = useState<Frame[]>([]);
@@ -147,6 +151,9 @@ const SignOut = function () {
                 }
 
                 const uris = res?.frontChannelLogoutURIs ?? [];
+                const delay = res?.otherDomains ? OtherDomainsRedirectDelay : StandardRedirectDelay;
+
+                setOtherDomains(res?.otherDomains === true);
 
                 setFrames(uris.map((uri, id) => ({ id, uri })));
 
@@ -154,7 +161,7 @@ const SignOut = function () {
                     () => {
                         setRedirect(true);
                     },
-                    uris.length > 0 ? FrontChannelLogoutTimeout : StandardRedirectDelay,
+                    uris.length > 0 ? FrontChannelLogoutTimeout : delay,
                 );
             } catch (err) {
                 if (axios.isCancel(err)) return;
@@ -172,7 +179,7 @@ const SignOut = function () {
         };
     }, [status, confirmed, rpInitiated, flowID, redirectionURL]);
 
-    const allLoaded = frames.length > 0 && loaded.size >= frames.length;
+    const allLoaded = !otherDomains && frames.length > 0 && loaded.size >= frames.length;
 
     useEffect(() => {
         if ((redirect || allLoaded) && !redirectedRef.current) {
@@ -294,6 +301,13 @@ const SignOut = function () {
     return (
         <MinimalLayout title={translate("Sign out")}>
             <p className="p-2">{translate("You're being signed out and redirected")}...</p>
+            {otherDomains ? (
+                <p className="p-2">
+                    {translate(
+                        "You may still be signed in to applications on other domains, where you have to sign out separately.",
+                    )}
+                </p>
+            ) : null}
             {frames.map((frame) => (
                 <iframe
                     key={frame.id}

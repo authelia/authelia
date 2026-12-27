@@ -290,7 +290,7 @@ func TestLogoutPOSTShouldDiscardAHintOfAnotherEndUser(t *testing.T) {
 
 	mock.StorageMock.EXPECT().EndOAuth2Session(gomock.Any(), issuer, userSession.PublicID, gomock.Any()).Return(nil, nil)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	assert.True(t, strings.HasPrefix(string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), "__Host-Http-authelia_session=;"))

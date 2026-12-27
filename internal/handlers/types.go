@@ -234,6 +234,10 @@ type bodyLogoutResponse struct {
 	SafeTargetURL          bool     `json:"safeTargetURL"`
 	RedirectURL            string   `json:"redirectURL,omitempty"`
 	FrontChannelLogoutURIs []string `json:"frontChannelLogoutURIs,omitempty"`
+
+	// OtherDomains is true when the user was logged in and there are other session cookie domains, which each have a
+	// session of their own that a logout doesn't end.
+	OtherDomains bool `json:"otherDomains,omitzero"`
 }
 
 type bodyLogoutPendingResponse struct {

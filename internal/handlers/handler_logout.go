@@ -168,6 +168,7 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 		logoutLog(ctx, &userSession, logout, ended)
 
 		responseBody.FrontChannelLogoutURIs = oidcFrontChannelLogoutURIs(ctx, ended)
+		responseBody.OtherDomains = logoutOtherDomains(ctx, &userSession)
 	}
 
 	var redirectionURL *url.URL
@@ -186,6 +187,11 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 		ctx.GetLogger().WithError(err).Error("Error occurred setting the logout response body")
 		ctx.SetJSONError(messageOperationFailed)
 	}
+}
+
+// logoutOtherDomains returns true when the user may still be logged in to another session cookie domain.
+func logoutOtherDomains(ctx *middlewares.AutheliaCtx, userSession *session.UserSession) bool {
+	return oidcLogoutAuthenticated(userSession) && len(ctx.Configuration.Session.Cookies) > 1
 }
 
 // logoutLog records that the user logged out, what requested it, and how many clients participated in the OpenID Connect
