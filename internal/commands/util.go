@@ -5,6 +5,7 @@
 package commands
 
 import (
+	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
@@ -511,7 +512,7 @@ type jsonEncoder struct {
 }
 
 func (e *jsonEncoder) Encode(v any) (err error) {
-	return utils.WriteJSON(e.w, v)
+	return utils.WriteJSON(e.w, v, jsontext.AllowInvalidUTF8(true))
 }
 
 func importFile(filename string, data []byte, out any) (err error) {
@@ -587,7 +588,7 @@ func exportYAMLFileWriteJSONSchema(w io.StringWriter, name string) (err error) {
 func exportJSONFileInjectJSONSchema(name string, v any) (out any, err error) {
 	var data []byte
 
-	if data, err = jsonv2.Marshal(v); err != nil {
+	if data, err = jsonv2.Marshal(v, jsontext.AllowInvalidUTF8(true)); err != nil {
 		return nil, fmt.Errorf("failed to marshal payload while injecting $schema: %w", err)
 	}
 

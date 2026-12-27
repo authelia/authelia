@@ -433,7 +433,7 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 
 			var m map[string]any
 
-			if raw, err = jsonv2.Marshal(&users[i]); err == nil {
+			if raw, err = jsonv2.Marshal(&users[i], jsontext.AllowInvalidUTF8(true)); err == nil {
 				err = jsonv2.Unmarshal(raw, &m, utils.WithJSONNumbers())
 			}
 
@@ -1169,7 +1169,7 @@ func (ctx *CmdCtx) UsersGroupsListRunE() func(cmd *cobra.Command, args []string)
 
 		switch format {
 		case cmdFlagValueFormatJSON:
-			return utils.WriteJSON(cmd.OutOrStdout(), groups, jsontext.WithIndent("  "))
+			return utils.WriteJSON(cmd.OutOrStdout(), groups, jsontext.WithIndent("  "), jsontext.AllowInvalidUTF8(true))
 		default:
 			return utils.RenderTable(cmd.OutOrStdout(), []string{"Group"}, func() [][]string {
 				rows := make([][]string, len(groups))

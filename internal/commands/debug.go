@@ -316,15 +316,15 @@ func runDebugOIDCClaims(ctx context.Context, w io.Writer, flags *pflag.FlagSet, 
 	_, _ = fmt.Fprintf(w, "Results:\n\n")
 	_, _ = fmt.Fprintf(w, "\tID Token:\n\t\t")
 
-	indent := jsonv2.JoinOptions(jsontext.WithIndentPrefix("\t\t"), jsontext.WithIndent("  "))
+	opts := jsonv2.JoinOptions(jsontext.WithIndentPrefix("\t\t"), jsontext.WithIndent("  "), jsontext.AllowInvalidUTF8(true))
 
-	if err = utils.WriteJSON(w, idtoken, indent); err != nil {
+	if err = utils.WriteJSON(w, idtoken, opts); err != nil {
 		return fmt.Errorf("error occurred encoding ID Token claims: %w", err)
 	}
 
 	_, _ = fmt.Fprintf(w, "\n\tUser Information:\n\t\t")
 
-	if err = utils.WriteJSON(w, userinfo, indent); err != nil {
+	if err = utils.WriteJSON(w, userinfo, opts); err != nil {
 		return fmt.Errorf("error occurred encoding User Information claims: %w", err)
 	}
 

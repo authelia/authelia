@@ -788,6 +788,19 @@ func TestAllUsersInfoGET(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldReplaceInvalidUTF8InAttributes",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{*authentication.NewUser("john", "").WithDisplayName("J\xffhn").WithExtra("site", "bad\xff").Build(), *authentication.NewUser("jane", "").Build()}, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Contains(t, string(mock.Ctx.Response.Body()), "\"display_name\":\"J\ufffdhn\"")
+				assert.Contains(t, string(mock.Ctx.Response.Body()), "\"site\":\"bad\ufffd\"")
+				assert.Contains(t, string(mock.Ctx.Response.Body()), `"username":"jane"`)
+			},
+		},
+		{
 			Name: "ShouldReturnEmptyListWhenThereAreNoUsers",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{}, nil)

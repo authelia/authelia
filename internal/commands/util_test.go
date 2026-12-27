@@ -841,7 +841,13 @@ func TestExportFileJSON(t *testing.T) {
 	credentials.WebAuthnCredentials[0].Transports = []string{}
 
 	assert.Equal(t, credentials, actual)
-	assert.Error(t, exportFile(path, map[string]string{"name": "bad\xff"}, ""))
+
+	require.NoError(t, exportFile(path, map[string]string{"name": "bad\xff"}, jsonSchemaNameExportsWebAuthn))
+
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(data), "\"name\":\"bad\ufffd\"")
 }
 
 func TestInjectJSONSchema(t *testing.T) {

@@ -1110,6 +1110,14 @@ func TestFormatUserOutput(t *testing.T) {
 			contains: []string{"Mid", "John Common", "Johnny", "male", "1990-01-02", "https://example.com/site", "https://example.com/pic.png", "Australia/Melbourne", "en-AU", "+61400000000", "123", "1 Main St", "Melbourne", "VIC", "3000", "AU"},
 		},
 		{
+			Name: "ShouldReplaceInvalidUTF8",
+			setup: func(users []authentication.UserDetailsExtended) {
+				users[0].Extra = map[string]any{"site": "bad\xff"}
+			},
+			format:   cmdFlagValueFormatJSON,
+			contains: []string{"\"site\": \"bad\ufffd\""},
+		},
+		{
 			Name: "ShouldRetainNumberPrecision",
 			setup: func(users []authentication.UserDetailsExtended) {
 				users[0].Extra = map[string]any{"id": int64(math.MaxInt64), "nested": map[string]any{"ids": []any{uint64(math.MaxUint64)}}}
