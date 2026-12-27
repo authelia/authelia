@@ -1145,8 +1145,8 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "207":
           description: >
-            Multi-Status. The password was changed but some of the sessions could not be ended or the refresh tokens
-            could not be revoked. Only returned when logout_everywhere is true. The status is OK and the code is
+            Multi-Status. The password was changed but some of the other sessions could not be ended, or the refresh
+            tokens could not be revoked when logout_everywhere is true. The status is OK and the code is
             password_change_logout_incomplete.
           content:
             application/json:

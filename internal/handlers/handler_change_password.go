@@ -126,7 +126,7 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 
 	handleChangePasswordNotify(ctx, username)
 
-	if requestBody.LogoutEverywhere && !complete {
+	if !complete {
 		ctx.SetStatusCode(http.StatusMultiStatus)
 		ctx.SetJSONWarning(messageIncompletePasswordChangeLogout)
 	}

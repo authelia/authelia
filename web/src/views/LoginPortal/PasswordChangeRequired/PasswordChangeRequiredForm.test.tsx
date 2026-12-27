@@ -8,11 +8,12 @@ import { beforeEach, expect, it, vi } from "vitest";
 import PasswordChangeRequiredForm from "@views/LoginPortal/PasswordChangeRequired/PasswordChangeRequiredForm";
 
 const createErrorNotification = vi.fn();
+const createWarnNotification = vi.fn();
 const postPasswordChange = vi.fn();
 const signOut = vi.fn();
 
 vi.mock("@contexts/NotificationsContext", () => ({
-    useNotifications: () => ({ createErrorNotification, createSuccessNotification: vi.fn() }),
+    useNotifications: () => ({ createErrorNotification, createSuccessNotification: vi.fn(), createWarnNotification }),
 }));
 
 vi.mock("@layouts/LoginLayout", () => ({
@@ -33,8 +34,9 @@ vi.mock("@hooks/SignOut", () => ({
 
 beforeEach(() => {
     createErrorNotification.mockReset();
+    createWarnNotification.mockReset();
     postPasswordChange.mockReset();
-    postPasswordChange.mockResolvedValue(undefined);
+    postPasswordChange.mockResolvedValue({});
     signOut.mockReset();
 });
 
@@ -65,6 +67,23 @@ it("changes the password and reports back", async () => {
 
     await waitFor(() => expect(postPasswordChange).toHaveBeenCalledWith("john", "temporary", "not-a-secret"));
     await waitFor(() => expect(onPasswordChanged).toHaveBeenCalled());
+});
+
+it("warns when the other sessions couldn't be signed out but completes the change", async () => {
+    postPasswordChange.mockResolvedValue({ warning: "password_change_logout_incomplete" });
+
+    const onPasswordChanged = renderForm();
+
+    type("old-password", "temporary");
+    type("new-password", "not-a-secret");
+    type("repeat-new-password", "not-a-secret");
+
+    fireEvent.click(document.getElementById("password-change-button") as HTMLElement);
+
+    await waitFor(() => expect(onPasswordChanged).toHaveBeenCalled());
+    expect(createWarnNotification).toHaveBeenCalledWith(
+        "The password has been changed but you may still be signed in on other devices",
+    );
 });
 
 it("refuses to submit when the new passwords differ", async () => {

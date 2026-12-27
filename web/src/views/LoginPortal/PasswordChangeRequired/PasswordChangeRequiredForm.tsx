@@ -28,7 +28,7 @@ export interface Props {
 
 const PasswordChangeRequiredForm = function (props: Props) {
     const { t: translate } = useTranslation();
-    const { createErrorNotification } = useNotifications();
+    const { createErrorNotification, createWarnNotification } = useNotifications();
     const signOut = useSignOut();
 
     const [oldPassword, setOldPassword] = useState("");
@@ -109,7 +109,13 @@ const PasswordChangeRequiredForm = function (props: Props) {
         setLoading(true);
 
         try {
-            await postPasswordChange(props.username, oldPassword, newPassword);
+            const { warning } = await postPasswordChange(props.username, oldPassword, newPassword);
+
+            if (warning) {
+                createWarnNotification(
+                    translate("The password has been changed but you may still be signed in on other devices"),
+                );
+            }
 
             setChanged(true);
             setLoading(false);
@@ -138,6 +144,7 @@ const PasswordChangeRequiredForm = function (props: Props) {
         captureFocus,
         changed,
         createErrorNotification,
+        createWarnNotification,
         loading,
         newPassword,
         oldPassword,

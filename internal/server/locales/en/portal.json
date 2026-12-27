@@ -115,6 +115,7 @@
 	"That external account is already linked": "That external account is already linked",
 	"The One-Time Code identifier was not provided": "The One-Time Code identifier was not provided",
 	"The One-Time Password might be wrong": "The One-Time Password might be wrong",
+	"The password has been changed but you may still be signed in on other devices": "The password has been changed but you may still be signed in on other devices",
 	"The password has been reset but you may still be signed in on other devices": "The password has been reset but you may still be signed in on other devices",
 	"The request is invalid": "The request is invalid",
 	"The Token was not provided": "The Token was not provided",

@@ -357,7 +357,11 @@ func TestChangePasswordPOST_ShouldDestroyTheOtherSessions(t *testing.T) {
 
 			ChangePasswordPOST(nil)(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			if tc.Failing {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+			} else {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			}
 
 			provider, err := mock.Ctx.GetSessionProvider()
 			require.NoError(t, err)
@@ -428,8 +432,9 @@ func TestChangePasswordPOST_ShouldLogoutTheOtherSessions(t *testing.T) {
 		{Name: "ShouldWarnWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", Everywhere: true, FailEnd: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
 		{Name: "ShouldSucceedWithoutOpenIDConnect", Everywhere: true, Disabled: true, Status: fasthttp.StatusOK},
 		{Name: "ShouldOnlyEndTheOtherSessionsUnlessRequested", Status: fasthttp.StatusOK, Delivered: 1},
-		{Name: "ShouldNotWarnUnlessRequestedWhenTheSessionsCanNotBeLoaded", FailLoad: true, Status: fasthttp.StatusOK},
-		{Name: "ShouldNotWarnUnlessRequestedWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", FailEnd: true, Status: fasthttp.StatusOK, Delivered: 1},
+		{Name: "ShouldWarnWithoutLogoutEverywhereWhenTheSessionsCanNotBeLoaded", FailLoad: true, Status: fasthttp.StatusMultiStatus, Body: incomplete},
+		{Name: "ShouldWarnWithoutLogoutEverywhereWhenTheOtherSessionsCanNotBeDestroyed", FailSessions: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
+		{Name: "ShouldWarnWithoutLogoutEverywhereWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", FailEnd: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
 		{Name: "ShouldSucceedUnlessRequestedWithoutOpenIDConnect", Disabled: true, Status: fasthttp.StatusOK},
 	}
 
