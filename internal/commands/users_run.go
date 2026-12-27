@@ -9,6 +9,8 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -433,7 +435,7 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 
 			var m map[string]any
 
-			if raw, err = json.Marshal(&users[i]); err == nil {
+			if raw, err = jsonv2.Marshal(&users[i]); err == nil {
 				decoder := json.NewDecoder(bytes.NewReader(raw))
 				decoder.UseNumber()
 
@@ -447,11 +449,7 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 			out[i] = utils.StripEmpty(m)
 		}
 
-		encoder := json.NewEncoder(w)
-		encoder.SetIndent("", "  ")
-		encoder.SetEscapeHTML(false)
-
-		if err = encoder.Encode(out); err != nil {
+		if err = utils.WriteJSON(w, out, jsontext.WithIndent("  ")); err != nil {
 			return fmt.Errorf("error occurred encoding users as JSON: %w", err)
 		}
 
@@ -1176,11 +1174,7 @@ func (ctx *CmdCtx) UsersGroupsListRunE() func(cmd *cobra.Command, args []string)
 
 		switch format {
 		case cmdFlagValueFormatJSON:
-			encoder := json.NewEncoder(cmd.OutOrStdout())
-			encoder.SetIndent("", "  ")
-			encoder.SetEscapeHTML(false)
-
-			return encoder.Encode(groups)
+			return utils.WriteJSON(cmd.OutOrStdout(), groups, jsontext.WithIndent("  "))
 		default:
 			return utils.RenderTable(cmd.OutOrStdout(), []string{"Group"}, func() [][]string {
 				rows := make([][]string, len(groups))

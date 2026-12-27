@@ -712,7 +712,7 @@ func TestUsersGetRunE(t *testing.T) {
 				up.EXPECT().GetUser("JOHN").Return(john(), nil)
 				sp.EXPECT().LoadUserInfoAndMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{Username: "john", Method: "totp", HasTOTP: true, LastLoggedIn: &loggedIn}, nil)
 			},
-			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"has_totp\": true,\n    \"last_logged_in\": \"2026-01-02T03:04:05Z\",\n    \"mail\": [\n      \"john@example.com\"\n    ],\n    \"method\": \"totp\",\n    \"username\": \"john\"\n  }\n]\n",
+			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"has_duo\": false,\n    \"has_totp\": true,\n    \"has_webauthn\": false,\n    \"last_logged_in\": \"2026-01-02T03:04:05Z\",\n    \"mail\": [\n      \"john@example.com\"\n    ],\n    \"method\": \"totp\",\n    \"username\": \"john\"\n  }\n]\n",
 		},
 		{
 			Name: "ShouldReturnMetadataError",
@@ -858,7 +858,7 @@ func TestUsersListRunE(t *testing.T) {
 				up.EXPECT().ListUsers().Return(users(), nil)
 				sp.EXPECT().LoadAllUserInfoAndMetadata(gomock.Any()).Return([]model.UserInfo{{Username: "harry", HasWebAuthn: true, UserCreatedAt: &created}}, nil)
 			},
-			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"username\": \"john\"\n  },\n  {\n    \"display_name\": \"Harry Potter\",\n    \"has_webauthn\": true,\n    \"user_created_at\": \"2026-01-02T03:04:05Z\",\n    \"username\": \"harry\"\n  }\n]\n",
+			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"has_duo\": false,\n    \"has_totp\": false,\n    \"has_webauthn\": false,\n    \"username\": \"john\"\n  },\n  {\n    \"display_name\": \"Harry Potter\",\n    \"has_duo\": false,\n    \"has_totp\": false,\n    \"has_webauthn\": true,\n    \"user_created_at\": \"2026-01-02T03:04:05Z\",\n    \"username\": \"harry\"\n  }\n]\n",
 		},
 		{
 			Name: "ShouldReturnMetadataError",
@@ -1017,6 +1017,7 @@ func TestFormatUserOutput(t *testing.T) {
 		format      string
 		contains    []string
 		notContains []string
+		errRegexp   string
 		expected    string
 		err         string
 	}{
@@ -1112,8 +1113,8 @@ func TestFormatUserOutput(t *testing.T) {
 			setup: func(users []authentication.UserDetailsExtended) {
 				users[0].Extra = map[string]any{"bad": make(chan int)}
 			},
-			format: cmdFlagValueFormatJSON,
-			err:    "error occurred encoding users as JSON: json: error calling MarshalJSONTo for type *authentication.UserDetailsExtended: json: unsupported type: chan int",
+			format:    cmdFlagValueFormatJSON,
+			errRegexp: `^error occurred encoding users as JSON: json: .+ within "/extra/bad"`,
 		},
 		{
 			Name:   "ShouldReturnErrorWhenWriterFailsWritingJSON",
@@ -1140,6 +1141,13 @@ func TestFormatUserOutput(t *testing.T) {
 			}
 
 			err := FormatUserOutput(writer, users, tc.fields, tc.format)
+
+			if tc.errRegexp != "" {
+				require.Error(t, err)
+				assert.Regexp(t, tc.errRegexp, err.Error())
+
+				return
+			}
 
 			if tc.err != "" {
 				assert.EqualError(t, err, tc.err)

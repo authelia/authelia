@@ -8,7 +8,8 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -315,17 +316,15 @@ func runDebugOIDCClaims(ctx context.Context, w io.Writer, flags *pflag.FlagSet, 
 	_, _ = fmt.Fprintf(w, "Results:\n\n")
 	_, _ = fmt.Fprintf(w, "\tID Token:\n\t\t")
 
-	encoder := json.NewEncoder(w)
-	encoder.SetIndent("\t\t", "  ")
-	encoder.SetEscapeHTML(false)
+	indent := jsonv2.JoinOptions(jsontext.WithIndentPrefix("\t\t"), jsontext.WithIndent("  "))
 
-	if err = encoder.Encode(idtoken); err != nil {
+	if err = utils.WriteJSON(w, idtoken, indent); err != nil {
 		return fmt.Errorf("error occurred encoding ID Token claims: %w", err)
 	}
 
 	_, _ = fmt.Fprintf(w, "\n\tUser Information:\n\t\t")
 
-	if err = encoder.Encode(userinfo); err != nil {
+	if err = utils.WriteJSON(w, userinfo, indent); err != nil {
 		return fmt.Errorf("error occurred encoding User Information claims: %w", err)
 	}
 
