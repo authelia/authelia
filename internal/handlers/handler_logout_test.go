@@ -139,7 +139,7 @@ func TestLogoutGET(t *testing.T) {
 			"ShouldReportPendingWithClient",
 			testLogoutPendingFn(model.OAuth2SessionLogout{ClientID: testOIDCEndSessionClientID, Subject: testLogoutSubject, RedirectURI: testOIDCEndSessionPostLogout}, time.Minute),
 			testLogoutFlowID,
-			`{"status":"OK","data":{"pending":true,"clientID":"end-session-client","clientName":"End Session Client","redirectHost":"app.example.com"}}`,
+			`{"status":"OK","data":{"pending":true,"clientID":"end-session-client","clientName":"End Session Client","redirectHost":"app.example.com","returnURL":"https://app.example.com/"}}`,
 		},
 		{
 			"ShouldReportPendingWithRedirectHostButWithoutClientWhenNoTrustedHint",
@@ -212,6 +212,28 @@ func TestLogoutGET(t *testing.T) {
 
 			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
+		})
+	}
+}
+
+func TestLogoutReturnURL(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+	}{
+		{"ShouldReturnTheRootOfTheSite", "https://app.example.com/logged-out?example=1#example", "https://app.example.com/"},
+		{"ShouldRetainThePort", "https://app.example.com:8443/logged-out", "https://app.example.com:8443/"},
+		{"ShouldNotRetainTheUserInformation", "https://user:pass@app.example.com/logged-out", "https://app.example.com/"},
+		{"ShouldReturnNothingForANativeApplication", "com.example.app://logged-out", ""},
+		{"ShouldReturnNothingForAScript", "javascript:alert(1)", ""},
+		{"ShouldReturnNothingWithoutARedirectURI", "", ""},
+		{"ShouldReturnNothingForAMalformedRedirectURI", "https://app.example.com:port", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, logoutReturnURL(&model.OAuth2SessionLogout{RedirectURI: tc.have}))
 		})
 	}
 }

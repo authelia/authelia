@@ -5269,6 +5269,19 @@ components:
               type: string
               examples:
                 - 'Example App'
+            redirectHost:
+              description: The host the user is redirected to after the logout. Omitted when they aren't redirected.
+              type: string
+              examples:
+                - 'app.{{ .Domain | default "example.com" }}'
+            returnURL:
+              description: >
+                The site of the client which requested the logout, which the user can return to if they cancel the
+                logout. Omitted when the client isn't known or isn't a website.
+              type: string
+              format: uri
+              examples:
+                - 'https://app.{{ .Domain | default "example.com" }}/'
     handlers.HealthVerboseResponse:
       type: object
       description: >

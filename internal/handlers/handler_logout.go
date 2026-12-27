@@ -69,6 +69,7 @@ func LogoutGET(ctx *middlewares.AutheliaCtx) {
 		// request with the 'client_id' parameter.
 		if logout.ClientID != "" && logout.Subject != "" && ctx.Providers.OpenIDConnect != nil {
 			responseBody.ClientID = logout.ClientID
+			responseBody.ReturnURL = logoutReturnURL(logout)
 
 			if client, errClient := ctx.Providers.OpenIDConnect.GetRegisteredClient(ctx, logout.ClientID); errClient == nil {
 				responseBody.ClientName = client.GetName()
@@ -246,6 +247,17 @@ func logoutRedirectURL(logout *model.OAuth2SessionLogout) string {
 	}
 
 	return logout.RedirectURI + separator + url.Values{oidc.FormParameterState: []string{logout.State}}.Encode()
+}
+
+// logoutReturnURL returns the root of the site the client redirects to after a logout. The redirect URI itself isn't
+// used as visiting it may indicate to the client that the user was logged out.
+func logoutReturnURL(logout *model.OAuth2SessionLogout) string {
+	redirect, err := url.Parse(logout.RedirectURI)
+	if err != nil || redirect.Host == "" || (redirect.Scheme != "https" && redirect.Scheme != "http") {
+		return ""
+	}
+
+	return (&url.URL{Scheme: redirect.Scheme, Host: redirect.Host, Path: "/"}).String()
 }
 
 func handleLogoutClearConsentSubject(ctx *middlewares.AutheliaCtx, raw string) {

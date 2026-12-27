@@ -26,7 +26,7 @@ const StandardRedirectDelay = 2000;
 
 type Frame = { id: number; uri: string };
 
-type Status = "checking" | "confirming" | "failed" | "signing-out";
+type Status = "cancelled" | "checking" | "confirming" | "failed" | "signing-out";
 
 // A Relying Party logout is looked up before it's confirmed. Any other logout is only confirmed when another site opened
 // this page, as otherwise a link or redirect from any site could sign the user out.
@@ -52,6 +52,7 @@ const SignOut = function () {
     const [confirmed, setConfirmed] = useState(false);
     const [client, setClient] = useState<string>();
     const [redirectHost, setRedirectHost] = useState<string>();
+    const [returnURL, setReturnURL] = useState<string>();
     const [mismatch, setMismatch] = useState(false);
     const [expired, setExpired] = useState(false);
     const [redirect, setRedirect] = useState(false);
@@ -102,6 +103,7 @@ const SignOut = function () {
                 if (res.pending) {
                     setClient(res.clientName || res.clientID);
                     setRedirectHost(res.redirectHost);
+                    setReturnURL(res.returnURL);
                 }
 
                 setMismatch(res.mismatch === true);
@@ -202,8 +204,12 @@ const SignOut = function () {
             createErrorNotification(translate("There was an issue cancelling the sign out"));
         }
 
-        leave();
-    }, [flowID, rpInitiated, createErrorNotification, translate, leave]);
+        if (returnURL) {
+            setStatus("cancelled");
+        } else {
+            leave();
+        }
+    }, [flowID, rpInitiated, returnURL, createErrorNotification, translate, leave]);
 
     if (status === "checking") {
         return <MinimalLayout title={translate("Sign out")} />;
@@ -241,6 +247,24 @@ const SignOut = function () {
                     </Button>
                     <Button id="sign-out-cancel" color="primary" variant="outline" onClick={handleCancel}>
                         {translate("Cancel")}
+                    </Button>
+                </div>
+            </MinimalLayout>
+        );
+    }
+
+    // The user isn't redirected to the application automatically, as it may have already signed them out of itself and
+    // would only send them back here.
+    if (status === "cancelled" && returnURL) {
+        return (
+            <MinimalLayout title={translate("Sign out")}>
+                <p className="p-2">{translate("You're still signed in")}</p>
+                <div className="flex flex-row flex-wrap justify-center gap-4 p-2">
+                    <Button id="sign-out-return" color="primary" onClick={() => redirector(returnURL)}>
+                        {translate("Return to {{client}}", { client })}
+                    </Button>
+                    <Button id="sign-out-stay" color="primary" variant="outline" onClick={leave}>
+                        {translate("Stay here")}
                     </Button>
                 </div>
             </MinimalLayout>

@@ -21,6 +21,7 @@ export type SignOutPending = {
     mismatch?: boolean;
     pending: boolean;
     redirectHost?: string;
+    returnURL?: string;
 };
 
 export async function signOut(

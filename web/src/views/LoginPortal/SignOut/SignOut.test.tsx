@@ -634,6 +634,43 @@ describe("confirmation of a relying party logout", () => {
         expect(mocks.redirector).not.toHaveBeenCalled();
     });
 
+    describe("cancelled by the user of a known application", () => {
+        beforeEach(() => {
+            getSignOutPendingMock.mockResolvedValue({
+                clientID: "app",
+                clientName: "My App",
+                pending: true,
+                returnURL: "https://app.example.com/",
+            });
+        });
+
+        it("offers to return to the application without redirecting", async () => {
+            render(<SignOut />);
+
+            fireEvent.click(await screen.findByText("Cancel"));
+
+            expect(await screen.findByText(/You're still signed in/)).toBeInTheDocument();
+            expect(cancelSignOutMock).toHaveBeenCalledWith("flow-1");
+            expect(signOutMock).not.toHaveBeenCalled();
+            expect(mocks.redirector).not.toHaveBeenCalled();
+            expect(mocks.navigate).not.toHaveBeenCalled();
+
+            fireEvent.click(screen.getByText("Return to My App"));
+
+            expect(mocks.redirector).toHaveBeenCalledWith("https://app.example.com/");
+        });
+
+        it("navigates to the index route when the user stays", async () => {
+            render(<SignOut />);
+
+            fireEvent.click(await screen.findByText("Cancel"));
+            fireEvent.click(await screen.findByText("Stay here"));
+
+            expect(mocks.navigate).toHaveBeenCalledWith(index({}));
+            expect(mocks.redirector).not.toHaveBeenCalled();
+        });
+    });
+
     it("notifies when cancelling fails but still leaves the page", async () => {
         getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
         cancelSignOutMock.mockRejectedValue(new Error("boom"));

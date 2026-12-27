@@ -244,6 +244,9 @@ type bodyLogoutPendingResponse struct {
 	ClientID     string `json:"clientID,omitempty"`
 	ClientName   string `json:"clientName,omitempty"`
 	RedirectHost string `json:"redirectHost,omitempty"`
+
+	// ReturnURL is the site of the client which made the request, which the user can return to if they stay signed in.
+	ReturnURL string `json:"returnURL,omitempty"`
 }
 
 type checkURIWithinDomainRequestBody struct {
