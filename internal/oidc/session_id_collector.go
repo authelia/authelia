@@ -21,6 +21,9 @@ const (
 	sessionIDCollectionBatch     = 500
 	sessionIDCollectionLimit     = 50000
 
+	// sessionIDCollectionErrorLimit is how many lookups in a row may fail before a pass is abandoned.
+	sessionIDCollectionErrorLimit = 3
+
 	// SessionIDCollectionConfirm is how long the collector waits before looking up a session which appeared to be
 	// absent a second time, which avoids ending a session whose record is momentarily absent while its identifier is
 	// being regenerated.
@@ -36,7 +39,7 @@ type SessionIDStorage interface {
 }
 
 // SessionIDLookup reports whether a session still exists. A false result with a nil error means the session is
-// definitively gone; a non-nil error means the backend could not answer and nothing may be ended.
+// definitively gone; a non-nil error means the backend could not answer and the session may not be ended.
 type SessionIDLookup interface {
 	GetByPublicID(ctx context.Context, issuer, pid string) (found bool, err error)
 }
@@ -51,9 +54,13 @@ func NewSessionIDCollector(config *schema.IdentityProvidersOpenIDConnect, storag
 // was ended through inactivity, as if the End-User logged out, which revokes their online refresh tokens and schedules
 // the delivery of a Logout Token to each participating client by the LogoutTaskCollector. The session store is
 // authoritative, so a session is ended only when the store reports it definitively absent on two lookups separated by
-// the confirm duration. A pass aborts on any lookup error, since an unreachable backend must never be read as every
-// session having ended, and resumes from the point it stopped on the next pass. A failure to end a session doesn't
-// abort the pass, as the mapping remains and the session is ended by a later pass.
+// the confirm duration.
+//
+// A session whose lookup fails is never ended, since an unreachable backend must never be read as every session having
+// ended. It's skipped until the next sweep so it can't prevent the sessions after it from ending. A pass is abandoned
+// when several lookups in a row fail as the backend is likely unreachable, and the next pass resumes after the last one
+// which failed. A failure to end a session doesn't abort the pass either, as the mapping remains and the session is ended
+// by a later pass.
 type SessionIDCollector struct {
 	config  *schema.IdentityProvidersOpenIDConnect
 	storage SessionIDStorage
@@ -93,9 +100,9 @@ func (c *SessionIDCollector) Collect(ctx context.Context, pageSize, maxRows int)
 			return ended, errors.Join(append(errs, err)...)
 		}
 
-		var n int
+		var n, abandoned int
 
-		if n, err = c.collectPage(ctx, records, &errs); err != nil {
+		if n, abandoned, err = c.collectPage(ctx, records, &errs); err != nil {
 			c.cursor = after
 
 			return ended + n, errors.Join(append(errs, err)...)
@@ -103,6 +110,14 @@ func (c *SessionIDCollector) Collect(ctx context.Context, pageSize, maxRows int)
 
 		ended += n
 		processed += len(records)
+
+		if abandoned != 0 {
+			if c.cursor = abandoned; abandoned >= c.upper {
+				c.cursor = 0
+			}
+
+			return ended, errors.Join(errs...)
+		}
 
 		if len(records) < pageSize || records[len(records)-1].ID >= c.upper {
 			c.cursor = 0
@@ -128,10 +143,13 @@ func (c *SessionIDCollector) Collect(ctx context.Context, pageSize, maxRows int)
 	}
 }
 
-func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OAuth2SessionID, errs *[]error) (ended int, err error) {
-	candidates, err := c.absent(ctx, uniqueOAuth2SessionIDs(records))
-	if err != nil || len(candidates) == 0 {
-		return 0, err
+// collectPage ends the sessions of the records which are absent. The abandoned value is the id of the record the pass was
+// abandoned at, or zero when it wasn't.
+func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OAuth2SessionID, errs *[]error) (ended, abandoned int, err error) {
+	var candidates []model.OAuth2SessionID
+
+	if candidates, abandoned, err = c.absent(ctx, uniqueOAuth2SessionIDs(records), errs); err != nil || len(candidates) == 0 {
+		return 0, abandoned, err
 	}
 
 	if c.confirm > 0 {
@@ -141,13 +159,20 @@ func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OA
 		case <-ctx.Done():
 			timer.Stop()
 
-			return 0, ctx.Err()
+			return 0, 0, ctx.Err()
 		case <-timer.C:
 		}
 	}
 
-	if candidates, err = c.absent(ctx, candidates); err != nil {
-		return 0, err
+	var unconfirmed int
+
+	if candidates, unconfirmed, err = c.absent(ctx, candidates, errs); err != nil {
+		return 0, 0, err
+	}
+
+	// The candidates which weren't confirmed all precede the record the first lookups were abandoned at.
+	if unconfirmed != 0 {
+		abandoned = unconfirmed
 	}
 
 	for _, record := range candidates {
@@ -164,7 +189,7 @@ func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OA
 		ended += len(endedSessions)
 	}
 
-	return ended, nil
+	return ended, abandoned, nil
 }
 
 func uniqueOAuth2SessionIDs(records []model.OAuth2SessionID) (unique []model.OAuth2SessionID) {
@@ -185,20 +210,47 @@ func uniqueOAuth2SessionIDs(records []model.OAuth2SessionID) (unique []model.OAu
 	return unique
 }
 
-func (c *SessionIDCollector) absent(ctx context.Context, records []model.OAuth2SessionID) (absent []model.OAuth2SessionID, err error) {
+// absent returns the records whose session is definitively absent, skipping those whose lookup failed. The abandoned
+// value is the id of the record the lookups were abandoned at, or zero when they weren't. An error is only returned when
+// the context is done.
+func (c *SessionIDCollector) absent(ctx context.Context, records []model.OAuth2SessionID, errs *[]error) (absent []model.OAuth2SessionID, abandoned int, err error) {
+	var (
+		failed, consecutive int
+		failure             error
+	)
+
 	for _, record := range records {
 		var found bool
 
 		if found, err = c.lookup.GetByPublicID(ctx, record.Issuer, record.PublicID); err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, 0, err
+			}
+
+			failure = err
+			failed++
+
+			if consecutive++; consecutive == sessionIDCollectionErrorLimit {
+				abandoned = record.ID
+
+				break
+			}
+
+			continue
 		}
+
+		consecutive = 0
 
 		if !found {
 			absent = append(absent, record)
 		}
 	}
 
-	return absent, nil
+	if failed != 0 {
+		*errs = append(*errs, fmt.Errorf("error checking if %d sessions still exist: %w", failed, failure))
+	}
+
+	return absent, abandoned, nil
 }
 
 // GarbageCollection implements the service.GarbageCollectorProvider interface.
