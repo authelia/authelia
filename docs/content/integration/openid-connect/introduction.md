@@ -78,7 +78,9 @@ implementation against normal use cases.
 </figure>
 
 The elements we support are Core, Discovery, and the Form Post Response Mode; as well as all the underpinnings except
-WebFinger. This leaves Dynamic Client Registration and Session Management as obvious goals which are both planned.
+WebFinger. Session Management is also supported but is not enabled by default, see
+[Session Management](openid-connect-1.0-sessions.md#session-management). This leaves Dynamic Client Registration as an
+obvious goal which is planned.
 
 ## Request Subset Rules
 
@@ -510,12 +512,17 @@ These endpoints implement OpenID Connect 1.0 Provider specifications.
 |         [Introspection]         |        https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/introspection         |        introspection_endpoint         |
 |          [Revocation]           |          https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/revocation          |          revocation_endpoint          |
 |          [End Session]          |         https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/end-session          |         end_session_endpoint          |
+|         [Check Session]         |        https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/check-session         |         check_session_iframe          |
+
+The [Check Session] endpoint only exists when
+[session_management](../../configuration/identity-providers/openid-connect/provider.md#session_management) is enabled.
+See the [OpenID Connect 1.0 Sessions](openid-connect-1.0-sessions.md) guide for more information on the [End Session]
+and [Check Session] endpoints.
 
 ## Logout
 
-Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0], and
-[OpenID Connect Front-Channel Logout 1.0]. [OpenID Connect Session Management 1.0], including the
-`check_session_iframe`, is not supported. See the
+Authelia implements [OpenID Connect RP-Initiated Logout 1.0], [OpenID Connect Back-Channel Logout 1.0],
+[OpenID Connect Front-Channel Logout 1.0], and [OpenID Connect Session Management 1.0]. See the
 [OpenID Connect 1.0 Sessions](openid-connect-1.0-sessions.md) guide for how Authelia tracks sessions and attempts to
 notify clients when they end.
 
@@ -640,7 +647,7 @@ either implemented, have our eye on, or are refusing to implement.
 |                                  [OpenID Connect Dynamic Client Registration 1.0]                                  |     None      |                                                 N/A                                                 |
 |                                      [OpenID Connect RP-Initiated Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                [OpenID Connect Relying Party Metadata Choices 1.0]                                 |     None      |                                                 N/A                                                 |
-|                                      [OpenID Connect Session Management 1.0]                                       |     None      |                                                 N/A                                                 |
+|                                      [OpenID Connect Session Management 1.0]                                       |   Complete    |                                                 N/A                                                 |
 |                                     [OpenID Connect Front-Channel Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                      [OpenID Connect Back-Channel Logout 1.0]                                      |   Complete    |                                                 N/A                                                 |
 |                                       [OpenID Connect 1.0 User Registration]                                       |     None      |                                                 N/A                                                 |
@@ -770,6 +777,7 @@ either implemented, have our eye on, or are refusing to implement.
 [Introspection]: https://datatracker.ietf.org/doc/html/rfc7662
 [Revocation]: https://datatracker.ietf.org/doc/html/rfc7009
 [End Session]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
+[Check Session]: https://openid.net/specs/openid-connect-session-1_0.html#OPiframe
 [Proof Key for Code Exchange]: https://www.rfc-editor.org/rfc/rfc7636.html
 [Client Authentication]: https://datatracker.ietf.org/doc/html/rfc6749#section-2.3
 [Client Type]: https://oauth.net/2/client-types/

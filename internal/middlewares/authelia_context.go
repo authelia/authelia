@@ -5,6 +5,7 @@
 package middlewares
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -500,6 +501,17 @@ func (ctx *AutheliaCtx) DestroySession() (err error) {
 	return provider.Destroy(ctx)
 }
 
+// GetUserAgentState returns the OP User Agent state of OpenID Connect Session Management 1.0 for the request, and false
+// when there is none.
+func (ctx *AutheliaCtx) GetUserAgentState() (state string, ok bool) {
+	provider, err := ctx.GetSessionProvider()
+	if err != nil {
+		return "", false
+	}
+
+	return provider.UserAgentState(ctx)
+}
+
 // GetDefaultRedirectionURL retrieves the default redirection URL for the request.
 func (ctx *AutheliaCtx) GetDefaultRedirectionURL() *url.URL {
 	if provider, err := ctx.GetSessionProvider(); err == nil {
@@ -925,6 +937,29 @@ func (ctx *AutheliaCtx) IsAuthzEndpointRequest() bool {
 	value, ok := ctx.UserValue(UserValueKeyAuthzEndpoint).(bool)
 
 	return ok && value
+}
+
+// IsFirstPartyRequest returns true when the Sec-Fetch-Site request header indicates the request was initiated by the
+// user or by a document with the same origin, and the Sec-Fetch-Dest request header doesn't indicate it's for a
+// nested browsing context. A user agent sends cookies with the strict SameSite attribute on these requests, as a
+// document with the same origin can't be framed by another site. The exception is the OpenID Connect Session Management
+// 1.0 check session iframe, which other sites frame, so requests from it are same-origin but don't carry those cookies.
+// A request from another site, including a same-site request which may have been initiated within a frame of another
+// site, returns false, as does a request without the Sec-Fetch-Site request header.
+func (ctx *AutheliaCtx) IsFirstPartyRequest() bool {
+	site := ctx.Request.Header.PeekBytes(headerSecFetchSite)
+
+	if !bytes.EqualFold(site, headerValueSameOrigin) && !bytes.EqualFold(site, headerValueNone) {
+		return false
+	}
+
+	for _, dest := range headerValuesSecFetchDestNested {
+		if bytes.EqualFold(ctx.Request.Header.PeekBytes(headerSecFetchDest), dest) {
+			return false
+		}
+	}
+
+	return true
 }
 
 // SetCookie sets the given cookie on the response.

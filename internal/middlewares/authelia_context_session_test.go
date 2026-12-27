@@ -251,6 +251,51 @@ func TestAutheliaCtx_IsAuthzEndpointRequestShouldIgnoreAnUnexpectedValue(t *test
 	assert.False(t, mock.Ctx.IsAuthzEndpointRequest())
 }
 
+func TestAutheliaCtx_IsFirstPartyRequest(t *testing.T) {
+	testCases := []struct {
+		name     string
+		site     string
+		dest     string
+		expected bool
+	}{
+		{"ShouldBeTrueForSameOrigin", "same-origin", "empty", true},
+		{"ShouldBeTrueForSameOriginDocument", "same-origin", "document", true},
+		{"ShouldBeTrueForSameOriginMixedCase", "Same-Origin", "Empty", true},
+		{"ShouldBeTrueForUserInitiated", "none", "document", true},
+		{"ShouldBeTrueForSameOriginWithoutDest", "same-origin", "", true},
+		{"ShouldBeFalseForSameOriginIFrame", "same-origin", "iframe", false},
+		{"ShouldBeFalseForSameOriginFrame", "same-origin", "frame", false},
+		{"ShouldBeFalseForSameOriginObject", "same-origin", "object", false},
+		{"ShouldBeFalseForSameOriginEmbed", "same-origin", "embed", false},
+		{"ShouldBeFalseForSameOriginIFrameMixedCase", "same-origin", "IFrame", false},
+		{"ShouldBeFalseForSameSite", "same-site", "empty", false},
+		{"ShouldBeFalseForSameSiteDocument", "same-site", "document", false},
+		{"ShouldBeFalseForSameSiteIFrame", "same-site", "iframe", false},
+		{"ShouldBeFalseForCrossSite", "cross-site", "document", false},
+		{"ShouldBeFalseForCrossSiteMixedCase", "Cross-Site", "empty", false},
+		{"ShouldBeFalseWithoutSite", "", "document", false},
+		{"ShouldBeFalseWithoutHeaders", "", "", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			if tc.site != "" {
+				mock.Ctx.Request.Header.Set("Sec-Fetch-Site", tc.site)
+			}
+
+			if tc.dest != "" {
+				mock.Ctx.Request.Header.Set("Sec-Fetch-Dest", tc.dest)
+			}
+
+			assert.Equal(t, tc.expected, mock.Ctx.IsFirstPartyRequest())
+		})
+	}
+}
+
 func TestAuthzEndpointShouldMarkTheRequestBehindStripPath(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 

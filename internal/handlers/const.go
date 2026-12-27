@@ -310,6 +310,16 @@ const (
 	valueContentTypeTextHTML      = "text/html; charset=utf-8"
 )
 
+const (
+	fmtCSPCheckSessionIFrame = "default-src 'none'; script-src 'nonce-%s'; connect-src 'self'; base-uri 'none'; frame-ancestors *"
+
+	headerCrossOriginEmbedderPolicy = "Cross-Origin-Embedder-Policy"
+	valueCrossOriginResourcePolicy  = "cross-origin"
+	valueCrossOriginEmbedderPolicy  = "require-corp"
+
+	queryArgOrigin = "origin"
+)
+
 const tmplSourceOAuth2AuthorizationBounce = `<!DOCTYPE html>
 <html lang="en">
 <head>

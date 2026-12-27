@@ -170,6 +170,18 @@ server:
             requests: 50
           - period: '1 hour'
             requests: 100
+      openid_connect_check_session:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 30
+          - period: '2 minutes'
+            requests: 40
+          - period: '10 minutes'
+            requests: 50
+          - period: '1 hour'
+            requests: 100
       openid_connect_user_code:
         enable: true
         ipv6_mask: 64
@@ -321,6 +333,16 @@ See [Common Options](#common-options) for the individual options for this sectio
 Configures the rate limiter which applies to the
 [OpenID Connect RP-Initiated Logout 1.0 End Session Endpoint](../../integration/openid-connect/openid-connect-1.0-sessions.md#rp-initiated-logout).
 Every request counts towards the limit, as every request which is accepted stores a pending logout until it expires.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_check_session
+
+Configures the rate limiter which applies to the endpoint the
+[OpenID Connect Session Management 1.0](../../integration/openid-connect/openid-connect-1.0-sessions.md#session-management)
+iframe uses to determine if the origin of a message is an origin of the client. Only requests where the origin is not
+validated count towards the limit, so it limits attempts to guess the origins of a client without affecting the clients
+which use the iframe.
 
 See [Common Options](#common-options) for the individual options for this section.
 

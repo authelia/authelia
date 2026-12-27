@@ -45,6 +45,12 @@ type Context interface {
 	// the only endpoints the authorization cookie is honored on and the only endpoints the session cookie is not.
 	IsAuthzEndpointRequest() bool
 
+	// IsFirstPartyRequest returns true when the user agent indicates the request was initiated by the user or by a
+	// document with the same origin which isn't for a nested browsing context, in which case it would have sent the
+	// strict session cookie if it held one. It returns false for any other request, including a same-site request as
+	// it may have been initiated within a frame of another site, and when the user agent gives no indication.
+	IsFirstPartyRequest() bool
+
 	// RemoteIP returns the remote IP of the request, which sessions are anchored to when the session cookie
 	// configuration enables it.
 	RemoteIP() net.IP
@@ -159,6 +165,12 @@ type Strategy interface {
 	// UserAgentBinding returns for the user agent binding cookie of the request, comparing them in constant time.
 	// A request which carries no such cookie, or an empty digest, is never verified.
 	VerifyUserAgentBinding(ctx Context, digest string) (valid bool)
+
+	// UserAgentState returns the OP User Agent state of OpenID Connect Session Management 1.0 for the user agent of the
+	// request, which changes when the user signs in or out and is the value of the user agent state cookie. The cookie
+	// is issued when the request carries a different value. It returns false when the Strategy doesn't issue the cookie,
+	// on a request to an authorization endpoint, and when the session couldn't be retrieved.
+	UserAgentState(ctx Context) (state string, ok bool)
 
 	// Authz returns the restricted view of this Strategy which the authorization endpoints use. The view resolves the
 	// session from the authz cookie alone and can only update the activity of the session or destroy it.
@@ -425,6 +437,10 @@ type Codec interface {
 	// GenerateCSRFSecret returns a new random CSRF secret, which is stored in the session and signed to derive the CSRF
 	// token delivered to the user agent.
 	GenerateCSRFSecret() (secret []byte, err error)
+
+	// GenerateUserAgentStateNonce returns a new random nonce, which distinguishes the signed out user agent state of
+	// one user agent from that of every other user agent.
+	GenerateUserAgentStateNonce() (nonce []byte, err error)
 
 	// Verify returns true when the signature is the signature of the given data, comparing them in constant time. A
 	// signature which isn't valid hexadecimal is never verified.

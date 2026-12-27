@@ -1325,6 +1325,11 @@
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_SECURITY_PROFILE"
   },
   {
+    "path": "identity_providers.oidc.session_management.enabled",
+    "secret": false,
+    "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_SESSION_MANAGEMENT_ENABLED"
+  },
+  {
     "path": "identity_providers.oidc.special_use_address_guard.disable",
     "secret": false,
     "env": "AUTHELIA_IDENTITY_PROVIDERS_OIDC_SPECIAL_USE_ADDRESS_GUARD_DISABLE"
@@ -1743,6 +1748,16 @@
     "path": "server.endpoints.rate_limits.health.ipv6_mask",
     "secret": false,
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_HEALTH_IPV6_MASK"
+  },
+  {
+    "path": "server.endpoints.rate_limits.openid_connect_check_session.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_CHECK_SESSION_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.openid_connect_check_session.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_CHECK_SESSION_IPV6_MASK"
   },
   {
     "path": "server.endpoints.rate_limits.openid_connect_end_session.enable",
