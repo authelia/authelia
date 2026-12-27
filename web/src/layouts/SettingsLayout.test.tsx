@@ -14,6 +14,13 @@ vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock("@components/AppBarItemAccountSettings", () => ({
+    default: (props: any) =>
+        props.userInfo ? (
+            <button data-hide-settings={String(props.hideSettings)}>{props.userInfo.display_name}</button>
+        ) : null,
+}));
+
 vi.mock("@constants/constants", () => ({
     EncodedName: [81, 88, 86, 48, 97, 71, 86, 115, 97, 87, 69, 61],
 }));
@@ -64,6 +71,16 @@ it("renders with settings title and menu button", async () => {
 
     expect(screen.getByLabelText("open drawer")).toBeInTheDocument();
     expect(screen.getAllByText("Settings").length).toBeGreaterThanOrEqual(1);
+});
+
+it("renders the account menu without a link to the settings once the user is known", async () => {
+    mocks.userInfo = { display_name: "John" };
+
+    await act(async () => {
+        render(<SettingsLayout />);
+    });
+
+    expect(screen.getByText("John")).toHaveAttribute("data-hide-settings", "true");
 });
 
 it("renders children", async () => {
