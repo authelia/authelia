@@ -12,6 +12,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
@@ -122,7 +123,7 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		return
 	}
 
-	complete := logoutOtherSessions(ctx, username, userSession.PublicID, logoutTriggerPasswordChange, requestBody.LogoutEverywhere)
+	complete := logoutOtherSessions(ctx, username, userSession.PublicID, logoutTriggerPasswordChange, oidc.NewLogoutScope(oidc.LogoutEventPasswordChange, oidc.LogoutFacts{Everywhere: requestBody.LogoutEverywhere}))
 
 	handleChangePasswordNotify(ctx, username)
 

@@ -37,11 +37,9 @@ const (
 
 // MissingUserStorage is the storage this collector needs to enumerate users and end what was issued to them.
 type MissingUserStorage interface {
+	UserLogoutStorage
+
 	LoadOAuth2Usernames(ctx context.Context) (usernames []string, err error)
-	LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error)
-	EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (ended []model.OAuth2SessionEnded, err error)
-	RevokeOAuth2RefreshTokenSessionsBySessionID(ctx context.Context, sid string) (err error)
-	RevokeOAuth2TokenSessionsByUsername(ctx context.Context, username string) (err error)
 }
 
 // MissingUserLookup retrieves a user from the authentication backend. The authentication.ErrUserNotFound error is the
@@ -50,13 +48,8 @@ type MissingUserLookup interface {
 	GetDetails(username string) (details *authentication.UserDetails, err error)
 }
 
-// MissingUserSessions destroys the sessions of a user.
-type MissingUserSessions interface {
-	DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error)
-}
-
 // NewMissingUserCollector returns a new *MissingUserCollector.
-func NewMissingUserCollector(config *schema.IdentityProvidersOpenIDConnect, storage MissingUserStorage, users MissingUserLookup, sessions MissingUserSessions, clock clock.Provider) *MissingUserCollector {
+func NewMissingUserCollector(config *schema.IdentityProvidersOpenIDConnect, storage MissingUserStorage, users MissingUserLookup, sessions UserLogoutSessions, clock clock.Provider) *MissingUserCollector {
 	return &MissingUserCollector{config: config, storage: storage, users: users, sessions: sessions, clock: clock, missing: map[string]int{}}
 }
 
@@ -71,7 +64,7 @@ type MissingUserCollector struct {
 	config   *schema.IdentityProvidersOpenIDConnect
 	storage  MissingUserStorage
 	users    MissingUserLookup
-	sessions MissingUserSessions
+	sessions UserLogoutSessions
 	clock    clock.Provider
 
 	// missing is how many checks in a row each user has been missing. It isn't persisted, so the count starts again when
@@ -112,17 +105,21 @@ func (c *MissingUserCollector) Collect(ctx context.Context) (err error) {
 	}
 
 	for _, username := range missing {
-		if err = c.end(ctx, username); err != nil {
-			errs = append(errs, err)
+		scope := NewLogoutScope(LogoutEventUserMissing, LogoutFacts{MissingChecks: c.missing[username], MissingSuspect: suspect})
+
+		result := c.end(ctx, username, scope)
+
+		if result.Sessions != nil {
+			errs = append(errs, fmt.Errorf("error destroying the sessions of missing user '%s': %w", username, result.Sessions))
 		}
 
-		if suspect || c.missing[username] < missingUserRevokeChecks {
-			continue
+		errs = append(errs, result.OpenIDConnect...)
+
+		if result.Tokens != nil {
+			errs = append(errs, fmt.Errorf("error revoking the tokens of missing user '%s': %w", username, result.Tokens))
 		}
 
-		if err = c.storage.RevokeOAuth2TokenSessionsByUsername(ctx, username); err != nil {
-			errs = append(errs, fmt.Errorf("error revoking the tokens of missing user '%s': %w", username, err))
-
+		if !scope.Tokens || result.Tokens != nil {
 			continue
 		}
 
@@ -191,47 +188,23 @@ func (c *MissingUserCollector) check(ctx context.Context, usernames []string) (m
 	return missing, found, nil
 }
 
-func (c *MissingUserCollector) end(ctx context.Context, username string) (err error) {
-	var errs []error
-
-	if err = c.sessions.DestroyByUsername(ctx, username); err != nil {
-		errs = append(errs, fmt.Errorf("error destroying the sessions of missing user '%s': %w", username, err))
+func (c *MissingUserCollector) end(ctx context.Context, username string, scope LogoutScope) (result UserLogoutResult) {
+	logout := &UserLogout{
+		Storage:       c.storage,
+		Sessions:      c.sessions,
+		OpenIDConnect: true,
+		Attempts:      1,
+		Schedule: func() model.OAuth2SessionLogoutTaskSchedule {
+			return newLogoutCollectorSchedule(c.config, c.clock.Now())
+		},
 	}
 
-	records, err := c.storage.LoadOAuth2SessionIDsByUsername(ctx, username)
-	if err != nil {
-		return errors.Join(append(errs, err)...)
-	}
+	result = logout.End(ctx, username, scope)
 
-	var ended int
-
-	for _, record := range uniqueOAuth2SessionIDs(records) {
-		now := c.clock.Now()
-
-		schedule := NewLogoutRevokeSchedule(c.config, now)
-		schedule.BackChannel = NewLogoutBackChannelSchedule(now)
-		schedule.BackChannel.NextAttemptAt = now
-
-		sessions, err := c.storage.EndOAuth2Session(ctx, record.Issuer, record.PublicID, schedule)
-		if err != nil {
-			errs = append(errs, err)
-
-			continue
-		}
-
-		for _, session := range sessions {
-			if err = c.storage.RevokeOAuth2RefreshTokenSessionsBySessionID(ctx, session.SessionID); err != nil {
-				errs = append(errs, err)
-			}
-		}
-
-		ended += len(sessions)
-	}
-
-	if c.missing[username] == 1 || ended > 0 {
-		logging.Logger().WithFields(map[string]any{logging.FieldUsername: username, "openid_connect_sessions": ended}).
+	if !HasEndSessionError(result.OpenIDConnect, EndSessionStepLoad) && (c.missing[username] == 1 || len(result.Ended) > 0) {
+		logging.Logger().WithFields(map[string]any{logging.FieldUsername: username, "openid_connect_sessions": len(result.Ended)}).
 			Info("The sessions of a user who is disabled in or missing from the authentication backend have been ended")
 	}
 
-	return errors.Join(errs...)
+	return result
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -266,39 +267,48 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 // The access tokens and the refresh tokens granted offline access are only revoked when the user has no second factor
 // method, otherwise the user must ask for it after they sign in. The value of revoked is false when they were retained.
 func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string) (complete, revoked bool) {
-	required, err := middlewares.IsElevationSecondFactorRequired(ctx, username)
+	has, err := handleResetPasswordHasSecondFactor(ctx, username)
+
+	scope := oidc.NewLogoutScope(oidc.LogoutEventPasswordReset, oidc.LogoutFacts{
+		SecondFactor:         has,
+		SecondFactorRequired: ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor,
+	})
 
 	switch {
-	case err != nil:
+	case !scope.Sessions && err != nil:
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if second factor authentication is required to end the other sessions of the user after the password reset, they were not ended")
 
 		return false, false
-	case required:
+	case !scope.Sessions:
 		ctx.GetLogger().WithFields(map[string]any{"username": username}).Info("The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them")
 
 		return false, false
+	case err != nil:
+		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if the user has a second factor method after the password reset, the access tokens and the refresh tokens granted offline access were not revoked")
 	}
 
-	revoked = handleResetPasswordRevokeOffline(ctx, username)
-
-	return logoutOtherSessions(ctx, username, publicID, logoutTriggerPasswordReset, revoked), revoked
+	return logoutOtherSessions(ctx, username, publicID, logoutTriggerPasswordReset, scope), scope.Tokens
 }
 
-func handleResetPasswordRevokeOffline(ctx *middlewares.AutheliaCtx, username string) (revoke bool) {
-	// There are no tokens to retain without OpenID Connect 1.0, and when the elevated session option is enabled
-	// it's already been determined that the user has no second factor method.
-	if ctx.Configuration.IdentityProviders.OIDC == nil || ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor {
-		return true
+// handleResetPasswordHasSecondFactor returns true when the user has a second factor method, or when it can't be
+// determined. It's only looked up when it decides what a password reset ends.
+func handleResetPasswordHasSecondFactor(ctx *middlewares.AutheliaCtx, username string) (has bool, err error) {
+	// The same check decides if the user must perform second factor authentication to end them from the settings.
+	if ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor {
+		return middlewares.IsElevationSecondFactorRequired(ctx, username)
+	}
+
+	// There are no tokens to retain without OpenID Connect 1.0.
+	if ctx.Configuration.IdentityProviders.OIDC == nil {
+		return false, nil
 	}
 
 	info, err := ctx.Providers.StorageProvider.LoadUserInfo(ctx, username)
 	if err != nil {
-		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if the user has a second factor method after the password reset, the access tokens and the refresh tokens granted offline access were not revoked")
-
-		return false
+		return true, err
 	}
 
-	return !info.HasTOTP && !info.HasWebAuthn && !info.HasDuo
+	return info.HasTOTP || info.HasWebAuthn || info.HasDuo, nil
 }
 
 func handleResetPasswordNotify(ctx *middlewares.AutheliaCtx, username string) {

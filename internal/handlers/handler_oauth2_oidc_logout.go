@@ -37,7 +37,9 @@ func oidcLogout(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, 
 
 	sid := oidcLogoutEndedSessionID(ctx, issuer, userSession, pending)
 
-	ended, _ = oidcLogoutSession(ctx, issuer, userSession.PublicID)
+	ended, errs := newUserLogout(ctx).EndSession(ctx, issuer, userSession.PublicID)
+
+	logoutLogOpenIDConnectErrors(ctx, userSession.Username, errs)
 
 	if sid != "" {
 		if hinted := oidcLogoutEndedSession(ctx, userSession.Username, pending); hinted != nil {
@@ -92,89 +94,6 @@ func oidcLogoutUsername(ctx *middlewares.AutheliaCtx, subject string) (username 
 	}
 
 	return identifier.Username, nil
-}
-
-func oidcLogoutSession(ctx *middlewares.AutheliaCtx, issuer, publicID string) (ended []model.OAuth2SessionEnded, ok bool) {
-	schedule := oidcLogoutSchedule(ctx)
-
-	var err error
-
-	for range oidcLogoutEndAttempts {
-		if ended, err = ctx.Providers.StorageProvider.EndOAuth2Session(ctx, issuer, publicID, schedule); err == nil {
-			break
-		}
-	}
-
-	if err != nil {
-		ctx.GetLogger().WithError(err).Error("Error occurred ending the OpenID Connect sessions during logout: they'll be ended once it's determined the session no longer exists")
-
-		return nil, false
-	}
-
-	sids := make([]string, 0, len(ended))
-
-	for _, session := range ended {
-		sids = append(sids, session.SessionID)
-
-		oidcLogoutRevoke(ctx, session.SessionID, true)
-	}
-
-	oidcBackChannelLogoutDeliver(ctx, sids)
-
-	return ended, true
-}
-
-func oidcLogoutOtherSessions(ctx *middlewares.AutheliaCtx, username, publicID string) (ok bool) {
-	if ctx.Configuration.IdentityProviders.OIDC == nil {
-		return true
-	}
-
-	records, err := ctx.Providers.StorageProvider.LoadOAuth2SessionIDsByUsername(ctx, username)
-	if err != nil {
-		ctx.GetLogger().WithError(err).Errorf("Error occurred loading the OpenID Connect sessions of user '%s' to end them: they'll be ended once it's determined the sessions no longer exist", username)
-
-		return false
-	}
-
-	type identity struct{ issuer, publicID string }
-
-	seen := map[identity]struct{}{}
-
-	ok = true
-
-	for _, record := range records {
-		id := identity{issuer: record.Issuer, publicID: record.PublicID}
-
-		if _, done := seen[id]; done || record.PublicID == publicID {
-			continue
-		}
-
-		seen[id] = struct{}{}
-
-		if _, ended := oidcLogoutSession(ctx, record.Issuer, record.PublicID); !ended {
-			ok = false
-		}
-	}
-
-	return ok
-}
-
-func oidcLogoutRevokeUser(ctx *middlewares.AutheliaCtx, username string) (ok bool) {
-	if ctx.Configuration.IdentityProviders.OIDC == nil {
-		return true
-	}
-
-	var err error
-
-	for range oidcLogoutEndAttempts {
-		if err = ctx.Providers.StorageProvider.RevokeOAuth2TokenSessionsByUsername(ctx, username); err == nil {
-			return true
-		}
-	}
-
-	ctx.GetLogger().WithError(err).Errorf("Error occurred revoking the refresh tokens and access tokens of user '%s': their access tokens and offline refresh tokens remain usable until they expire", username)
-
-	return false
 }
 
 func oidcLogoutEndedSession(ctx *middlewares.AutheliaCtx, username string, pending *model.OAuth2SessionLogout) (ended *model.OAuth2SessionEnded) {

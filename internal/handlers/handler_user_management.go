@@ -18,6 +18,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/templates"
@@ -409,7 +410,11 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 
 	ctx.Logger.WithFields(fields).Info("User was deleted by admin")
 
-	if !oidcLogoutOtherSessions(ctx, username, "") {
+	_, errs := newUserLogout(ctx).EndSessions(ctx, username)
+
+	logoutLogOpenIDConnectErrors(ctx, username, errs)
+
+	if oidc.HasEndSessionError(errs, oidc.EndSessionStepLoad, oidc.EndSessionStepEnd) {
 		err = errUserOpenIDConnectSessionsNotEnded
 	}
 
@@ -546,7 +551,7 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	recordUserPasswordChanged(ctx, username)
 
-	complete := adminLogoutUser(ctx, userSession.Username, username, "User's password was changed", changePasswordRequestBody.LogoutEverywhere)
+	complete := adminLogoutUser(ctx, userSession.Username, username, "User's password was changed", oidc.NewLogoutScope(oidc.LogoutEventAdminPasswordChange, oidc.LogoutFacts{Everywhere: changePasswordRequestBody.LogoutEverywhere}))
 
 	userInfo := userDetails.UserDetails
 
@@ -591,32 +596,27 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	adminChangePasswordReply(ctx, complete)
 }
 
-// adminLogoutUser ends every session of the user. The access tokens and the refresh tokens granted offline access are
-// only revoked when everywhere is true. The event is what the administrator did, which is included in the log when it's
-// incomplete.
-func adminLogoutUser(ctx *middlewares.AutheliaCtx, admin, username, event string, everywhere bool) (complete bool) {
-	complete = true
+// adminLogoutUser ends what's in the scope for the user. The event is what the administrator did, which is included in
+// the log when it's incomplete.
+func adminLogoutUser(ctx *middlewares.AutheliaCtx, admin, username, event string, scope oidc.LogoutScope) (complete bool) {
+	result := newUserLogout(ctx).End(ctx, username, scope)
 
-	if err := ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
-		ctx.Logger.WithError(err).
+	if result.Sessions != nil {
+		ctx.Logger.WithError(result.Sessions).
 			WithFields(newAdminAuditFields(ctx, admin, "username", username)).
 			Errorf("%s but some of their sessions could not be destroyed", event)
-
-		complete = false
 	}
 
-	if !oidcLogoutOtherSessions(ctx, username, "") {
+	logoutLogOpenIDConnectErrors(ctx, username, result.OpenIDConnect)
+
+	if !result.CompleteOpenIDConnect() {
 		ctx.Logger.WithFields(newAdminAuditFields(ctx, admin, "username", username)).
 			Errorf("%s but some of their OpenID Connect sessions could not be ended", event)
-
-		complete = false
 	}
 
-	if everywhere && !oidcLogoutRevokeUser(ctx, username) {
-		complete = false
-	}
+	logoutLogTokensError(ctx, username, result.Tokens)
 
-	return complete
+	return result.Complete()
 }
 
 func adminChangePasswordReply(ctx *middlewares.AutheliaCtx, complete bool) {
@@ -683,7 +683,7 @@ func AdminLogoutUserPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if !adminLogoutUser(ctx, userSession.Username, username, "User was signed out by admin", body.LogoutEverywhere) {
+	if !adminLogoutUser(ctx, userSession.Username, username, "User was signed out by admin", oidc.NewLogoutScope(oidc.LogoutEventAdmin, oidc.LogoutFacts{Everywhere: body.LogoutEverywhere})) {
 		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
 		ctx.SetJSONWarning(messageIncompleteUserLogout)
 

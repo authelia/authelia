@@ -29,10 +29,10 @@ const (
 
 // SessionIDStorage is the storage this collector needs to enumerate and end OpenID Connect sessions.
 type SessionIDStorage interface {
+	EndSessionStorage
+
 	LoadOAuth2SessionIDsOldest(ctx context.Context, after, limit int) (records []model.OAuth2SessionID, err error)
 	LoadOAuth2SessionIDLatest(ctx context.Context) (id int, err error)
-	EndOAuth2Session(ctx context.Context, issuer, publicID string, schedule model.OAuth2SessionLogoutTaskSchedule) (ended []model.OAuth2SessionEnded, err error)
-	RevokeOAuth2RefreshTokenSessionsBySessionID(ctx context.Context, sid string) (err error)
 }
 
 // SessionIDLookup reports whether a session still exists. A false result with a nil error means the session is
@@ -151,28 +151,14 @@ func (c *SessionIDCollector) collectPage(ctx context.Context, records []model.OA
 	}
 
 	for _, record := range candidates {
-		now := c.clock.Now()
+		endedSessions, failures := EndSession(ctx, c.storage, record.Issuer, record.PublicID, newLogoutCollectorSchedule(c.config, c.clock.Now()), 1)
 
-		schedule := NewLogoutRevokeSchedule(c.config, now)
-		schedule.BackChannel = NewLogoutBackChannelSchedule(now)
-		schedule.BackChannel.NextAttemptAt = now
-
-		var endedSessions []model.OAuth2SessionEnded
-
-		if endedSessions, err = c.storage.EndOAuth2Session(ctx, record.Issuer, record.PublicID, schedule); err != nil {
-			*errs = append(*errs, err)
-
-			continue
-		}
+		*errs = append(*errs, failures...)
 
 		for _, session := range endedSessions {
 			logging.Logger().
 				WithFields(map[string]any{logging.FieldSessionID: session.SessionID, "clients": len(session.ClientIDs)}).
 				Info("OpenID Connect session has ended as the session of the user expired or was removed")
-
-			if err = c.storage.RevokeOAuth2RefreshTokenSessionsBySessionID(ctx, session.SessionID); err != nil {
-				*errs = append(*errs, err)
-			}
 		}
 
 		ended += len(endedSessions)
