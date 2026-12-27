@@ -17,6 +17,7 @@
 	"An unknown error occurred": "An unknown error occurred",
 	"An unknown security error occurred": "An unknown security error occurred",
 	"Another one of your security keys is already registered with that display name": "Another one of your security keys is already registered with that display name",
+	"Applications you signed in to with this account in this browser will also be asked to sign you out.": "Applications you signed in to with this account in this browser will also be asked to sign you out.",
 	"Are you sure you want to sign out?": "Are you sure you want to sign out?",
 	"Authenticated": "Authenticated",
 	"Authentication failed, check your credentials": "Authentication failed, check your credentials",

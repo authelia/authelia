@@ -236,6 +236,11 @@ const SignOut = function () {
                     </p>
                 ) : null}
                 <p className="p-2">{translate("Are you sure you want to sign out?")}</p>
+                <p className="p-2 text-sm text-muted-foreground">
+                    {translate(
+                        "Applications you signed in to with this account in this browser will also be asked to sign you out.",
+                    )}
+                </p>
                 {redirectHost ? (
                     <p className="p-2">
                         {translate("You'll be redirected to {{host}} afterwards", { host: redirectHost })}

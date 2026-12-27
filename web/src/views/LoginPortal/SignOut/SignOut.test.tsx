@@ -455,6 +455,12 @@ describe("confirmation of a relying party logout", () => {
         expect(signOutMock).not.toHaveBeenCalled();
     });
 
+    it("explains that the applications are also asked to sign the user out", async () => {
+        render(<SignOut />);
+
+        expect(await screen.findByText(/will also be asked to sign you out/)).toBeInTheDocument();
+    });
+
     it("explains when the logout has expired", async () => {
         render(<SignOut />);
 
