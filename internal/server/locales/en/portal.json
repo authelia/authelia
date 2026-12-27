@@ -157,6 +157,7 @@
 	"There was an issue updating preferred Duo device": "There was an issue updating preferred Duo device",
 	"There was an issue updating preferred second factor method": "There was an issue updating preferred second factor method",
 	"This device is not registered": "This device is not registered",
+	"This request has expired or was already used, so you won't be returned to the application. You can sign out here, or start again from the application.": "This request has expired or was already used, so you won't be returned to the application. You can sign out here, or start again from the application.",
 	"This request was made for another account or session. Only the account signed in here will be signed out, and you won't be returned to the application.": "This request was made for another account or session. Only the account signed in here will be signed out, and you won't be returned to the application.",
 	"This {{name}} account is not linked yet, sign in to link it and you will then return to {{name}} to confirm the link": "This {{name}} account is not linked yet, sign in to link it and you will then return to {{name}} to confirm the link",
 	"Time-based One-Time Password": "Time-based One-Time Password",

@@ -53,6 +53,7 @@ const SignOut = function () {
     const [client, setClient] = useState<string>();
     const [redirectHost, setRedirectHost] = useState<string>();
     const [mismatch, setMismatch] = useState(false);
+    const [expired, setExpired] = useState(false);
     const [redirect, setRedirect] = useState(false);
     const [target, setTarget] = useState<string>();
     const [frames, setFrames] = useState<Frame[]>([]);
@@ -104,6 +105,7 @@ const SignOut = function () {
                 }
 
                 setMismatch(res.mismatch === true);
+                setExpired(!res.pending && !res.mismatch);
 
                 // A logout which is no longer pending is still confirmed, so a stale link can't log the user out.
                 setStatus("confirming");
@@ -217,6 +219,13 @@ const SignOut = function () {
                     <p className="p-2">
                         {translate(
                             "This request was made for another account or session. Only the account signed in here will be signed out, and you won't be returned to the application.",
+                        )}
+                    </p>
+                ) : null}
+                {expired ? (
+                    <p className="p-2">
+                        {translate(
+                            "This request has expired or was already used, so you won't be returned to the application. You can sign out here, or start again from the application.",
                         )}
                     </p>
                 ) : null}

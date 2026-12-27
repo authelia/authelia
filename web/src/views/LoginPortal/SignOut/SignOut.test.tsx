@@ -455,6 +455,25 @@ describe("confirmation of a relying party logout", () => {
         expect(signOutMock).not.toHaveBeenCalled();
     });
 
+    it("explains when the logout has expired", async () => {
+        render(<SignOut />);
+
+        expect(await screen.findByText(/has expired or was already used/)).toBeInTheDocument();
+    });
+
+    it.each([
+        ["is pending", () => getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true })],
+        ["is for another account", () => getSignOutPendingMock.mockResolvedValue({ mismatch: true, pending: false })],
+        ["can't be determined", () => getSignOutPendingMock.mockRejectedValue(new Error("boom"))],
+    ])("doesn't say the logout has expired when it %s", async (_, setup) => {
+        setup();
+
+        render(<SignOut />);
+
+        expect(await screen.findByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(screen.queryByText(/has expired or was already used/)).not.toBeInTheDocument();
+    });
+
     it("explains when the logout was requested for another account or session", async () => {
         getSignOutPendingMock.mockResolvedValue({ mismatch: true, pending: false });
 
