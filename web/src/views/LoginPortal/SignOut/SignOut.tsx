@@ -25,7 +25,7 @@ const StandardRedirectDelay = 2000;
 
 type Frame = { id: number; uri: string };
 
-type Status = "checking" | "confirming" | "signing-out";
+type Status = "checking" | "confirming" | "failed" | "signing-out";
 
 const SignOut = function () {
     const { t: translate } = useTranslation();
@@ -144,6 +144,7 @@ const SignOut = function () {
                 if (axios.isCancel(err)) return;
                 console.error(err);
                 signOutErrorRef.current();
+                setStatus("failed");
             }
         })();
 
@@ -170,6 +171,10 @@ const SignOut = function () {
 
     const handleConfirm = useCallback(() => {
         setConfirmed(true);
+        setStatus("signing-out");
+    }, []);
+
+    const handleRetry = useCallback(() => {
         setStatus("signing-out");
     }, []);
 
@@ -208,6 +213,21 @@ const SignOut = function () {
                     </Button>
                     <Button id="sign-out-cancel" color="primary" variant="outline" onClick={handleCancel}>
                         {translate("Cancel")}
+                    </Button>
+                </div>
+            </MinimalLayout>
+        );
+    }
+
+    if (status === "failed") {
+        return (
+            <MinimalLayout title={translate("Sign out")}>
+                <p className="p-2" role="alert">
+                    {translate("You haven't been signed out, and may still be signed in on this device")}
+                </p>
+                <div className="flex flex-row justify-center gap-4 p-2">
+                    <Button id="sign-out-retry" color="primary" onClick={handleRetry}>
+                        {translate("Try again")}
                     </Button>
                 </div>
             </MinimalLayout>

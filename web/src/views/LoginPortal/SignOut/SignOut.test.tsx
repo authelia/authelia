@@ -209,6 +209,56 @@ describe("failures", () => {
         expect(console.error).toHaveBeenCalled();
     });
 
+    it("says the user may still be signed in rather than that they're being signed out", async () => {
+        vi.useFakeTimers();
+        signOutMock.mockRejectedValue(new Error("boom"));
+
+        render(<SignOut />);
+
+        await vi.waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/may still be signed in/));
+        expect(screen.queryByText(/You're being signed out and redirected/)).not.toBeInTheDocument();
+
+        await advance(10000);
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+        expect(mocks.redirector).not.toHaveBeenCalled();
+    });
+
+    it("signs out when it's tried again", async () => {
+        vi.useFakeTimers();
+        signOutMock.mockRejectedValueOnce(new Error("boom"));
+
+        render(<SignOut />);
+
+        const button = await vi.waitFor(() => screen.getByText("Try again"));
+
+        await act(async () => {
+            fireEvent.click(button);
+        });
+
+        expect(signOutMock).toHaveBeenCalledTimes(2);
+        expect(screen.getByText(/You're being signed out and redirected/)).toBeInTheDocument();
+
+        await advance(2000);
+
+        expect(mocks.navigate).toHaveBeenCalledWith(index({}));
+    });
+
+    it("keeps the confirmation of a relying party logout when it's tried again", async () => {
+        mocks.flowID = "flow-1";
+        mocks.logout = "rp_initiated";
+        getSignOutPendingMock.mockResolvedValue({ clientID: "app", pending: true });
+        signOutMock.mockRejectedValueOnce(new Error("boom"));
+
+        render(<SignOut />);
+
+        fireEvent.click(await screen.findByText("Sign out"));
+        fireEvent.click(await screen.findByText("Try again"));
+
+        await waitFor(() => expect(signOutMock).toHaveBeenCalledTimes(2));
+        expect(signOutMock).toHaveBeenLastCalledWith(undefined, expect.anything(), "flow-1", true);
+    });
+
     it("stays silent when the request is cancelled", async () => {
         signOutMock.mockRejectedValue({ __CANCEL__: true });
 
