@@ -74,6 +74,10 @@ Here is what Authelia's portal looks like:
 This is a list of the key features of Authelia:
 
 * [OpenID Connect 1.0 / OAuth 2.0](#openid-connect-10--oauth-20)
+* **[External Sign In](https://www.authelia.com/vnext/integration/external-identity/introduction/)** with Google, Microsoft, GitHub,
+  GitLab, Discord, Plex, or any other OpenID Connect 1.0 provider _(v4.40.0)_.
+* **[AI Agent Access](https://www.authelia.com/vnext/integration/openid-connect/ai-agents/)** so agents can act for your users with
+  their own limited tokens rather than a password _(v4.40.0)_.
 * Post-Quantum Cryptography in areas such as:
   * Key and Certificate Generation
   * OpenID Connect 1.0
@@ -85,8 +89,14 @@ This is a list of the key features of Authelia:
     with compatible authenticator applications.
   * **[Mobile Push Notifications](https://www.authelia.com/overview/authentication/push-notification/)**
     with [Duo](https://duo.com/).
+  * **[Recovery Codes](https://www.authelia.com/reference/guides/recovery-codes/)** for users who lose their other second
+    factors _(v4.40.0)_.
 * Passwordless Authentication via WebAuthn (Passkeys)
 * Password reset with identity verification using email confirmation.
+* User management from the web portal and command line, which is
+  [experimental](https://www.authelia.com/vnext/configuration/miscellaneous/administration/) _(v4.40.0)_.
+* SSH, sudo, and other Linux logins using the
+  [PAM module](https://www.authelia.com/integration/guides/pam-authelia/).
 * Access restriction after too many invalid authentication attempts.
 * Fine-grained access control using rules which match criteria like subdomain, user, user group membership, request uri,
  request method, and network.
@@ -121,6 +131,21 @@ Authelia is [OpenID Certified™] to the Basic OP / Implicit OP / Hybrid OP / Fo
 implemented already, also allowing us comprehensive certification. Read more about the
 [OpenID Certified™] status of Authelia in the
 [OpenID Connect 1.0 Integration Guide](https://www.authelia.com/integration/openid-connect/introduction/#openid-certified).
+
+The following key features are part of v4.40.0:
+
+* [Token Exchange](https://www.authelia.com/vnext/integration/openid-connect/oauth-2.0-token-exchange/) to swap a token for one with
+  less access.
+* Tokens bound to a key with [DPoP](https://www.authelia.com/vnext/integration/openid-connect/oauth-2.0-demonstrating-proof-of-possession/)
+  or [mutual TLS](https://www.authelia.com/vnext/integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding/), so
+  a stolen token can't be used by itself.
+* [Single logout](https://www.authelia.com/vnext/integration/openid-connect/openid-connect-1.0-sessions/) between Authelia and your
+  applications.
+* The [FAPI 1.0 and FAPI 2.0](https://www.authelia.com/vnext/integration/openid-connect/security-profiles/) security profiles, which
+  are not certified.
+
+See the [support chart](https://www.authelia.com/vnext/integration/openid-connect/introduction/#support-chart) for every supported
+specification.
 
 <p align="center">
 	<a href="https://www.authelia.com/integration/openid-connect/introduction/#openid-certified" target="_blank">

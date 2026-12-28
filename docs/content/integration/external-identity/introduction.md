@@ -34,6 +34,8 @@ the configured user provider, and must have linked their external account to the
 - [Discord](discord.md)
 - [GitHub](github.md)
 - [GitLab](gitlab.md)
+- [Google](google.md)
+- [Microsoft Entra ID](microsoft-entra-id.md)
 - [Plex](plex.md)
 
 ## Common Steps
@@ -65,5 +67,44 @@ Once linked, the user can sign in by selecting the provider on the login page. A
 login page before linking is asked to sign in to Authelia first, and the link is proposed once they have. See
 [Linking](../../configuration/first-factor/external-identity.md#linking) for the details.
 
+## Support Chart
+
+This chart lists what Authelia supports when it signs users in with an [OpenID Connect 1.0] Provider. See the
+[OpenID Connect 1.0 Provider support chart](../openid-connect/introduction.md#support-chart) for what Authelia supports when
+it is the provider.
+
+Features marked as coming soon are in development, see the
+[roadmap](../../roadmap/active/openid-connect-1.0-relying-party.md) for more information.
+
+| Specification                             | Feature                                  | Support                                               |
+| :---------------------------------------- | :--------------------------------------- | :---------------------------------------------------- |
+| [OpenID Connect Core 1.0]                 | Authorization Code Flow                  | {{< spec-support level="complete" >}}                 |
+| [OpenID Connect Core 1.0]                 | Implicit Flow and Hybrid Flow            | {{< spec-support level="coming" version="v4.40.0" >}} |
+| [OpenID Connect Core 1.0]                 | Signed UserInfo responses                | {{< spec-support level="complete" >}}                 |
+| [OpenID Connect Core 1.0]                 | Login initiated by a provider            | {{< spec-support level="coming" version="v4.40.0" >}} |
+| [OpenID Connect Discovery 1.0]            | All                                      | {{< spec-support level="complete" >}}                 |
+| [RFC7636]                                 | Proof Key for Code Exchange (PKCE)       | {{< spec-support level="complete" >}}                 |
+| [RFC9126]                                 | Pushed Authorization Requests            | {{< spec-support level="complete" >}}                 |
+| [RFC9207]                                 | Issuer identification                    | {{< spec-support level="complete" >}}                 |
+| [OAuth 2.0 Form Post Response Mode]       | All                                      | {{< spec-support level="complete" >}}                 |
+| [RFC6749]                                 | Client authentication with a secret      | {{< spec-support level="complete" >}}                 |
+| [RFC7523]                                 | Client authentication with a private key | {{< spec-support level="coming" version="v4.40.0" >}} |
+| [OpenID Connect RP-Initiated Logout 1.0]  | All                                      | {{< spec-support level="coming" version="v4.40.0" >}} |
+| [OpenID Connect Back-Channel Logout 1.0]  | All                                      | {{< spec-support level="coming" version="v4.40.0" >}} |
+| [OpenID Connect Front-Channel Logout 1.0] | All                                      | {{< spec-support level="coming" version="v4.40.0" >}} |
+
+Discord, GitHub, and Plex aren't [OpenID Connect 1.0] Providers, so this chart doesn't apply to them.
+
+[OpenID Connect Core 1.0]: https://openid.net/specs/openid-connect-core-1_0.html
+[OpenID Connect Discovery 1.0]: https://openid.net/specs/openid-connect-discovery-1_0.html
+[OpenID Connect RP-Initiated Logout 1.0]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html
+[OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html
+[OpenID Connect Front-Channel Logout 1.0]: https://openid.net/specs/openid-connect-frontchannel-1_0.html
+[OAuth 2.0 Form Post Response Mode]: https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html
+[RFC6749]: https://datatracker.ietf.org/doc/html/rfc6749
+[RFC7523]: https://datatracker.ietf.org/doc/html/rfc7523
+[RFC7636]: https://datatracker.ietf.org/doc/html/rfc7636
+[RFC9126]: https://datatracker.ietf.org/doc/html/rfc9126
+[RFC9207]: https://datatracker.ietf.org/doc/html/rfc9207
 [OpenID Connect 1.0]: https://openid.net/specs/openid-connect-core-1_0.html
 [External Identity configuration]: ../../configuration/first-factor/external-identity.md

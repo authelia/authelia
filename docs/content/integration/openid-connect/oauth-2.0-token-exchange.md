@@ -329,8 +329,9 @@ token and discard the one it presented. An issued refresh token never outlives t
 
 ## The AI Agent Pattern
 
-An AI client which acts on behalf of a user should hold its own tokens and obtain narrower tokens as required. The
-recommended approaches are:
+An AI client which acts on behalf of a user should hold its own tokens and obtain narrower tokens as required. See the
+[AI Agents](ai-agents.md) guide for the other ways to give an agent access and how to stop it. The recommended approaches
+are:
 
 1. Exchange the refresh token issued to the client itself. This requires [own_refresh_token_exchange_allowed], the
    `refresh_token` grant type, and the `urn:ietf:params:oauth:token-type:refresh_token` type in
@@ -340,22 +341,67 @@ recommended approaches are:
 
 To also have the exchange issue a new refresh token see [Refresh Tokens](#refresh-tokens).
 
+### AI Agent Example
+
+This example uses the first approach. The agent may be granted access to two APIs, and exchanges its refresh token for an
+access token which can only be used with one of them:
+
 ```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     clients:
       - client_id: 'agent'
+        client_name: 'AI Agent'
+        client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
+        redirect_uris:
+          - 'https://agent.{{< sitevar name="domain" nojs="example.com" >}}/callback'
         scopes:
           - 'openid'
           - 'offline_access'
         audience:
           - 'https://api.{{< sitevar name="domain" nojs="example.com" >}}'
+          - 'https://files.{{< sitevar name="domain" nojs="example.com" >}}'
         grant_types:
           - 'authorization_code'
           - 'refresh_token'
           - 'urn:ietf:params:oauth:grant-type:token-exchange'
         own_refresh_token_exchange_allowed: true
 ```
+
+The agent first sends the user through the Authorization Code Flow. The request must include the `offline_access` scope to
+obtain a refresh token, and the `audience` parameter with every API the agent may later need, as an exchange can't add an
+audience the user didn't grant:
+
+```text
+GET /api/oidc/authorization
+    ?response_type=code
+    &client_id=agent
+    &redirect_uri=https://agent.example.com/callback
+    &scope=openid offline_access
+    &audience=https://api.example.com https://files.example.com
+    &state=<random value>
+    &code_challenge=<PKCE challenge>
+    &code_challenge_method=S256
+```
+
+When the agent needs to call one of the APIs, it exchanges the refresh token for an access token for only that API:
+
+```text
+POST /api/oidc/token HTTP/1.1
+Authorization: Basic <base64 of agent:<client secret>>
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn:ietf:params:oauth:grant-type:token-exchange
+&subject_token=<refresh token>
+&subject_token_type=urn:ietf:params:oauth:token-type:refresh_token
+&requested_token_type=urn:ietf:params:oauth:token-type:access_token
+&audience=https://api.example.com
+```
+
+The new access token is in the `access_token` parameter of the response. It has no scopes unless the exchange request
+includes them in the `scope` parameter, so add it if the API checks scopes. The refresh token isn't replaced unless
+[token_exchange_refresh_token_allowed] is enabled, so the agent can exchange it again for each API it needs. The values in
+these requests are shown without URL encoding so they're easier to read.
 
 ## Transaction Tokens
 

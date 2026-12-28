@@ -9,7 +9,7 @@
           </div>
           <p>Agents act for your users with their own tokens, under the same policies as everything else you run.</p>
         </div>
-        <a class="btn au-agents-link" href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-token-exchange/#the-ai-agent-pattern" }}" role="button">Read the agent guide</a>
+        <a class="btn au-agents-link" href="{{ partial "authelia/feature-url" "/integration/openid-connect/ai-agents/" }}" role="button">Read the agent guide</a>
       </div>
       <div class="au-agents-grid">
         <div>
@@ -20,7 +20,7 @@
         <div>
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/key" "id" "agents-key" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
           <h3>Tokens tied to the agent</h3>
-          <p>Bind tokens to the agent's own key with <a href="{{ partial "authelia/feature-url" "/configuration/identity-providers/openid-connect/provider/#dpop" }}">DPoP</a> or <a href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding/" }}">mutual TLS</a>, so a stolen token is no use without it.</p>
+          <p>Bind tokens to the agent's own key with <a href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-demonstrating-proof-of-possession/" }}">DPoP</a> or <a href="{{ partial "authelia/feature-url" "/integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding/" }}">mutual TLS</a>, so a stolen token is no use without it.</p>
         </div>
         <div>
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/world" "id" "agents-world" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
