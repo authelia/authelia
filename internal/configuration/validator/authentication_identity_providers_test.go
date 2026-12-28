@@ -465,6 +465,18 @@ func TestValidateAuthenticationBackendIdentityProviders(t *testing.T) {
 			errors: []string{"authentication_backend: identity_providers: clients: client 'google': oauth2: endpoints: option 'pushed_authorization_request' must have the 'https' scheme but it's configured as 'http'"},
 		},
 		{
+			name: "ShouldRaiseErrorOnInsecureEndSessionEndpoint",
+			have: &schema.AuthenticationBackendIdentityProviders{
+				Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+					"google": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+						Name: "Google", Issuer: "https://accounts.google.com", ClientID: "abc", ClientSecret: "secret",
+						Endpoints: schema.AuthenticationBackendIdentityProvidersClientOAuth2Endpoints{EndSession: "http://accounts.google.com/par"},
+					}},
+				},
+			},
+			errors: []string{"authentication_backend: identity_providers: clients: client 'google': oauth2: endpoints: option 'end_session' must have the 'https' scheme but it's configured as 'http'"},
+		},
+		{
 			name:   "ShouldRaiseErrorOnNoProviders",
 			have:   &schema.AuthenticationBackendIdentityProviders{},
 			errors: []string{"authentication_backend: identity_providers: option 'clients' is required but it's not configured"},
@@ -576,6 +588,7 @@ func TestValidateAuthenticationBackendIdentityProvidersDiscord(t *testing.T) {
 				Discovery:                      schema.AuthenticationBackendIdentityProvidersClientOAuth2Discovery{Disable: true},
 				Endpoints:                      schema.AuthenticationBackendIdentityProvidersClientOAuth2Endpoints{Authorization: "https://discord.com/oauth2/authorize", Token: "https://discord.com/api/oauth2/token", UserInfo: "https://discord.com/api/v10/users/@me", JSONWebKeys: "https://discord.com/api/oauth2/keys"}, //nolint:gosec // Test URLs.
 				AllowUndeclaredPKCE:            true,
+				AllowUntypedLogoutTokens:       true,
 				AllowIgnoredLoginPrompt:        true,
 				AllowInvalidAuthTime:           true,
 				DisableNonce:                   true,
@@ -588,6 +601,7 @@ func TestValidateAuthenticationBackendIdentityProvidersDiscord(t *testing.T) {
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'authentication_methods_reference.trust' is not supported by the 'discord' provider type but it's configured",
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'discovery.disable' is not supported by the 'discord' provider type but it's configured",
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'allow_undeclared_pkce' is not supported by the 'discord' provider type but it's configured",
+				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'allow_untyped_logout_tokens' is not supported by the 'discord' provider type but it's configured",
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'allow_incomplete_userinfo' is not supported by the 'discord' provider type but it's configured",
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'allow_ignored_login_prompt' is not supported by the 'discord' provider type but it's configured",
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'allow_invalid_auth_time' is not supported by the 'discord' provider type but it's configured",

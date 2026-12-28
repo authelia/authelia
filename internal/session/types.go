@@ -92,7 +92,8 @@ type Provider interface {
 	DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error)
 
 	// DestroyByPublicID removes the persisted session with the given public identifier of the Strategy with the given
-	// issuer. It succeeds when there is no such session, and returns an error when there is no such Strategy.
+	// issuer. It succeeds when there is no such session. The session is also removed when there is no such Strategy, as its
+	// domain may have been removed from the configuration, in which case the username is empty.
 	DestroyByPublicID(ctx context.Context, issuer, pid string) (username string, err error)
 }
 

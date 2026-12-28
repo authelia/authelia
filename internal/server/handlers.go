@@ -410,12 +410,32 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 			WithPostMiddlewares(middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ExternalIdentityCallback), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()).
 			Build()
 
+		middlewareRateLimitBackChannelLogout := middlewares.NewBridgeBuilder(*config, providers).
+			WithPreMiddlewares(middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore, middlewares.SecurityHeadersCSPNone).
+			WithPostMiddlewares(middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectBackChannelLogout), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()).
+			Build()
+
+		r.POST("/api/oidc/backchannel-logout", middlewareRateLimitBackChannelLogout(handlers.ExternalIdentityBackChannelLogoutPOST))
+
+		if config.AuthenticationBackend.IdentityProviders.OpenIDConnect.FrontChannelLogout.Enable {
+			middlewareRateLimitFrontChannelLogout := middlewares.NewBridgeBuilder(*config, providers).
+				WithPreMiddlewares(middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore, middlewares.SecurityHeadersCSPNoneFramed).
+				WithPostMiddlewares(middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectFrontChannelLogout), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()).
+				Build()
+
+			r.GET("/api/oidc/frontchannel-logout", middlewareRateLimitFrontChannelLogout(handlers.ExternalIdentityFrontChannelLogoutGET))
+		}
+
 		r.GET("/api/firstfactor/external-identity", middlewareAPI(handlers.FirstFactorExternalIdentityProvidersGET))
 		r.POST("/api/firstfactor/external-identity/{provider}", middlewareRateLimitOpenIDConnectStart(handlers.FirstFactorExternalIdentityPOST))
 		r.GET("/api/identity/{provider}/callback", middlewareRateLimitOpenIDConnectCallback(handlers.FirstFactorExternalIdentityCallbackGET))
 		r.POST("/api/identity/{provider}/callback", middlewareRateLimitOpenIDConnectCallback(handlers.FirstFactorExternalIdentityCallbackPOST))
 		r.GET("/api/identity/callback", middlewareRateLimitOpenIDConnectCallback(handlers.FirstFactorExternalIdentitySharedCallbackGET))
 		r.POST("/api/identity/callback", middlewareRateLimitOpenIDConnectCallback(handlers.FirstFactorExternalIdentitySharedCallbackPOST))
+
+		if providers.ExternalIdentity.EndSessionEnabled() {
+			r.GET("/api/oidc/post-logout", middlewareRateLimitOpenIDConnectCallback(handlers.ExternalIdentityPostLogoutGET))
+		}
 
 		r.GET("/api/user/identity/links", middleware1FA(handlers.UserExternalIdentityLinksGET))
 		r.PUT("/api/user/identity/link", middlewareElevated1FA(handlers.UserExternalIdentityLinkPUT))

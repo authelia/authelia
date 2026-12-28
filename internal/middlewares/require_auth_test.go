@@ -1335,8 +1335,6 @@ func TestRequireElevatedOrPasswordChangeRequired(t *testing.T) {
 	}
 }
 
-// An elevated session only proves access to the mailbox of the user, which must not be enough to end their other sessions
-// when they have a second factor method.
 func TestRequireElevatedSecondFactor(t *testing.T) {
 	testCases := []struct {
 		name         string

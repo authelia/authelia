@@ -22,7 +22,7 @@ func TestNewProvidersShouldBuildEachType(t *testing.T) {
 			"discord": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: ProviderTypeDiscord, Name: "Discord", ClientID: "123", ClientSecret: "secret"}},
 			"untyped": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Untyped", Issuer: "https://untyped.example.com", ClientID: "client"}},
 		},
-	}, nil, nil, nil)
+	}, nil, nil, nil, nil)
 
 	require.NoError(t, err)
 	require.NotNil(t, providers)
@@ -64,7 +64,7 @@ func TestProvidersShouldHandleNil(t *testing.T) {
 	var providers *Providers
 
 	for _, config := range []*schema.AuthenticationBackendIdentityProviders{nil, {}} {
-		built, err := NewProviders(config, nil, nil, nil)
+		built, err := NewProviders(config, nil, nil, nil, nil)
 
 		assert.NoError(t, err)
 		assert.Nil(t, built)
@@ -98,7 +98,7 @@ func TestProvidersLogoURI(t *testing.T) {
 				OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: tc.Type, Name: "Provider", Issuer: tc.Issuer, ClientID: "abc", ClientSecret: "secret", LogoURI: tc.LogoURI},
 			}
 
-			providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"provider": client}}, nil, nil, nil)
+			providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"provider": client}}, nil, nil, nil, nil)
 			require.NoError(t, err)
 
 			provider, ok := providers.Get("provider")
@@ -114,7 +114,7 @@ func TestNewProvidersShouldRaiseErrorOnAnUnusableProvider(t *testing.T) {
 		Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
 			"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: ProviderTypeOpenIDConnect, Issuer: "http://op.example.com", ClientID: "client"}},
 		},
-	}, nil, nil, nil)
+	}, nil, nil, nil, nil)
 
 	assert.Nil(t, providers)
 	require.ErrorIs(t, err, oauth2.ErrConfigInvalid)
@@ -122,7 +122,7 @@ func TestNewProvidersShouldRaiseErrorOnAnUnusableProvider(t *testing.T) {
 }
 
 func TestNewProvidersShouldRaiseErrorWithoutProviderOptions(t *testing.T) {
-	providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"example": {}}}, nil, nil, nil)
+	providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"example": {}}}, nil, nil, nil, nil)
 
 	assert.Nil(t, providers)
 	assert.EqualError(t, err, "error configuring provider 'example': no provider options are configured")

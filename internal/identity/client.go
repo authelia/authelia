@@ -15,6 +15,8 @@ import (
 
 	"github.com/hashicorp/go-retryablehttp"
 
+	"authelia.com/client/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/random"
 )
@@ -23,6 +25,7 @@ type providerOptions struct {
 	caCertPool *x509.CertPool
 	clock      clock.Provider
 	random     random.Provider
+	replay     oauth2.LogoutReplay
 }
 
 func newProviderClient(caCertPool *x509.CertPool, cipherSuites ...uint16) (client *retryablehttp.Client) {

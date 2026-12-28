@@ -72,6 +72,8 @@ authentication_backend:
             - 'openid'
             - 'profile'
             - 'email'
+          endpoints:
+            end_session: 'https://auth-upstream.example.com:8080/api/oidc/end-session'
       # The 'fapi2' profile with every optional protection, against the same external provider with a client of its own.
       upstream-fapi2:
         oauth2:
@@ -107,4 +109,25 @@ access_control:
       policy: 'one_factor'
     - domain: 'secure.example.com'
       policy: 'one_factor'
+
+identity_providers:
+  oidc:
+    enable_client_debug_messages: true
+    hmac_secret: 'mXPmXw1mLGgvsRjRHHSb7bQY2hTVKqYd'
+    jwks:
+      - key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}
+        certificate_chain: {{ secret "/pki/public.oidc.chain.pem" | mindent 10 "|" | msquote }}
+    clients:
+      - client_id: 'application'
+        client_name: 'Application'
+        client_secret: '$pbkdf2-sha512$310000$EniFUo2z8Yjw3op3lrtuyA$xhopyOyffx2TqsQvEhoMSo1sxywIvJV8HZw/zdf62xtyryY/nkNkdcUV82r.xtd5NuyvZo7DPkOlcffM/Wvsmw'  # yamllint disable-line rule:line-length
+        authorization_policy: 'one_factor'
+        consent_mode: 'implicit'
+        token_endpoint_auth_method: 'client_secret_post'
+        scopes:
+          - 'openid'
+        redirect_uris:
+          - 'https://public.example.com:8080/'
+        post_logout_redirect_uris:
+          - 'https://home.example.com:8080/signed//out'
 ...

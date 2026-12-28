@@ -230,6 +230,9 @@ type bodyFirstFactorReauthenticateRequest struct {
 
 type bodyLogout struct {
 	TargetURL string `json:"targetURL"`
+
+	RestoreURL string `json:"restoreURL"`
+
 	FlowID    string `json:"flowID"`
 	Confirmed bool   `json:"confirmed"`
 }
@@ -240,6 +243,9 @@ type bodyLogoutResponse struct {
 	FrontChannelLogoutURIs []string `json:"frontChannelLogoutURIs,omitempty"`
 
 	OtherDomains bool `json:"otherDomains,omitzero"`
+
+	// ProviderName is the name of the external identity provider the RedirectURL signs the user out of.
+	ProviderName string `json:"providerName,omitempty"`
 }
 
 type bodyLogoutPendingResponse struct {
@@ -251,6 +257,10 @@ type bodyLogoutPendingResponse struct {
 	RedirectHost string `json:"redirectHost,omitempty"`
 
 	ReturnURL string `json:"returnURL,omitempty"`
+
+	// ProviderName is the name of the external identity provider the user is also signed out of if they confirm the
+	// logout. It's present whether or not a logout is pending.
+	ProviderName string `json:"providerName,omitempty"`
 }
 
 type checkURIWithinDomainRequestBody struct {

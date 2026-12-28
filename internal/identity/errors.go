@@ -4,9 +4,16 @@
 
 package identity
 
-import "errors"
+import (
+	"errors"
+
+	"authelia.com/client/oauth2"
+)
 
 var (
+	// ErrLogoutTokenInvalid is returned when a Logout Token or the request which has it is refused.
+	ErrLogoutTokenInvalid = oauth2.ErrLogoutTokenInvalid
+
 	// ErrHandleInvalid is returned when the handle of an authorization request is not one the provider created.
 	ErrHandleInvalid = errors.New("the handle of the authorization request is invalid")
 

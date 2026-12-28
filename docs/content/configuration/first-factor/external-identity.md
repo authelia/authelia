@@ -53,6 +53,9 @@ Some of the values within this page can automatically be replaced with documenta
 ```yaml {title="configuration.yml"}
 authentication_backend:
   identity_providers:
+    openid_connect:
+      frontchannel_logout:
+        enable: false
     clients:
       example:
         oauth2:
@@ -74,6 +77,7 @@ authentication_backend:
           authorization_response_iss_parameter_supported: false
           allow_missing_issuer_parameter: false
           allow_undeclared_pkce: false
+          allow_untyped_logout_tokens: false
           allow_incomplete_userinfo: false
           allow_ignored_login_prompt: false
           allow_invalid_auth_time: false
@@ -158,6 +162,18 @@ authentication_backend:
 
 This section describes the individual configuration options. Options which only apply to one type of provider are noted
 as such, and configuring an option a type does not support is a configuration error rather than being ignored.
+
+### openid_connect
+
+Configures the options which apply to every `openid_connect` provider.
+
+#### frontchannel_logout
+
+##### enable
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enables the [Front-Channel Logout URI](#front-channel-logout-uri) for every `openid_connect` provider.
 
 ### clients
 
@@ -490,6 +506,20 @@ indication. By default a sign in which uses a code is therefore refused when the
 This option must be enabled when [discovery](#disable) is disabled, unless the [response_type](#response_type) is one of
 the Implicit Flow, as there is then no document which declares the methods. It should otherwise only be enabled for a
 provider which omits them. A provider which declares methods which do not include `S256` is always refused.
+
+#### allow_untyped_logout_tokens
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+Accepts a [Back-Channel Logout](#back-channel-logout-uri) request where the `typ` header of the Logout Token is `JWT` or
+is absent. By default it must be `logout+jwt`, which ensures no other type of token from the provider can be used as a
+Logout Token.
+
+[OpenID Connect Back-Channel Logout 1.0] only recommends that providers use this type, so some do not. When this option
+is not enabled for such a provider, users are not signed out of Authelia when they sign out of the provider, and the
+reason is recorded in the error level logs. A Logout Token with any other type is always refused.
 
 #### allow_incomplete_userinfo
 
@@ -959,6 +989,21 @@ The Pushed Authorization Request endpoint of the external provider. When discove
 [require_pushed_authorization_requests](#require_pushed_authorization_requests) is `true` and
 [discovery.disable](#disable) is `true`.
 
+##### end_session
+
+{{< confkey type="string" syntax="uri" required="no" >}}
+
+The end session endpoint of the external provider. Configuring it enables [OpenID Connect RP-Initiated Logout 1.0], so users
+who signed in with this provider are also signed out of it when they sign out of Authelia. See
+[Signing Out](#signing-out) and register the [Post Logout Redirect URI](#post-logout-redirect-uri) with the provider.
+
+Unlike the other endpoints it's never taken from discovery, as signing out of the provider may also sign the user out of
+applications which have nothing to do with Authelia. The value to use is usually the `end_session_endpoint` of the
+discovery document of the provider.
+
+It can't be configured with a [security_profile](#security_profile) other than `none`, as the profiles only permit the
+endpoints of the discovery document, so users aren't signed out of a provider which has one.
+
 #### jwks
 
 {{< confkey type="list(object)" required="no" >}}
@@ -1041,6 +1086,73 @@ provider, which does not include the provider's [key](#clients):
 
 The Redirect URI is derived from the origin of the request which starts the flow, so a portal reached over more than
 one name produces more than one Redirect URI, and each must be registered with the external provider.
+
+## Back-Channel Logout URI
+
+An `openid_connect` provider which supports [OpenID Connect Back-Channel Logout 1.0] can tell Authelia when a user signs
+out there, and Authelia then [signs the user out](#signing-out). To use this, register the following URI with the
+external provider, where `<portal>` is the URL of the Authelia portal including any path it is served under:
+
+```text
+<portal>/api/oidc/backchannel-logout
+```
+
+The URI is fixed, there is nothing to configure in Authelia, and every provider uses the same one. Authelia determines
+the provider from the issuer and the client ID in the request. In addition:
+
+- The Logout Token must have the type `logout+jwt` unless
+  [allow_untyped_logout_tokens](#allow_untyped_logout_tokens) is enabled.
+- The external provider makes this request itself rather than the user's browser, so it must be able to reach the URI. A
+  proxy in front of Authelia must not require authentication for it.
+- If the external provider has the option `backchannel_logout_session_required` it should be enabled. The provider then
+  identifies the session which ended, so only the sessions with Authelia which were established from it are ended. A
+  provider which only identifies the user instead ends every session the user established with that provider.
+- The external provider sends the logout of every user from its own few addresses, and by default Authelia accepts 300
+  requests each minute from one address. Requests above that are refused, and those users are only signed out if the
+  provider tries again. Increase the
+  [openid_connect_backchannel_logout](../miscellaneous/server-endpoint-rate-limits.md#openid_connect_backchannel_logout)
+  rate limit for an external provider with thousands of users.
+
+## Front-Channel Logout URI
+
+An `openid_connect` provider which supports
+[OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html) can have the
+browser of a user tell Authelia when they sign out there, and Authelia then [signs the user out](#signing-out). The
+[Back-Channel Logout URI](#back-channel-logout-uri) is recommended instead when the provider supports it, as the request is
+signed and does not depend on the browser. The Front-Channel Logout URI is intended for a provider which only supports
+Front-Channel Logout, or which is not able to reach Authelia itself.
+
+This is disabled by default. To use it, enable [frontchannel_logout](#frontchannel_logout), register the following URI with
+the external provider, and enable its `frontchannel_logout_session_required` option. The `<portal>` is the URL of the
+Authelia portal including any path it is served under:
+
+```text
+<portal>/api/oidc/frontchannel-logout
+```
+
+Every provider uses the same URI. In addition:
+
+- The request must have both the `iss` and `sid` parameters. The specification permits a provider to leave them out, but
+  browsers generally do not send the session cookie of Authelia with this request, so they are what identifies the session,
+  and any site could otherwise sign a user out. This means the provider must include the `sid` claim in the ID Token.
+- Only the sessions with Authelia which were established from that session with the provider are ended.
+- The request is refused if a browser reports that it is not from an iframe.
+- The [OpenID Connect 1.0] clients of Authelia which the user signed in to are also notified of the logout. The response
+  loads the `frontchannel_logout_uri` of those which have one.
+
+## Post Logout Redirect URI
+
+When the [end_session](#end_session) endpoint of a provider is configured, the following URI must be registered with it as a
+post logout redirect URI, usually named `post_logout_redirect_uris`. The provider returns the user to it once they are
+signed out, and Authelia then sends them to where they were going.
+
+```text
+https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/post-logout
+```
+
+It's the same for every provider, and is derived the same way as the [Redirect URI](#redirect-uri) when the portal is served
+under a path or reached over more than one name. A provider which doesn't have it registered leaves the user on a page or
+error of its own.
 
 ## Linking
 
@@ -1249,17 +1361,55 @@ application requires a recent authentication.
 
 ## Signing Out
 
-Signing out of Authelia only ends the user's session with Authelia and the applications which use it, see
-[OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md). It doesn't sign the user
-out of the external provider, and signing out of the external provider or having the account disabled there doesn't end
-the user's session with Authelia.
+Signing out of Authelia ends the user's session with Authelia and the applications which use it, see
+[OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md). By default it doesn't sign
+the user out of the external provider.
 
-So that removing a link can end these sessions, Authelia records each sign in with an external provider. A check every 15
-minutes removes the records of sessions which have ended, and keeps a record while it can't determine if the session has.
-For an `openid_connect` provider the record includes the ID Token, which is
+When the [end_session](#end_session) endpoint of an `openid_connect` provider is configured, a user who signed in with it
+is sent to the provider once they are signed out of Authelia. The provider signs them out, possibly after asking them to
+confirm it, and returns them to the [Post Logout Redirect URI](#post-logout-redirect-uri). The sign out page names the
+provider using its [name](#name), as signing out there may also sign the user out of services which don't use Authelia.
+The user is already signed out of Authelia by then, so a provider which is unavailable or fails doesn't keep them signed
+in. This only happens when the user signs out in the browser they are using. It doesn't when:
+
+- they signed in with their password, even if the external account is linked.
+- they switch to another user while an application is asking for their consent.
+- their session ends any other way, such as when it expires, when another browser signs it out, or when an administrator
+  does.
+
+If the provider is unavailable, or the user doesn't complete the sign out there, they may not be returned to Authelia or
+the application they were using. Authelia logs an entry at the `info` level when it sends a user to the provider, and
+another when the provider returns them. Both have the same `signature`, so an entry for a user who was sent without one
+for their return usually means they didn't come back. The return can't be matched when the provider doesn't include the
+`state` it was given, or returns the user long after they were sent.
+
+The provider is sent the ID Token it issued for the sign in, which identifies the session to end. As the specification
+requires the user's browser to deliver it, it's part of the URL and may appear in the browser history and the logs of the
+provider. Authelia doesn't have the ID Token of a user who signed in before the endpoint was configured, so until they sign
+in again the provider may ask them to confirm the sign out, and may not return them to Authelia.
+
+Signing out of the external provider ends the user's session with Authelia when the provider is `openid_connect`,
+supports [OpenID Connect Back-Channel Logout 1.0], and has the [Back-Channel Logout URI](#back-channel-logout-uri)
+registered. A provider with the [Front-Channel Logout URI](#front-channel-logout-uri) registered does the same when it's
+enabled. This has the same effect as signing out of Authelia, so the applications which used the session are also asked
+to sign the user out. It only ends sessions which were established by signing in with that provider: a session where the
+user signed in with their password isn't ended, even if the external account is linked. Applications with offline access
+keep it, see [Ending Sessions](../../reference/guides/ending-sessions.md).
+
+With a Back-Channel Logout the provider reports the logout to Authelia directly, so the user's browser isn't involved. As a
+result applications which
+only support [Front-Channel Logout](../../integration/openid-connect/openid-connect-1.0-sessions.md#front-channel-logout)
+aren't notified, and only those which support Back-Channel Logout are.
+
+With every other provider, signing out of the external provider doesn't end the user's session with Authelia. Having the
+account disabled there only does so if the provider reports it as a logout.
+
+To support this Authelia records each sign in with an external provider. A check every 15 minutes removes the records of
+sessions which have ended, and keeps a record while it can't determine if the session has. When the
+[end_session](#end_session) endpoint of an `openid_connect` provider is configured the record includes the ID Token, which is
 [encrypted](../../overview/security/measures.md#protection-against-storage-exfiltration-and-manipulation).
 
-As a result a user who signs out of Authelia, but who is still signed in to the external provider, may be able to sign
+A user who signs out of Authelia, but who is still signed in to the external provider, may be able to sign
 in again by selecting the provider's button without entering a password. OpenID Connect 1.0 providers are asked to
 authenticate the user again by default, see [authorization_parameters](#authorization_parameters), but not every
 provider supports this. Users of a shared device should also sign out of the external provider.
@@ -1275,3 +1425,5 @@ To stop a user from signing in, disable them in the
   is the provider other applications rely on.
 
 [OpenID Connect 1.0]: https://openid.net/connect/
+[OpenID Connect RP-Initiated Logout 1.0]: https://openid.net/specs/openid-connect-rpinitiated-1_0.html
+[OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html

@@ -54,11 +54,28 @@ it("signs out with the flow id of the logout being confirmed", async () => {
     );
 });
 
+it("signs out with the URL the user was signing in for", async () => {
+    (PostWithOptionalResponse as any).mockResolvedValue({ safeTargetURL: false });
+    await signOut(undefined, undefined, undefined, undefined, "https://app.example.com");
+    expect(PostWithOptionalResponse).toHaveBeenLastCalledWith(
+        "/logout",
+        { restoreURL: "https://app.example.com" },
+        undefined,
+    );
+});
+
 it("reports the pending logout of a flow", async () => {
     (Get as any).mockResolvedValue({ pending: true });
     const result = await getSignOutPending("flow 1&x");
     expect(Get).toHaveBeenLastCalledWith("/logout?flow_id=flow+1%26x", undefined);
     expect(result).toEqual({ pending: true });
+});
+
+it("gets what a sign out ends without a flow", async () => {
+    (Get as any).mockResolvedValue({ pending: false, providerName: "Example" });
+    const result = await getSignOutPending();
+    expect(Get).toHaveBeenLastCalledWith("/logout", undefined);
+    expect(result).toEqual({ pending: false, providerName: "Example" });
 });
 
 it("cancels the pending logout of a flow", async () => {

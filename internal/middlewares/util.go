@@ -76,7 +76,7 @@ func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (prov
 
 	providers.Authorizer = authorization.NewAuthorizer(config)
 
-	if providers.ExternalIdentity, err = identity.NewProviders(config.AuthenticationBackend.IdentityProviders, caCertPool, providers.Clock, providers.Random); err != nil {
+	if providers.ExternalIdentity, err = identity.NewProviders(config.AuthenticationBackend.IdentityProviders, caCertPool, providers.Clock, providers.Random, identity.NewLogoutReplay(providers.StorageProvider, providers.Clock)); err != nil {
 		errs = append(errs, err)
 	}
 

@@ -1230,7 +1230,7 @@ func newTestExternalIdentityProviders(t *testing.T, server *httptest.Server, id 
 		pool.AddCert(server.Certificate())
 	}
 
-	providers, err := identity.NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{id: {OAuth2: &config}}}, pool, nil, nil)
+	providers, err := identity.NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{id: {OAuth2: &config}}}, pool, nil, nil, nil)
 	require.NoError(t, err)
 
 	return providers

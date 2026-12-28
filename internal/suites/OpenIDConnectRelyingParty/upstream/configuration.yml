@@ -76,6 +76,8 @@ identity_providers:
           - 'email'
         redirect_uris:
           - 'https://login.example.com:8080/api/identity/upstream/callback'
+        post_logout_redirect_uris:
+          - 'https://login.example.com:8080/api/oidc/post-logout'
       - client_id: 'authelia-rp-fapi2'
         client_name: 'Authelia FAPI Relying Party'
         security_profile: 'fapi2'

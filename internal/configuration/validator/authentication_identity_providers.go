@@ -283,6 +283,7 @@ func externalIdentityOpenIDConnectOnlyOptions(config *schema.AuthenticationBacke
 		{"authorization_response_iss_parameter_supported", config.AuthorizationResponseIssParameterSupported},
 		{"require_pushed_authorization_requests", config.RequirePushedAuthorizationRequests},
 		{"allow_undeclared_pkce", config.AllowUndeclaredPKCE},
+		{"allow_untyped_logout_tokens", config.AllowUntypedLogoutTokens},
 		{"allow_incomplete_userinfo", config.AllowIncompleteUserInfo},
 		{"allow_ignored_login_prompt", config.AllowIgnoredLoginPrompt},
 		{"allow_invalid_auth_time", config.AllowInvalidAuthTime},
@@ -425,6 +426,7 @@ func validateAuthenticationBackendIdentityProvidersClientEndpoints(id string, co
 		{"userinfo", config.Endpoints.UserInfo},
 		{"jwks", config.Endpoints.JSONWebKeys},
 		{"pushed_authorization_request", config.Endpoints.PushedAuthorizationRequest},
+		{"end_session", config.Endpoints.EndSession},
 	}
 
 	for _, endpoint := range endpoints {
