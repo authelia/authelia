@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package conformance provides the OpenID Connect 1.0 conformance suite plan and client definitions Authelia is
-// certified against. It is shared by the authelia-gen conformance generator and the OIDCConformance integration suite
+// certified against. It is shared by the authelia-gen conformance generator and the OIDCConformance integration suites
 // so that a plan's client identifiers, secrets and redirect URIs cannot drift from the clients Authelia is configured
 // with.
 package conformance
@@ -38,6 +38,37 @@ const (
 
 	// NameRelyingPartyConfig is the builder name of the Config RP profile.
 	NameRelyingPartyConfig = "rp-config"
+
+	// NameRelyingPartyImplicitIDToken is the builder name of the Implicit RP profile's modules for the 'id_token' response
+	// type. The provider id is derived from the name, so the names of these profiles are short enough for it to be valid.
+	NameRelyingPartyImplicitIDToken = "rp-implicit-idt" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyImplicitIDTokenToken is the builder name of the Implicit RP profile's modules for the 'id_token token'
+	// response type.
+	NameRelyingPartyImplicitIDTokenToken = "rp-implicit-idt-at" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyHybridIDToken is the builder name of the Hybrid RP profile's modules for the 'code id_token' response
+	// type.
+	NameRelyingPartyHybridIDToken = "rp-hybrid-idt" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyHybridToken is the builder name of the Hybrid RP profile's modules for the 'code token' response type.
+	NameRelyingPartyHybridToken = "rp-hybrid-at" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyHybridIDTokenToken is the builder name of the Hybrid RP profile's modules for the 'code id_token token'
+	// response type.
+	NameRelyingPartyHybridIDTokenToken = "rp-hybrid-idt-at" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyBackChannelLogout is the builder name of the Back-Channel RP profile.
+	NameRelyingPartyBackChannelLogout = "rp-backchannel"
+
+	// NameRelyingPartyFrontChannelLogout is the builder name of the Front-Channel RP profile.
+	NameRelyingPartyFrontChannelLogout = "rp-frontchannel"
+
+	// NameRelyingPartyRPInitiatedLogout is the builder name of the RP-Initiated RP profile.
+	NameRelyingPartyRPInitiatedLogout = "rp-rpinitiated"
+
+	// NameRelyingPartyInitiateLogin is the builder name of the 3rd Party-Init RP profile.
+	NameRelyingPartyInitiateLogin = "rp-initiate-login"
 
 	// NameRPInitiatedLogout is the builder name of the RP-Initiated Logout OP profile.
 	NameRPInitiatedLogout = "rp-initiated-logout"
@@ -76,6 +107,14 @@ const (
 	// NameFAPI2MessageSigningMTLS is the builder name of the FAPI 2.0 Message Signing profile using mutual TLS client
 	// authentication and certificate-bound tokens.
 	NameFAPI2MessageSigningMTLS = "fapi2-message-signing-mtls"
+
+	// NameFAPI2SecurityProfileJWTMTLS is the builder name of the FAPI 2.0 Security Profile using private_key_jwt client
+	// authentication and certificate-bound tokens.
+	NameFAPI2SecurityProfileJWTMTLS = "fapi2-security-profile-jwt-mtls"
+
+	// NameFAPI2SecurityProfileMTLSDPoP is the builder name of the FAPI 2.0 Security Profile using mutual TLS client
+	// authentication and DPoP sender-constrained tokens.
+	NameFAPI2SecurityProfileMTLSDPoP = "fapi2-security-profile-mtls-dpop"
 )
 
 const (

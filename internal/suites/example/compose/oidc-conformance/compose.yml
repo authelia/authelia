@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+---
+services:
+  authelia-backend:
+    volumes:
+      - '${SUITE_TMP:-/tmp}/conformance.crt:/certs/conformance.crt'
+
+  nginx-portal:
+    # Every plan loads the portal at the same time, and outside CI that's from the development server, which otherwise uses
+    # every outgoing port.
+    sysctls:
+      net.ipv4.ip_local_port_range: '1024 65535'
+      net.ipv4.tcp_tw_reuse: '1'
+    volumes:
+      - './example/compose/oidc-conformance/nginx.conf:/etc/nginx/suite.d/conformance.conf'
+      - '${SUITE_TMP:-/tmp}/conformance.crt:/conformance/public.crt'
+      - '${SUITE_TMP:-/tmp}/conformance.pem:/conformance/private.pem'
+    networks:
+      authelianet:
+        aliases:
+          - 'conformance.oidf.fake'
+...

@@ -27,32 +27,39 @@ import (
 )
 
 // FAPI2SuiteBuilder builds a Suite for the FAPI 2.0 Security Profile, or for FAPI 2.0 Message Signing which extends it
-// with signed authorization requests and responses. The clients either authenticate with private_key_jwt and use DPoP
-// sender-constrained tokens, or when MutualTLS is true authenticate with tls_client_auth and use certificate-bound
-// tokens via the mutual TLS endpoint aliases served at MutualTLSURL.
+// with signed authorization requests and responses. The clients authenticate with private_key_jwt, or with tls_client_auth
+// when MutualTLS is true. Their tokens are sender-constrained with DPoP, or are certificate-bound when CertificateBound is
+// true. Either of these uses the mutual TLS endpoint aliases served at MutualTLSURL.
 type FAPI2SuiteBuilder struct {
-	Brand          string
-	MessageSigning bool
-	MutualTLS      bool
-	Version        string
-	Consent        string
-	Policy         string
-	SuiteURL       *url.URL
-	AutheliaURL    *url.URL
-	MutualTLSURL   *url.URL
+	Brand            string
+	MessageSigning   bool
+	MutualTLS        bool
+	CertificateBound bool
+	Version          string
+	Consent          string
+	Policy           string
+	SuiteURL         *url.URL
+	AutheliaURL      *url.URL
+	MutualTLSURL     *url.URL
 }
 
 // Name returns the name of the profile the builder builds a Suite for.
 func (b *FAPI2SuiteBuilder) Name() string {
+	name := NameFAPI2SecurityProfile
+
+	if b.MessageSigning {
+		name = NameFAPI2MessageSigning
+	}
+
 	switch {
-	case b.MessageSigning && b.MutualTLS:
-		return NameFAPI2MessageSigningMTLS
-	case b.MessageSigning:
-		return NameFAPI2MessageSigning
+	case b.MutualTLS && b.CertificateBound:
+		return name + "-mtls"
 	case b.MutualTLS:
-		return NameFAPI2SecurityProfileMTLS
+		return name + "-mtls-dpop"
+	case b.CertificateBound:
+		return name + "-jwt-mtls"
 	default:
-		return NameFAPI2SecurityProfile
+		return name
 	}
 }
 
@@ -64,8 +71,13 @@ func (b *FAPI2SuiteBuilder) Description(release string) string {
 		profile = "Message Signing"
 	}
 
-	if b.MutualTLS {
-		return fmt.Sprintf("Authelia %s FAPI 2.0 %s Mutual TLS Test Profile", release, profile)
+	switch {
+	case b.MutualTLS && b.CertificateBound:
+		profile += " Mutual TLS"
+	case b.MutualTLS:
+		profile += " Mutual TLS with DPoP"
+	case b.CertificateBound:
+		profile += " Private Key JWT with Mutual TLS"
 	}
 
 	return fmt.Sprintf("Authelia %s FAPI 2.0 %s Test Profile", release, profile)
@@ -109,6 +121,9 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 
 	if b.MutualTLS {
 		suite.Plan.Variant.ClientAuthType = fapi2VariantMutualTLS
+	}
+
+	if b.CertificateBound {
 		suite.Plan.Variant.SenderConstrain = fapi2VariantMutualTLS
 
 		if b.MutualTLSURL != nil {
@@ -156,7 +171,7 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 		b.schemaClient(idAlt, fmt.Sprintf("%s (Alternate)", description), oidc.SigningAlgECDSAUsingP256AndSHA256, jwkAlt, suite.Plan.Alias, fapi2RedirectURIQuerySuffix),
 	}
 
-	if b.MutualTLS {
+	if b.MutualTLS || b.CertificateBound {
 		if err = b.mutualTLS(&suite); err != nil {
 			return Suite{}, err
 		}
@@ -165,8 +180,6 @@ func (b *FAPI2SuiteBuilder) Build() (suite Suite, err error) {
 	return suite, nil
 }
 
-// mutualTLS generates the certificate authority of the suite and a client certificate it issues to each client, and
-// configures the clients of the suite to authenticate with them.
 func (b *FAPI2SuiteBuilder) mutualTLS(suite *Suite) (err error) {
 	var ca *fapiCertificate
 
@@ -187,7 +200,9 @@ func (b *FAPI2SuiteBuilder) mutualTLS(suite *Suite) (err error) {
 
 		*target = &PlanMutualTLS{Certificate: leaf.certificate, Key: leaf.key, CertificateAuthority: ca.certificate}
 
-		suite.Clients[i].TLSClientAuthSubjectDN = leaf.subject
+		if b.MutualTLS {
+			suite.Clients[i].TLSClientAuthSubjectDN = leaf.subject
+		}
 	}
 
 	return nil
@@ -204,7 +219,7 @@ func (b *FAPI2SuiteBuilder) planClient(id, kid, alg string, key crypto.PrivateKe
 		},
 	}
 
-	if !b.MutualTLS {
+	if !b.CertificateBound {
 		client.DPOPSigningAlgorithm = oidc.SigningAlgECDSAUsingP256AndSHA256
 	}
 
@@ -252,10 +267,13 @@ func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 	if b.MutualTLS {
 		client.TokenEndpointAuthMethod = oidc.ClientAuthMethodTLSClientAuth
 		client.TokenEndpointAuthSigningAlg = ""
-		client.DPoPBoundAccessTokens = false
-		client.TLSClientCertificateBoundAccessTokens = true
 		client.ClientAssertionJWTValidationHeaderAllowEmptyType = false
 		client.ClientAssertionJWTValidationHeaderAllowTypes = nil
+	}
+
+	if b.CertificateBound {
+		client.DPoPBoundAccessTokens = false
+		client.TLSClientCertificateBoundAccessTokens = true
 	}
 
 	if b.MessageSigning {
@@ -274,10 +292,12 @@ func (b *FAPI2SuiteBuilder) schemaClient(id, name, alg string, jwk schema.JWK, a
 // mutualTLSURL.
 func FAPI2Builders(version, consent, policy, brand string, suiteURL, autheliaURL, mutualTLSURL *url.URL) []*FAPI2SuiteBuilder {
 	return []*FAPI2SuiteBuilder{
-		{brand, false, false, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
-		{brand, true, false, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
-		{brand, false, true, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
-		{brand, true, true, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, false, false, false, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, true, false, false, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, false, true, true, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, true, true, true, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, false, false, true, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
+		{brand, false, true, false, version, consent, policy, suiteURL, autheliaURL, mutualTLSURL},
 	}
 }
 

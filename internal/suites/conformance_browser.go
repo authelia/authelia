@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-rod/rod"
@@ -59,12 +60,27 @@ const (
 	conformanceSettleTimeout                   = time.Second * 30
 	conformanceLegPatience                     = time.Second * 30
 	conformancePageTimeout                     = time.Second * 30
+	conformanceStillTimeout                    = time.Second * 3
 	conformanceSignInAttempts                  = 3
 	conformanceConsentAttempts                 = 3
 	conformanceSignOutAttempts                 = 3
 	conformanceScreenshotLimit                 = 500 * 1024
 	conformanceCoverageBinding                 = "__autheliaConformanceCoverage"
 	conformanceCoverageScript                  = `addEventListener('beforeunload', () => { if (window.__coverage__) window.` + conformanceCoverageBinding + `(JSON.stringify(window.__coverage__)); });`
+	conformanceStillScript                     = `async (timeout) => {
+  const deadline = Date.now() + timeout;
+  const moving = () => document.getAnimations().some((animation) =>
+    animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+  const loading = () => document.fonts.status !== 'loaded' || [...document.images].some((image) => !image.complete);
+
+  for (let still = 0; still < 2; still = moving() || loading() ? 0 : still + 1) {
+    if (Date.now() > deadline) return false;
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+
+  return true;
+}`
 )
 
 // ConformanceClassifyPage decides what the browser is looking at. It takes the observations rather than the page so
@@ -159,6 +175,7 @@ type ConformanceBrowser struct {
 
 	trace        *ConformanceTrace
 	stopCoverage func()
+	stopRecovery func()
 }
 
 // NewConformanceBrowser returns a ConformanceBrowser with its own cookie jar.
@@ -189,7 +206,66 @@ func NewConformanceBrowser(session *RodSession) (browser *ConformanceBrowser, er
 		return nil, fmt.Errorf("error arranging for frontend coverage to be collected: %w", err)
 	}
 
+	// The events are enabled for as long as the page exists, as a listener which enables them itself also disables them for
+	// the others when it stops.
+	if err = (proto.NetworkEnable{}).Call(page); err != nil {
+		browser.Close()
+
+		return nil, fmt.Errorf("error enabling the network events of the page: %w", err)
+	}
+
+	browser.recoverLostPages()
+
 	return browser, nil
+}
+
+func (b *ConformanceBrowser) recoverLostPages() {
+	page, cancel := b.page.WithCancel()
+
+	failed := make(chan struct{}, 1)
+
+	wait := page.EachEvent(func(e *proto.NetworkLoadingFailed) {
+		if e.Type != proto.NetworkResourceTypeScript || e.Canceled {
+			return
+		}
+
+		select {
+		case failed <- struct{}{}:
+		default:
+		}
+	})
+
+	var wg sync.WaitGroup
+
+	wg.Go(wait)
+
+	wg.Go(func() {
+		for {
+			select {
+			case <-page.GetContext().Done():
+				return
+			case <-failed:
+				b.reloadIfLost(page)
+			}
+		}
+	})
+
+	b.stopRecovery = func() {
+		cancel()
+		wg.Wait()
+	}
+}
+
+func (b *ConformanceBrowser) reloadIfLost(page *rod.Page) {
+	if !b.session.renderWasLost(page) {
+		return
+	}
+
+	log.Warnf("Conformance driver is reloading '%s' as it lost a response it needed to render", b.url())
+
+	if err := page.Timeout(conformancePageTimeout).Reload(); err != nil {
+		log.Warnf("Conformance driver could not reload '%s': %v", b.url(), err)
+	}
 }
 
 func (b *ConformanceBrowser) collectCoverage() (err error) {
@@ -233,6 +309,10 @@ func (b *ConformanceBrowser) collectCoverage() (err error) {
 func (b *ConformanceBrowser) Close() {
 	if b.incognito == nil {
 		return
+	}
+
+	if b.stopRecovery != nil {
+		b.stopRecovery()
 	}
 
 	b.session.collectCoverage(b.page.Timeout(conformancePageTimeout))
@@ -426,7 +506,22 @@ func (b *ConformanceBrowser) signIn() (screenshot string, err error) {
 	return screenshot, b.session.doClick(b.page, conformanceSelectorSignIn)
 }
 
+// awaitStill waits for the page to stop moving so it isn't captured part way through a transition. Animations which never
+// end are ignored, and a page which doesn't settle is captured as it is.
+func (b *ConformanceBrowser) awaitStill() {
+	result, err := b.page.Timeout(conformanceStillTimeout*2).Eval(conformanceStillScript, conformanceStillTimeout.Milliseconds())
+
+	switch {
+	case err != nil:
+		log.Debugf("Conformance driver could not wait for '%s' to settle: %v", b.url(), err)
+	case !result.Value.Bool():
+		log.Debugf("Conformance driver captured '%s' while it was still moving", b.url())
+	}
+}
+
 func (b *ConformanceBrowser) screenshot() string {
+	b.awaitStill()
+
 	uri, err := conformanceScreenshotDataURI(func(format proto.PageCaptureScreenshotFormat, quality int) ([]byte, error) {
 		req := &proto.PageCaptureScreenshot{Format: format}
 
@@ -434,7 +529,7 @@ func (b *ConformanceBrowser) screenshot() string {
 			req.Quality = &quality
 		}
 
-		return b.page.Timeout(conformancePageTimeout).Screenshot(false, req)
+		return b.page.Timeout(conformancePageTimeout).Screenshot(true, req)
 	})
 	if err != nil {
 		log.Warnf("Conformance driver could not capture a screenshot of '%s': %v", b.url(), err)

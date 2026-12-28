@@ -7,10 +7,12 @@ package suites
 import (
 	"context"
 	"fmt"
+	"html"
 	"net/url"
 	"strings"
 	"time"
 
+	"github.com/go-rod/rod/lib/proto"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -79,7 +81,21 @@ func (b *ConformanceBrowser) SignInWithProvider(ctx context.Context, portal, pro
 		return leg, err
 	}
 
-	if leg.Callback, leg.Location, err = b.followCallback(ctx, provider, func() error { return b.session.doClick(b.page, selector) }); err != nil {
+	return b.signInWith(ctx, portal, provider, username, func() error { return b.session.doClick(b.page, selector) })
+}
+
+// InitiateLogin signs in to Authelia with the external provider by visiting uri, the way a third party sends a user to
+// Authelia, starting without a session.
+func (b *ConformanceBrowser) InitiateLogin(ctx context.Context, portal, provider, uri string) (leg ConformanceRelyingPartyLeg, err error) {
+	if err = b.startWithoutSession(ctx, portal+"/"); err != nil {
+		return leg, err
+	}
+
+	return b.signInWith(ctx, portal, provider, "", func() error { return b.page.Context(ctx).Timeout(pageActionTimeout).Navigate(uri) })
+}
+
+func (b *ConformanceBrowser) signInWith(ctx context.Context, portal, provider, username string, action func() error) (leg ConformanceRelyingPartyLeg, err error) {
+	if leg.Callback, leg.Location, err = b.followCallback(ctx, provider, action); err != nil {
 		return leg, err
 	}
 
@@ -148,13 +164,9 @@ func (b *ConformanceBrowser) LinkWithProvider(ctx context.Context, portal, provi
 		return leg, fmt.Errorf("error signing in to link the '%s' provider: %w", provider, err)
 	}
 
-	if err = b.session.doOpen(ctx, b.page, portal+externalIdentityLinkedAccountsPath); err != nil {
-		return leg, err
-	}
-
 	start := fmt.Sprintf(externalIdentityLinkStartSelectorFmt, provider)
 
-	if err = b.session.doAwaitEnabled(b.page, start); err != nil {
+	if err = b.openAfterSignIn(ctx, portal+externalIdentityLinkedAccountsPath, start); err != nil {
 		return leg, fmt.Errorf("error starting the link with the '%s' provider: %w", provider, err)
 	}
 
@@ -234,6 +246,27 @@ func (b *ConformanceBrowser) signInWithPassword(ctx context.Context, portal, use
 	return b.session.doAwaitSignedIn(ctx, b.page, username)
 }
 
+// openAfterSignIn opens uri just after a sign in, and waits for the element with the given selector to be enabled. The
+// session is established before the portal has finished redirecting the user, which either aborts this navigation or leaves
+// the page again, so it's sent again when that happened.
+func (b *ConformanceBrowser) openAfterSignIn(ctx context.Context, uri, selector string) (err error) {
+	for range 3 {
+		if err = b.session.doOpen(ctx, b.page, uri); err == nil {
+			if err = b.session.doAwaitEnabled(b.page, selector); err == nil || strings.HasPrefix(b.url(), uri) {
+				return err
+			}
+		} else if !strings.Contains(err.Error(), "net::ERR_ABORTED") {
+			return err
+		}
+
+		log.Warnf("Conformance driver did not stay on '%s' and is on '%s': %v", uri, b.url(), err)
+
+		time.Sleep(conformanceDriveInterval)
+	}
+
+	return err
+}
+
 func (b *ConformanceBrowser) startWithoutSession(ctx context.Context, uri string) (err error) {
 	if err = b.ClearCookies(); err != nil {
 		return fmt.Errorf("error discarding the cookies of the browser context: %w", err)
@@ -285,4 +318,67 @@ func (b *ConformanceBrowser) awaitRedirectedPortal(ctx context.Context, portal s
 	}
 
 	return false
+}
+
+// correctFrontChannelLogout corrects the requests of the page which sign the user out of Authelia with the front-channel,
+// until stop is called. See [ConformanceRelyingPartyFrontChannelLogoutURL] for what's wrong with them.
+func (b *ConformanceBrowser) correctFrontChannelLogout() (stop func(), err error) {
+	ctx, cancel := context.WithCancel(b.page.GetContext())
+
+	page := b.page.Context(ctx)
+
+	// The hijack router of the browser library doesn't have the fragment of the URL, which has a part of the parameters.
+	wait := page.EachEvent(func(event *proto.FetchRequestPaused) {
+		request := proto.FetchContinueRequest{
+			RequestID: event.RequestID,
+			URL:       ConformanceRelyingPartyFrontChannelLogoutURL(event.Request.URL + event.Request.URLFragment),
+		}
+
+		if err := request.Call(page); err != nil {
+			log.Warnf("Conformance driver could not correct the front-channel logout request: %v", err)
+		}
+	})
+
+	go wait()
+
+	if err = (proto.FetchEnable{Patterns: []*proto.FetchRequestPattern{{URLPattern: "*/api/oidc/frontchannel-logout*"}}}).Call(page); err != nil {
+		cancel()
+
+		return nil, fmt.Errorf("error correcting the front-channel logout requests: %w", err)
+	}
+
+	return func() {
+		_ = proto.FetchDisable{}.Call(page)
+
+		cancel()
+	}, nil
+}
+
+// ConformanceRelyingPartyFrontChannelLogoutURL returns the front-channel logout URL the specification describes for the
+// one the browser requests, with its fragment, or uri itself when it has no parameters. The conformance suite doesn't
+// encode the parameters, and it escapes the URL for HTML but then uses it in a script. The Session ID has any printable
+// characters and is always the last parameter, so it's everything after its name. The browser strips the spaces at the end
+// of the URL, but the Session IDs all have the same length, so what's missing from one is the spaces it ended with.
+func ConformanceRelyingPartyFrontChannelLogoutURL(uri string) string {
+	uri = html.UnescapeString(reConformancePercentEncoded.ReplaceAllStringFunc(uri, func(encoded string) string {
+		decoded, err := url.PathUnescape(encoded)
+		if err != nil {
+			return encoded
+		}
+
+		return decoded
+	}))
+
+	endpoint, query, _ := strings.Cut(uri, "?iss=")
+
+	issuer, sid, found := strings.Cut(query, "&sid=")
+	if !found {
+		return uri
+	}
+
+	if reConformanceSessionID.MatchString(sid) && len(sid) < conformanceSessionIDLength {
+		sid += strings.Repeat(" ", conformanceSessionIDLength-len(sid))
+	}
+
+	return endpoint + "?" + url.Values{"iss": {issuer}, "sid": {sid}}.Encode()
 }

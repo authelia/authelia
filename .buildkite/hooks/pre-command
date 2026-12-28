@@ -99,10 +99,15 @@ if [[ "${BUILDKITE_LABEL}" =~ :chrome: ]]; then
       CONTAINER="integration-samba"
       FILE="internal/suites/example/compose/samba/compose.yml"
       ;;
-    OIDCConformance)
+    OIDCConformanceOP)
       BUILD_FLAG="${BUILD_OIDCCONFORMANCE}"
       CONTAINER="integration-oidcconformance"
-      FILE="internal/suites/OIDCConformance/compose.yml"
+      FILE="internal/suites/OIDCConformanceOP/compose.yml"
+      ;;
+    OIDCConformanceRP)
+      BUILD_FLAG="${BUILD_OIDCCONFORMANCE}"
+      CONTAINER="integration-oidcconformance"
+      FILE="internal/suites/OIDCConformanceRP/compose.yml"
       ;;
     OIDCConformanceFAPI)
       BUILD_FLAG="${BUILD_OIDCCONFORMANCE}"

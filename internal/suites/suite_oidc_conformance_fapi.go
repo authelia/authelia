@@ -89,6 +89,10 @@ func oidcConformanceFAPIGenerate() (err error) {
 		clients.IdentityProviders.OIDC.MTLS = &oidcConformanceMTLS{TrustAnchors: strings.Join(trustAnchors, "")}
 	}
 
+	if err = oidcConformanceGenerateCertificate(suiteURL.Hostname()); err != nil {
+		return err
+	}
+
 	if err = oidcConformanceWriteYAML(SuiteTmpPath(oidcConformanceFAPIClientsFile), clients); err != nil {
 		return err
 	}

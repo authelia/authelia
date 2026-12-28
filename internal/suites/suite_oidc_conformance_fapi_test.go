@@ -43,7 +43,7 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 	plans, err := oidcConformanceReadPlans(oidcConformanceFAPIPlansFile)
 	require.NoError(t, err)
 
-	require.Len(t, plans, 8)
+	require.Len(t, plans, 10)
 
 	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceFAPIClientsFile))
 	require.NoError(t, err)
@@ -51,7 +51,7 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 	clients := &oidcConformanceClients{}
 	require.NoError(t, yaml.Unmarshal(data, clients))
 
-	require.Len(t, clients.IdentityProviders.OIDC.Clients, 16)
+	require.Len(t, clients.IdentityProviders.OIDC.Clients, 20)
 	require.NotNil(t, clients.IdentityProviders.OIDC.MTLS)
 
 	anchors := x509.NewCertPool()
@@ -73,6 +73,8 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 		{"ShouldGenerateMessageSigning", plans[1], clients.IdentityProviders.OIDC.Clients[2:4], conformance.NameFAPI2MessageSigning, "fapi2-message-signing-final-test-plan", true, false, "private_key_jwt", "https://login.example.com:8080/api/oidc/userinfo", "dpop"},
 		{"ShouldGenerateSecurityProfileMutualTLS", plans[2], clients.IdentityProviders.OIDC.Clients[4:6], conformance.NameFAPI2SecurityProfileMTLS, "fapi2-security-profile-final-test-plan", false, true, "mtls", "https://mtls.example.com:8080/api/oidc/userinfo", "mtls"},
 		{"ShouldGenerateMessageSigningMutualTLS", plans[3], clients.IdentityProviders.OIDC.Clients[6:8], conformance.NameFAPI2MessageSigningMTLS, "fapi2-message-signing-final-test-plan", true, true, "mtls", "https://mtls.example.com:8080/api/oidc/userinfo", "mtls"},
+		{"ShouldGenerateSecurityProfilePrivateKeyJWTWithMutualTLS", plans[4], clients.IdentityProviders.OIDC.Clients[8:10], conformance.NameFAPI2SecurityProfileJWTMTLS, "fapi2-security-profile-final-test-plan", false, true, "private_key_jwt", "https://mtls.example.com:8080/api/oidc/userinfo", "mtls"},
+		{"ShouldGenerateSecurityProfileMutualTLSWithDPoP", plans[5], clients.IdentityProviders.OIDC.Clients[10:12], conformance.NameFAPI2SecurityProfileMTLSDPoP, "fapi2-security-profile-final-test-plan", false, true, "mtls", "https://login.example.com:8080/api/oidc/userinfo", "dpop"},
 	}
 
 	for _, tc := range testCases {
@@ -95,14 +97,22 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 				assert.Equal(t, tc.signed, client.RequireSignedRequestObject)
 				assert.Equal(t, tc.signed, client.RequireRequestObjectAudienceAndLifetime)
 				assert.Equal(t, tc.signed, client.RequestObjectJWTValidationHeaderAllowEmptyType)
-				assert.Equal(t, !tc.mtls, client.DPoPBoundAccessTokens)
-				assert.Equal(t, tc.mtls, client.TLSClientCertificateBoundAccessTokens)
+				assert.Equal(t, tc.constrain == "dpop", client.DPoPBoundAccessTokens)
+				assert.Equal(t, tc.constrain == "mtls", client.TLSClientCertificateBoundAccessTokens)
 			}
+
+			alg := ""
+
+			if tc.constrain == "dpop" {
+				alg = "ES256"
+			}
+
+			assert.Equal(t, alg, tc.plan.Plan.Client.DPOPSigningAlgorithm)
+			assert.Equal(t, alg, tc.plan.Plan.ClientAlternate.DPOPSigningAlgorithm)
 
 			if !tc.mtls {
 				assert.Nil(t, tc.plan.Plan.MutualTLS)
 				assert.Nil(t, tc.plan.Plan.MutualTLSAlternate)
-				assert.Equal(t, "ES256", tc.plan.Plan.Client.DPOPSigningAlgorithm)
 
 				for _, client := range tc.clients {
 					assert.Equal(t, "private_key_jwt", client.TokenEndpointAuthMethod)
@@ -111,9 +121,6 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 
 				return
 			}
-
-			assert.Equal(t, "", tc.plan.Plan.Client.DPOPSigningAlgorithm)
-			assert.Equal(t, "", tc.plan.Plan.ClientAlternate.DPOPSigningAlgorithm)
 
 			for i, mtls := range []*conformance.PlanMutualTLS{tc.plan.Plan.MutualTLS, tc.plan.Plan.MutualTLSAlternate} {
 				require.NotNil(t, mtls)
@@ -129,6 +136,13 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 				_, err = leaf.Verify(x509.VerifyOptions{Roots: anchors, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}})
 				require.NoError(t, err)
 
+				if tc.auth != "mtls" {
+					assert.Equal(t, tc.auth, tc.clients[i].TokenEndpointAuthMethod)
+					assert.Equal(t, "", tc.clients[i].TLSClientAuthSubjectDN)
+
+					continue
+				}
+
 				assert.Equal(t, "tls_client_auth", tc.clients[i].TokenEndpointAuthMethod)
 				assert.Equal(t, leaf.Subject.String(), tc.clients[i].TLSClientAuthSubjectDN)
 			}
@@ -139,7 +153,7 @@ func TestOIDCConformanceFAPIGenerateRoundTrip(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal(data, &raw))
 	assert.NotContains(t, raw, "authentication_backend")
 
-	_, err = os.Stat(SuiteTmpPath(oidcConformancePlansFile))
+	_, err = os.Stat(SuiteTmpPath(oidcConformanceOPPlansFile))
 	assert.ErrorIs(t, err, os.ErrNotExist)
 }
 
@@ -151,7 +165,7 @@ func TestOIDCConformanceFAPIGenerateFAPI1(t *testing.T) {
 	plans, err := oidcConformanceReadPlans(oidcConformanceFAPIPlansFile)
 	require.NoError(t, err)
 
-	require.Len(t, plans, 8)
+	require.Len(t, plans, 10)
 
 	data, err := os.ReadFile(SuiteTmpPath(oidcConformanceFAPIClientsFile))
 	require.NoError(t, err)
@@ -159,7 +173,7 @@ func TestOIDCConformanceFAPIGenerateFAPI1(t *testing.T) {
 	clients := &oidcConformanceClients{}
 	require.NoError(t, yaml.Unmarshal(data, clients))
 
-	require.Len(t, clients.IdentityProviders.OIDC.Clients, 16)
+	require.Len(t, clients.IdentityProviders.OIDC.Clients, 20)
 
 	testCases := []struct {
 		name     string
@@ -170,10 +184,10 @@ func TestOIDCConformanceFAPIGenerateFAPI1(t *testing.T) {
 		response string
 		method   string
 	}{
-		{"ShouldGenerateMTLSByValue", plans[4], clients.IdentityProviders.OIDC.Clients[8:10], conformance.NameFAPI1AdvancedMTLSByValue, "mtls", "plain_response", "by_value"},
-		{"ShouldGenerateMTLSPushedJARM", plans[5], clients.IdentityProviders.OIDC.Clients[10:12], conformance.NameFAPI1AdvancedMTLSPushedJARM, "mtls", "jarm", "pushed"},
-		{"ShouldGeneratePrivateKeyJWTByValueJARM", plans[6], clients.IdentityProviders.OIDC.Clients[12:14], conformance.NameFAPI1AdvancedPrivateKeyJWTByValueJARM, "private_key_jwt", "jarm", "by_value"},
-		{"ShouldGeneratePrivateKeyJWTPushed", plans[7], clients.IdentityProviders.OIDC.Clients[14:16], conformance.NameFAPI1AdvancedPrivateKeyJWTPushed, "private_key_jwt", "plain_response", "pushed"},
+		{"ShouldGenerateMTLSByValue", plans[6], clients.IdentityProviders.OIDC.Clients[12:14], conformance.NameFAPI1AdvancedMTLSByValue, "mtls", "plain_response", "by_value"},
+		{"ShouldGenerateMTLSPushedJARM", plans[7], clients.IdentityProviders.OIDC.Clients[14:16], conformance.NameFAPI1AdvancedMTLSPushedJARM, "mtls", "jarm", "pushed"},
+		{"ShouldGeneratePrivateKeyJWTByValueJARM", plans[8], clients.IdentityProviders.OIDC.Clients[16:18], conformance.NameFAPI1AdvancedPrivateKeyJWTByValueJARM, "private_key_jwt", "jarm", "by_value"},
+		{"ShouldGeneratePrivateKeyJWTPushed", plans[9], clients.IdentityProviders.OIDC.Clients[18:20], conformance.NameFAPI1AdvancedPrivateKeyJWTPushed, "private_key_jwt", "plain_response", "pushed"},
 	}
 
 	for _, tc := range testCases {
@@ -249,7 +263,7 @@ func TestOIDCConformanceFAPIGeneratedClientsShouldValidate(t *testing.T) {
 	assert.Empty(t, val.Errors())
 
 	require.NotNil(t, config.IdentityProviders.OIDC)
-	require.Len(t, config.IdentityProviders.OIDC.Clients, 16)
+	require.Len(t, config.IdentityProviders.OIDC.Clients, 20)
 
 	validator.ValidateIdentityProviders(validator.NewValidateCtx(), config, val)
 
@@ -334,10 +348,11 @@ func TestOIDCConformanceFAPIComposeFiles(t *testing.T) {
 				"internal/suites/example/compose/authelia/compose.frontend.{}.yml",
 				"internal/suites/example/compose/nginx/backend/compose.yml",
 				"internal/suites/example/compose/nginx/portal/compose.yml",
+				"internal/suites/example/compose/oidc-conformance/compose.yml",
 				"internal/suites/example/compose/smtp/compose.yml",
 				"internal/suites/example/compose/redis/compose.yml",
 				"internal/suites/example/compose/postgres/compose.yml",
-				"internal/suites/OIDCConformance/compose.mongodb.yml",
+				"internal/suites/OIDCConformanceOP/compose.mongodb.yml",
 			},
 		},
 		{
@@ -350,6 +365,7 @@ func TestOIDCConformanceFAPIComposeFiles(t *testing.T) {
 				"internal/suites/example/compose/authelia/compose.frontend.{}.yml",
 				"internal/suites/example/compose/nginx/backend/compose.yml",
 				"internal/suites/example/compose/nginx/portal/compose.yml",
+				"internal/suites/example/compose/oidc-conformance/compose.yml",
 				"internal/suites/example/compose/smtp/compose.yml",
 				"internal/suites/example/compose/redis/compose.yml",
 				"internal/suites/example/compose/postgres/compose.yml",
@@ -402,6 +418,14 @@ func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfileMutualTLS() {
 // certificate-bound tokens.
 func (s *OIDCConformanceFAPISuite) TestFAPI2MessageSigningMutualTLS() {
 	s.assertPlan(conformance.NameFAPI2MessageSigningMTLS)
+}
+
+func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfilePrivateKeyJWTWithMutualTLS() {
+	s.assertPlan(conformance.NameFAPI2SecurityProfileJWTMTLS)
+}
+
+func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfileMutualTLSWithDPoP() {
+	s.assertPlan(conformance.NameFAPI2SecurityProfileMTLSDPoP)
 }
 
 // TestFAPI1AdvancedMTLSByValue runs the FAPI 1.0 Advanced plan with mutual TLS client authentication, requests by value

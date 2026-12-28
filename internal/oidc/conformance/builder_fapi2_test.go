@@ -279,15 +279,16 @@ func TestFAPI2SuiteBuilder_BuildMutualTLS(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &FAPI2SuiteBuilder{
-				Brand:          "authelia",
-				MessageSigning: tc.messageSigning,
-				MutualTLS:      true,
-				Version:        "4.40.0",
-				Consent:        "implicit",
-				Policy:         "one_factor",
-				SuiteURL:       &url.URL{Scheme: "https", Host: "conformance.example.com"},
-				AutheliaURL:    &url.URL{Scheme: "https", Host: "auth.example.com"},
-				MutualTLSURL:   &url.URL{Scheme: "https", Host: "mtls.example.com"},
+				Brand:            "authelia",
+				MessageSigning:   tc.messageSigning,
+				MutualTLS:        true,
+				CertificateBound: true,
+				Version:          "4.40.0",
+				Consent:          "implicit",
+				Policy:           "one_factor",
+				SuiteURL:         &url.URL{Scheme: "https", Host: "conformance.example.com"},
+				AutheliaURL:      &url.URL{Scheme: "https", Host: "auth.example.com"},
+				MutualTLSURL:     &url.URL{Scheme: "https", Host: "mtls.example.com"},
 			}
 
 			suite, err := b.Build()
@@ -389,12 +390,13 @@ func TestFAPI2SuiteBuilder_BuildMutualTLS(t *testing.T) {
 
 func TestFAPI2SuiteBuilder_BuildMutualTLSPlanJSON(t *testing.T) {
 	b := &FAPI2SuiteBuilder{
-		Brand:        "authelia",
-		MutualTLS:    true,
-		Version:      "4.40.0",
-		SuiteURL:     &url.URL{Scheme: "https", Host: "conformance.example.com"},
-		AutheliaURL:  &url.URL{Scheme: "https", Host: "auth.example.com"},
-		MutualTLSURL: &url.URL{Scheme: "https", Host: "mtls.example.com"},
+		Brand:            "authelia",
+		MutualTLS:        true,
+		CertificateBound: true,
+		Version:          "4.40.0",
+		SuiteURL:         &url.URL{Scheme: "https", Host: "conformance.example.com"},
+		AutheliaURL:      &url.URL{Scheme: "https", Host: "auth.example.com"},
+		MutualTLSURL:     &url.URL{Scheme: "https", Host: "mtls.example.com"},
 	}
 
 	suite, err := b.Build()
@@ -454,9 +456,9 @@ func TestFAPI2SuiteBuilder_BuildMutualTLSDistinct(t *testing.T) {
 		values []string
 		length int
 	}{
-		{"ShouldHaveDistinctTrustAnchors", anchors, 2},
-		{"ShouldHaveDistinctSubjects", subjects, 4},
-		{"ShouldHaveDistinctClientIDs", ids, 8},
+		{"ShouldHaveDistinctTrustAnchors", anchors, 4},
+		{"ShouldHaveDistinctSubjects", subjects, 6},
+		{"ShouldHaveDistinctClientIDs", ids, 12},
 	}
 
 	for _, tc := range testCases {
@@ -482,8 +484,10 @@ func TestFAPI2SuiteBuilder_Description(t *testing.T) {
 	}{
 		{"ShouldDescribeSecurityProfile", &FAPI2SuiteBuilder{}, "Authelia commit abc FAPI 2.0 Security Profile Test Profile"},
 		{"ShouldDescribeMessageSigning", &FAPI2SuiteBuilder{MessageSigning: true}, "Authelia commit abc FAPI 2.0 Message Signing Test Profile"},
-		{"ShouldDescribeSecurityProfileMutualTLS", &FAPI2SuiteBuilder{MutualTLS: true}, "Authelia commit abc FAPI 2.0 Security Profile Mutual TLS Test Profile"},
-		{"ShouldDescribeMessageSigningMutualTLS", &FAPI2SuiteBuilder{MessageSigning: true, MutualTLS: true}, "Authelia commit abc FAPI 2.0 Message Signing Mutual TLS Test Profile"},
+		{"ShouldDescribeSecurityProfileMutualTLS", &FAPI2SuiteBuilder{MutualTLS: true, CertificateBound: true}, "Authelia commit abc FAPI 2.0 Security Profile Mutual TLS Test Profile"},
+		{"ShouldDescribeMessageSigningMutualTLS", &FAPI2SuiteBuilder{MessageSigning: true, MutualTLS: true, CertificateBound: true}, "Authelia commit abc FAPI 2.0 Message Signing Mutual TLS Test Profile"},
+		{"ShouldDescribeSecurityProfilePrivateKeyJWTWithMutualTLS", &FAPI2SuiteBuilder{CertificateBound: true}, "Authelia commit abc FAPI 2.0 Security Profile Private Key JWT with Mutual TLS Test Profile"},
+		{"ShouldDescribeSecurityProfileMutualTLSWithDPoP", &FAPI2SuiteBuilder{MutualTLS: true}, "Authelia commit abc FAPI 2.0 Security Profile Mutual TLS with DPoP Test Profile"},
 	}
 
 	for _, tc := range testCases {
@@ -534,7 +538,7 @@ func TestFAPI2Builders(t *testing.T) {
 
 	builders := FAPI2Builders("4.40.0", "implicit", "one_factor", "authelia", suiteURL, autheliaURL, mutualTLSURL)
 
-	require.Len(t, builders, 4)
+	require.Len(t, builders, 6)
 
 	testCases := []struct {
 		name           string
@@ -542,11 +546,14 @@ func TestFAPI2Builders(t *testing.T) {
 		expected       string
 		messageSigning bool
 		mutualTLS      bool
+		bound          bool
 	}{
-		{"ShouldBuildSecurityProfile", 0, NameFAPI2SecurityProfile, false, false},
-		{"ShouldBuildMessageSigning", 1, NameFAPI2MessageSigning, true, false},
-		{"ShouldBuildSecurityProfileMutualTLS", 2, NameFAPI2SecurityProfileMTLS, false, true},
-		{"ShouldBuildMessageSigningMutualTLS", 3, NameFAPI2MessageSigningMTLS, true, true},
+		{"ShouldBuildSecurityProfile", 0, NameFAPI2SecurityProfile, false, false, false},
+		{"ShouldBuildMessageSigning", 1, NameFAPI2MessageSigning, true, false, false},
+		{"ShouldBuildSecurityProfileMutualTLS", 2, NameFAPI2SecurityProfileMTLS, false, true, true},
+		{"ShouldBuildMessageSigningMutualTLS", 3, NameFAPI2MessageSigningMTLS, true, true, true},
+		{"ShouldBuildSecurityProfilePrivateKeyJWTWithMutualTLS", 4, NameFAPI2SecurityProfileJWTMTLS, false, false, true},
+		{"ShouldBuildSecurityProfileMutualTLSWithDPoP", 5, NameFAPI2SecurityProfileMTLSDPoP, false, true, false},
 	}
 
 	for _, tc := range testCases {
@@ -556,6 +563,7 @@ func TestFAPI2Builders(t *testing.T) {
 			assert.Equal(t, tc.expected, builder.Name())
 			assert.Equal(t, tc.messageSigning, builder.MessageSigning)
 			assert.Equal(t, tc.mutualTLS, builder.MutualTLS)
+			assert.Equal(t, tc.bound, builder.CertificateBound)
 			assert.Equal(t, suiteURL, builder.SuiteURL)
 			assert.Equal(t, autheliaURL, builder.AutheliaURL)
 			assert.Equal(t, mutualTLSURL, builder.MutualTLSURL)

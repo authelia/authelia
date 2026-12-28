@@ -14,7 +14,7 @@ import (
 )
 
 func TestOIDCConformanceUserSuppliesEveryStandardClaim(t *testing.T) {
-	database := authentication.NewFileUserDatabase("OIDCConformance/users.yml", false, false, nil)
+	database := authentication.NewFileUserDatabase("OIDCConformanceOP/users.yml", false, false, nil)
 
 	require.NoError(t, database.Load())
 

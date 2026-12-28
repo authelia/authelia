@@ -18,11 +18,17 @@ import (
 // configured with to use the conformance suite as that external provider. Every provider shares the issuer and the
 // client of the plan, and only the first of them has its redirect URI registered with the plan.
 type RelyingPartyBuilder struct {
-	Brand       string
-	Name        string
-	Friendly    string
-	Version     string
-	Modules     []RelyingPartyModule
+	Brand    string
+	Name     string
+	Friendly string
+	Version  string
+	Modules  []RelyingPartyModule
+
+	// ResponseType is the response type of the provider, and is empty for a profile which only has one. A plan of the
+	// Implicit RP or Hybrid RP profile has modules for several response types, but only registers one redirect URI and
+	// so can only be used with one provider. There is a builder for each response type, which only runs its modules.
+	ResponseType string
+
 	SuiteURL    *url.URL
 	AutheliaURL *url.URL
 }
@@ -72,6 +78,22 @@ func (b *RelyingPartyBuilder) Build() Suite {
 		apiname, mode = "oidcc-client-basic-certification-test-plan", "query"
 	case NameRelyingPartyBasicFormPost:
 		apiname, mode = "oidcc-client-formpost-basic-certification-test-plan", "form_post"
+	case NameRelyingPartyImplicitIDToken, NameRelyingPartyImplicitIDTokenToken:
+		apiname, mode = "oidcc-client-implicit-certification-test-plan", "fragment"
+	case NameRelyingPartyHybridIDToken, NameRelyingPartyHybridToken, NameRelyingPartyHybridIDTokenToken:
+		apiname, mode = "oidcc-client-hybrid-certification-test-plan", "fragment"
+	case NameRelyingPartyBackChannelLogout:
+		apiname, mode = "oidcc-client-back-channel-logout-rp-basic", "query"
+		variant.ClientAuthType, variant.ResponseMode = "client_secret_basic", "default"
+	case NameRelyingPartyFrontChannelLogout:
+		apiname, mode = "oidcc-client-front-channel-logout-rp-basic", "query"
+		variant.ClientAuthType, variant.ResponseMode = "client_secret_basic", "default"
+	case NameRelyingPartyRPInitiatedLogout:
+		apiname, mode = "oidcc-client-rp-initiated-logout-rp-basic", "query"
+		variant.ClientAuthType, variant.ResponseMode = "client_secret_basic", "default"
+	case NameRelyingPartyInitiateLogin:
+		apiname, mode = "oidcc-client-test-3rd-party-init-login-test-plan", "query"
+		variant.ClientAuthType, variant.ResponseMode, variant.ResponseType = "client_secret_basic", "default", "code"
 	}
 
 	alias := fmt.Sprintf("conformance-%s-%s%s", b.Name, b.Brand, strings.ReplaceAll(strings.ToLower(b.Version), ".", ""))
@@ -94,6 +116,8 @@ func (b *RelyingPartyBuilder) Build() Suite {
 		},
 	}
 
+	b.registerLogout(suite.Plan.Client)
+
 	issuer := b.SuiteURL.JoinPath("test", "a", alias).String() + "/" //nolint:gosec // Test URLs.
 
 	client := func(name string) schema.AuthenticationBackendIdentityProvidersClient {
@@ -104,12 +128,14 @@ func (b *RelyingPartyBuilder) Build() Suite {
 				ClientID:                suite.Plan.Client.ID,
 				ClientSecret:            secret,
 				Scopes:                  []string{"openid", "profile", "email"},
+				ResponseType:            b.ResponseType,
 				ResponseMode:            mode,
 				TokenEndpointAuthMethod: "client_secret_basic",
 
 				// The conformance suite doesn't support or declare any of these.
 				AllowMissingIssuerParameter: true,
 				AllowUndeclaredPKCE:         true,
+				AllowUntypedLogoutTokens:    true,
 
 				// It declares support for the claims parameter but fails every test which has one, as it expects an object
 				// rather than the JSON a query parameter must be.
@@ -120,6 +146,17 @@ func (b *RelyingPartyBuilder) Build() Suite {
 
 	suite.Providers = map[string]schema.AuthenticationBackendIdentityProvidersClient{id: client(b.Friendly)}
 
+	if b.Name == NameRelyingPartyRPInitiatedLogout {
+		suite.Providers[id].OAuth2.Endpoints.EndSession = issuer + "end_session_endpoint"
+	}
+
+	if b.Name == NameRelyingPartyInitiateLogin {
+		login := random.New().StringCustom(40, random.CharSetAlphaNumeric)
+
+		suite.Plan.Client.InitiateLoginURI = b.AutheliaURL.JoinPath("api", "oidc", "initiate-login", login).String() //nolint:gosec // The value is generated.
+		suite.Providers[id].OAuth2.InitiateLogin = schema.AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin{Enable: true, ID: login}
+	}
+
 	for _, module := range b.Modules {
 		suite.Providers[b.moduleProviderID(module)] = client(fmt.Sprintf("%s (%s)", b.Friendly, module.Suffix))
 	}
@@ -127,12 +164,58 @@ func (b *RelyingPartyBuilder) Build() Suite {
 	return suite
 }
 
-// RelyingPartyBuilders returns the conformance suite builders for every Relying Party profile Authelia is tested
-// against, in a fixed order.
+func (b *RelyingPartyBuilder) registerLogout(client *PlanClient) {
+	switch b.Name {
+	case NameRelyingPartyBackChannelLogout:
+		client.BackChannelLogoutURI = b.AutheliaURL.JoinPath("api", "oidc", "backchannel-logout").String()
+		client.PostLogoutRedirectURIs = []string{b.AutheliaURL.JoinPath("/").String()}
+	case NameRelyingPartyFrontChannelLogout:
+		client.FrontChannelLogoutURI = b.AutheliaURL.JoinPath("api", "oidc", "frontchannel-logout").String()
+		client.FrontChannelLogoutSessionRequired = true
+		client.PostLogoutRedirectURIs = []string{b.AutheliaURL.JoinPath("/").String()}
+	case NameRelyingPartyRPInitiatedLogout:
+		// The conformance suite requires a client of this profile to support one of the other logouts as well.
+		client.BackChannelLogoutURI = b.AutheliaURL.JoinPath("api", "oidc", "backchannel-logout").String()
+		client.PostLogoutRedirectURIs = []string{b.AutheliaURL.JoinPath("api", "oidc", "post-logout").String()}
+	}
+}
+
+// RelyingPartyBuilders returns the conformance suite builders for the Relying Party profiles which use the Authorization
+// Code Flow, in a fixed order.
 func RelyingPartyBuilders(version, brand string, suiteURL, autheliaURL *url.URL) []*RelyingPartyBuilder {
 	return []*RelyingPartyBuilder{
 		{Brand: brand, Name: NameRelyingPartyBasic, Friendly: "Basic RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
 		{Brand: brand, Name: NameRelyingPartyBasicFormPost, Friendly: "Form Post Basic RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
 		{Brand: brand, Name: NameRelyingPartyConfig, Friendly: "Config RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, Modules: RelyingPartyDiscoveryModules},
+	}
+}
+
+// RelyingPartyFrontChannelBuilders returns the conformance suite builders for the Relying Party profiles which use the
+// Implicit Flow and the Hybrid Flow, in a fixed order.
+func RelyingPartyFrontChannelBuilders(version, brand string, suiteURL, autheliaURL *url.URL) []*RelyingPartyBuilder {
+	return []*RelyingPartyBuilder{
+		{Brand: brand, Name: NameRelyingPartyImplicitIDToken, Friendly: "Implicit RP (id_token)", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, ResponseType: "id_token"},
+		{Brand: brand, Name: NameRelyingPartyImplicitIDTokenToken, Friendly: "Implicit RP (id_token token)", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, ResponseType: "id_token token"},
+		{Brand: brand, Name: NameRelyingPartyHybridIDToken, Friendly: "Hybrid RP (code id_token)", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, ResponseType: "code id_token"},
+		{Brand: brand, Name: NameRelyingPartyHybridToken, Friendly: "Hybrid RP (code token)", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, ResponseType: "code token"},
+		{Brand: brand, Name: NameRelyingPartyHybridIDTokenToken, Friendly: "Hybrid RP (code id_token token)", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, ResponseType: "code id_token token"},
+	}
+}
+
+// RelyingPartyLogoutBuilders returns the conformance suite builders for the Relying Party profiles of the OpenID Connect
+// 1.0 logout specifications, in a fixed order.
+func RelyingPartyLogoutBuilders(version, brand string, suiteURL, autheliaURL *url.URL) []*RelyingPartyBuilder {
+	return []*RelyingPartyBuilder{
+		{Brand: brand, Name: NameRelyingPartyBackChannelLogout, Friendly: "Back-Channel RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
+		{Brand: brand, Name: NameRelyingPartyFrontChannelLogout, Friendly: "Front-Channel RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
+		{Brand: brand, Name: NameRelyingPartyRPInitiatedLogout, Friendly: "RP-Initiated RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
+	}
+}
+
+// RelyingPartyInitiateLoginBuilders returns the conformance suite builders for the Relying Party profile of a login which
+// is initiated by a third party. Authelia has to enable it for all providers to use them.
+func RelyingPartyInitiateLoginBuilders(version, brand string, suiteURL, autheliaURL *url.URL) []*RelyingPartyBuilder {
+	return []*RelyingPartyBuilder{
+		{Brand: brand, Name: NameRelyingPartyInitiateLogin, Friendly: "3rd Party-Init RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
 	}
 }

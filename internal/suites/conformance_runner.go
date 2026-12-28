@@ -420,6 +420,12 @@ func (r *ConformanceRunner) run(ctx context.Context, name string, module Conform
 	ctx, cancel := context.WithTimeout(ctx, override.timeout())
 	defer cancel()
 
+	if err := r.linkBeforeLogout(ctx, module, override); err != nil {
+		outcome.Err = fmt.Errorf("error linking the identity: %w", err)
+
+		return outcome
+	}
+
 	id, state, err := r.createAndAdvance(ctx, module, override)
 
 	r.trace.Logf("Module '%s' created as '%s' in state '%s'", module.TestModule, id, state)

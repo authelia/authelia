@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,9 +90,9 @@ func TestConformanceRelyingPartyUsers(t *testing.T) {
 
 	usernames, emails := map[string]string{}, map[string]string{}
 
-	for _, builder := range conformance.RelyingPartyBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL) {
-		if builder.Name == conformance.NameRelyingPartyConfig {
-			assert.NotContainsf(t, conformanceRelyingPartyUsers, builder.ProviderID(), "the '%s' provider runs the Config RP profile, which never links an identity", builder.ProviderID())
+	for _, builder := range slices.Concat(conformance.RelyingPartyBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL), conformance.RelyingPartyFrontChannelBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL), conformance.RelyingPartyLogoutBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL), conformance.RelyingPartyInitiateLoginBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL)) {
+		if builder.Name == conformance.NameRelyingPartyConfig || builder.Name == conformance.NameRelyingPartyInitiateLogin {
+			assert.NotContainsf(t, conformanceRelyingPartyUsers, builder.ProviderID(), "the '%s' provider runs a profile which never links an identity", builder.ProviderID())
 
 			continue
 		}
@@ -107,8 +108,8 @@ func TestConformanceRelyingPartyUsers(t *testing.T) {
 
 		usernames[user.username], emails[user.email] = builder.ProviderID(), builder.ProviderID()
 
-		assert.Containsf(t, readTestFile(t, "OIDCConformance/users.yml"), "  "+user.username+":\n", "the account '%s' is not in the suite's user database", user.username)
-		assert.Containsf(t, readTestFile(t, "OIDCConformance/users.yml"), "email: "+user.email+"\n", "the email '%s' is not in the suite's user database", user.email)
+		assert.Containsf(t, readTestFile(t, "OIDCConformanceRP/users.yml"), "  "+user.username+":\n", "the account '%s' is not in the suite's user database", user.username)
+		assert.Containsf(t, readTestFile(t, "OIDCConformanceRP/users.yml"), "email: "+user.email+"\n", "the email '%s' is not in the suite's user database", user.email)
 	}
 }
 
@@ -132,7 +133,7 @@ func TestConformanceRunner_RelyingPartyDrivesWaitingModulesWithTheBrowser(t *tes
 	client, err := NewConformanceClient(server.URL)
 	require.NoError(t, err)
 
-	runner := NewConformanceRelyingPartyRunner(client, nil, "plan1", []ConformancePlanModule{{TestModule: "oidcc-client-test"}}, "conformance-rp-basic", nil)
+	runner := NewConformanceRelyingPartyRunner(client, nil, "plan1", []ConformancePlanModule{{TestModule: "oidcc-client-test"}}, "conformance-rp-basic", nil, "")
 
 	require.NotNil(t, runner.relyingParty)
 	assert.Equal(t, "harry", runner.relyingParty.user.username)
@@ -154,6 +155,86 @@ func TestConformanceRunner_RelyingPartyDrivesWaitingModulesWithTheBrowser(t *tes
 	assert.Equal(t, "m1", outcomes[0].ID)
 	assert.EqualError(t, outcomes[0].Err, "the module needs a browser but the runner has none",
 		"a waiting Relying Party module is driven by signing in with the provider, not by visiting the suite's urls")
+}
+
+func TestConformanceModulesForResponseType(t *testing.T) {
+	modules := []ConformancePlanModule{
+		{TestModule: "a", Variant: map[string]string{"response_type": "id_token"}},
+		{TestModule: "a", Variant: map[string]string{"response_type": "id_token token"}},
+		{TestModule: "b", Variant: map[string]string{"response_type": "id_token"}},
+	}
+
+	assert.Equal(t, modules, conformanceModulesForResponseType(modules, ""))
+	assert.Equal(t, []ConformancePlanModule{modules[0], modules[2]}, conformanceModulesForResponseType(modules, "id_token"))
+	assert.Empty(t, conformanceModulesForResponseType(modules, "code token"))
+}
+
+func TestConformanceRelyingPartyWait(t *testing.T) {
+	for responseType, expected := range map[string]time.Duration{
+		"": 0, "code token": 0,
+		"id_token": conformanceRelyingPartyKeysInterval, "id_token token": conformanceRelyingPartyKeysInterval,
+		"code id_token": conformanceRelyingPartyKeysInterval, "code id_token token": conformanceRelyingPartyKeysInterval,
+	} {
+		assert.Equal(t, expected, NewConformanceRelyingPartyRunner(nil, nil, "plan1", nil, "conformance-rp-basic", nil, responseType).relyingParty.interval, responseType)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	assert.NoError(t, (&conformanceRelyingParty{interval: time.Hour}).wait(ctx), "the first sign in has none before it to wait for")
+	assert.NoError(t, (&conformanceRelyingParty{interval: time.Second, last: time.Now().Add(-time.Minute)}).wait(ctx))
+
+	started := time.Now()
+
+	assert.NoError(t, (&conformanceRelyingParty{interval: 50 * time.Millisecond, last: started}).wait(ctx))
+	assert.GreaterOrEqual(t, time.Since(started), 50*time.Millisecond)
+
+	cancel()
+
+	assert.ErrorIs(t, (&conformanceRelyingParty{interval: time.Hour, last: time.Now()}).wait(ctx), context.Canceled)
+}
+
+func TestConformanceModulesForResponseTypeShouldStartWithTheModuleWhichNeedsNoKeys(t *testing.T) {
+	module := func(name, response string) ConformancePlanModule {
+		return ConformancePlanModule{TestModule: name, Variant: map[string]string{"response_type": response}}
+	}
+
+	modules := []ConformancePlanModule{
+		module("oidcc-client-test", "id_token"), module(conformanceRelyingPartyFirstModule, "id_token"), module("oidcc-client-test-invalid-iss", "id_token"),
+		module("oidcc-client-test", "id_token token"), module(conformanceRelyingPartyFirstModule, "id_token token"),
+	}
+
+	assert.Equal(t, []ConformancePlanModule{modules[1], modules[0], modules[2]}, conformanceModulesForResponseType(modules, "id_token"))
+	assert.Equal(t, modules[3:], conformanceModulesForResponseType(modules, "id_token token"))
+	assert.Equal(t, conformanceRelyingPartyFirstModule, modules[1].TestModule, "the modules of the plan must not be reordered")
+}
+
+func TestConformanceRelyingPartyEndSessionURL(t *testing.T) {
+	entries := []ConformanceLogEntry{
+		{Fields: map[string]any{"server_configuration": map[string]any{"end_session_endpoint": "https://op.example.com/end"}}},
+		{Fields: map[string]any{"id_token": map[string]any{"verifiable_jws": "first"}}},
+		{Fields: map[string]any{"id_token": map[string]any{"claims": "ignored"}}},
+		{Fields: map[string]any{"id_token": map[string]any{"verifiable_jws": "second"}}},
+	}
+
+	uri, err := conformanceRelyingPartyEndSessionURL(entries, "https://login.example.com:8080/")
+	require.NoError(t, err)
+	assert.Equal(t, "https://op.example.com/end?id_token_hint=second&post_logout_redirect_uri=https%3A%2F%2Flogin.example.com%3A8080%2F&state=conformance", uri)
+
+	_, err = conformanceRelyingPartyEndSessionURL(entries[:1], "https://login.example.com:8080/")
+	assert.EqualError(t, err, "the module did not log an end session endpoint (found true) and an ID Token (found false)")
+
+	_, err = conformanceRelyingPartyEndSessionURL(entries[1:], "https://login.example.com:8080/")
+	assert.EqualError(t, err, "the module did not log an end session endpoint (found false) and an ID Token (found true)")
+}
+
+func TestConformanceRelyingPartyLogoutsShouldBeExpectedToSignIn(t *testing.T) {
+	for module := range conformanceRelyingPartyLogouts {
+		assert.Truef(t, conformanceRelyingPartyExpectations[module], "the '%s' module logs the user out so it must be expected to sign in", module)
+	}
+
+	for module := range conformanceRelyingPartyRPInitiatedLogouts {
+		assert.Truef(t, conformanceRelyingPartyExpectations[module], "the '%s' module logs the user out so it must be expected to sign in", module)
+	}
 }
 
 func readTestFile(t *testing.T, name string) string {
@@ -235,7 +316,7 @@ func TestConformanceRelyingPartyDiscoveryModulesAreOnlyStarted(t *testing.T) {
 }
 
 func TestConformanceRelyingPartyProviderOf(t *testing.T) {
-	runner := NewConformanceRelyingPartyRunner(nil, nil, "plan1", nil, "conformance-rp-config", map[string]string{"oidcc-client-test-discovery-jwks-uri-keys": "conformance-rp-config-jwks"})
+	runner := NewConformanceRelyingPartyRunner(nil, nil, "plan1", nil, "conformance-rp-config", map[string]string{"oidcc-client-test-discovery-jwks-uri-keys": "conformance-rp-config-jwks"}, "")
 
 	require.NotNil(t, runner.relyingParty)
 	assert.False(t, runner.relyingParty.link)

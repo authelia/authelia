@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/url"
 	"os"
 	"strings"
@@ -23,13 +22,13 @@ import (
 )
 
 const (
-	oidcConformanceSuiteName          = "OIDCConformance"
-	oidcConformanceBaseURL            = "https://conformance.example.com:8443"
+	oidcConformanceOPSuiteName        = "OIDCConformanceOP"
+	oidcConformanceBaseURL            = "https://conformance.oidf.fake:8443"
 	oidcConformanceAutheliaURL        = "https://login.example.com:8080"
-	oidcConformancePlansFile          = "conformance-plans.json"
-	oidcConformanceClientsFile        = "conformance-clients.yml"
+	oidcConformanceOPPlansFile        = "conformance-plans.json"
+	oidcConformanceOPClientsFile      = "conformance-clients.yml"
 	oidcConformanceMongoDBHostEnv     = "SUITE_OIDC_CONFORMANCE_MONGODB_HOST"
-	oidcConformanceMongoDBComposeFile = "OIDCConformance/compose.mongodb.yml"
+	oidcConformanceMongoDBComposeFile = "OIDCConformanceOP/compose.mongodb.yml"
 )
 
 // OIDCConformancePlanFile is one entry of the plans file exchanged between the setup and test processes. The API plan
@@ -57,6 +56,9 @@ type OIDCConformancePlanFile struct {
 	// ModuleProviders are the ids of the external providers of the modules which are run with one of their own rather than
 	// with Provider, by the name of the module.
 	ModuleProviders map[string]string `json:"module_providers,omitempty"`
+
+	// ResponseType is the response type of Provider when the plan also has modules for others, which are not run.
+	ResponseType string `json:"response_type,omitempty"`
 }
 
 type oidcConformanceClients struct {
@@ -65,7 +67,7 @@ type oidcConformanceClients struct {
 			Clients []schema.IdentityProvidersOpenIDConnectClient `yaml:"clients"`
 			MTLS    *oidcConformanceMTLS                          `yaml:"mtls,omitempty"`
 		} `yaml:"oidc"`
-	} `yaml:"identity_providers"`
+	} `yaml:"identity_providers,omitempty"`
 
 	AuthenticationBackend struct {
 		IdentityProviders struct {
@@ -80,7 +82,7 @@ type oidcConformanceMTLS struct {
 	TrustAnchors string `yaml:"trust_anchors"`
 }
 
-func oidcConformanceGenerate() (err error) {
+func oidcConformanceOPGenerate() (err error) {
 	suiteURL, err := url.ParseRequestURI(oidcConformanceBaseURL)
 	if err != nil {
 		return err
@@ -95,7 +97,6 @@ func oidcConformanceGenerate() (err error) {
 
 	clients := &oidcConformanceClients{}
 	clients.IdentityProviders.OIDC.Clients = []schema.IdentityProvidersOpenIDConnectClient{}
-	clients.AuthenticationBackend.IdentityProviders.Clients = map[string]schema.AuthenticationBackendIdentityProvidersClient{}
 
 	var plans []OIDCConformancePlanFile
 
@@ -112,22 +113,15 @@ func oidcConformanceGenerate() (err error) {
 		plans = append(plans, OIDCConformancePlanFile{Name: builder.Name, PlanName: suite.Plan.Name, Variant: suite.Plan.Variant, Plan: suite.Plan})
 	}
 
-	for _, builder := range conformance.RelyingPartyBuilders(version, "authelia", suiteURL, autheliaURL) {
-		suite := builder.Build()
-
-		if release != "" {
-			suite.Plan.Description = builder.Description(release)
-		}
-
-		maps.Copy(clients.AuthenticationBackend.IdentityProviders.Clients, suite.Providers)
-		plans = append(plans, OIDCConformancePlanFile{Name: builder.Name, PlanName: suite.Plan.Name, Variant: suite.Plan.Variant, Plan: suite.Plan, Provider: builder.ProviderID(), ModuleProviders: builder.ModuleProviders()})
-	}
-
-	if err = oidcConformanceWriteYAML(SuiteTmpPath(oidcConformanceClientsFile), clients); err != nil {
+	if err = oidcConformanceGenerateCertificate(suiteURL.Hostname()); err != nil {
 		return err
 	}
 
-	return oidcConformanceWriteJSON(SuiteTmpPath(oidcConformancePlansFile), plans)
+	if err = oidcConformanceWriteYAML(SuiteTmpPath(oidcConformanceOPClientsFile), clients); err != nil {
+		return err
+	}
+
+	return oidcConformanceWriteJSON(SuiteTmpPath(oidcConformanceOPPlansFile), plans)
 }
 
 func oidcConformanceRevision() (commit, branch, pullRequest, header string) {
@@ -161,7 +155,7 @@ func oidcConformanceRelease(commit, branch, pullRequest, header string) string {
 }
 
 func oidcConformanceComposeFiles(mongodbHost string) (files []string) {
-	return oidcConformanceComposeFilesWith("internal/suites/OIDCConformance/compose.yml", mongodbHost)
+	return oidcConformanceComposeFilesWith("internal/suites/OIDCConformanceOP/compose.yml", mongodbHost)
 }
 
 func oidcConformanceComposeFilesWith(compose, mongodbHost string) (files []string) {
@@ -172,6 +166,7 @@ func oidcConformanceComposeFilesWith(compose, mongodbHost string) (files []strin
 		"internal/suites/example/compose/authelia/compose.frontend.{}.yml",
 		"internal/suites/example/compose/nginx/backend/compose.yml",
 		"internal/suites/example/compose/nginx/portal/compose.yml",
+		"internal/suites/example/compose/oidc-conformance/compose.yml",
 		"internal/suites/example/compose/smtp/compose.yml",
 		"internal/suites/example/compose/redis/compose.yml",
 		"internal/suites/example/compose/postgres/compose.yml",
@@ -185,7 +180,7 @@ func oidcConformanceComposeFilesWith(compose, mongodbHost string) (files []strin
 }
 
 func oidcConformanceLogServices(mongodbHost string) (services []string) {
-	services = []string{"authelia-backend", "authelia-frontend", "postgres"}
+	services = []string{"authelia-backend", "authelia-frontend", "nginx-portal", "postgres"}
 
 	if mongodbHost == "" {
 		services = append(services, "conformance-mongodb")
@@ -252,7 +247,7 @@ func init() {
 	dockerEnvironment := NewDockerEnvironment(oidcConformanceComposeFiles(mongodbHost))
 
 	setup := func(suitePath string) (err error) {
-		if err = oidcConformanceGenerate(); err != nil {
+		if err = oidcConformanceOPGenerate(); err != nil {
 			return err
 		}
 
@@ -260,7 +255,7 @@ func init() {
 			return err
 		}
 
-		if err = waitUntilAutheliaIsReady(dockerEnvironment, oidcConformanceSuiteName); err != nil {
+		if err = waitUntilAutheliaIsReady(dockerEnvironment, oidcConformanceOPSuiteName); err != nil {
 			return err
 		}
 
@@ -291,7 +286,7 @@ func init() {
 		return dockerEnvironment.Down()
 	}
 
-	GlobalRegistry.Register(oidcConformanceSuiteName, Suite{
+	GlobalRegistry.Register(oidcConformanceOPSuiteName, Suite{
 		SetUp:           setup,
 		SetUpTimeout:    3 * time.Minute,
 		OnSetupTimeout:  displayLogs,
@@ -299,6 +294,6 @@ func init() {
 		TestTimeout:     10 * time.Minute,
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
-		Description:     "This suite runs the OpenID Foundation conformance suite against Authelia for every OpenID Provider profile Authelia is OpenID Certified for, and for the Relying Party profiles Authelia's external identity provider support is tested against.",
+		Description:     "This suite runs the OpenID Foundation conformance suite against Authelia for every OpenID Provider profile Authelia is OpenID Certified for.",
 	})
 }

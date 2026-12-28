@@ -16,7 +16,6 @@ services:
           - secure.example.com
           - login.example.com
           - duo.example.com
-          - conformance.example.com
           - auth-upstream.example.com
           - mtls.example.com
         # Set the IP to be able to query on port 443

@@ -57,8 +57,9 @@ func HostEntries() []HostEntry {
 		{Domain: "oidc.example.com", IP: portal},
 		{Domain: "oidc-public.example.com", IP: portal},
 
-		// OpenID Connect 1.0 conformance suite.
-		{Domain: "conformance.example.com", IP: portal},
+		// OpenID Connect 1.0 conformance suite, which is on a site other than the portal.
+		{Domain: "conformance.oidf.fake", IP: portal},
+
 		// The external identity provider of the OpenIDConnectRelyingParty suite.
 		{Domain: "auth-upstream.example.com", IP: portal},
 

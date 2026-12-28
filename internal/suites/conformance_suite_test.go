@@ -27,6 +27,8 @@ type ConformanceSuite struct {
 	browsers         []*ConformanceBrowser
 	outcomes         map[string]<-chan ConformanceOutcome
 	planIDs          map[string]string
+
+	observer conformanceRelyingPartyObserver
 }
 
 // NewConformanceSuite returns a new *ConformanceSuite which reads its plans from the given generated plans file and
@@ -85,12 +87,17 @@ func (s *ConformanceSuite) SetupSuite() {
 			s.Require().Truef(slices.ContainsFunc(created.Modules, func(m ConformancePlanModule) bool { return m.TestModule == module }), "the '%s' plan has no '%s' module", plan.Name, module)
 		}
 
+		modules := conformanceModulesForResponseType(created.Modules, plan.ResponseType)
+
+		s.Require().NotEmptyf(modules, "the '%s' plan has no modules for the '%s' response type", plan.Name, plan.ResponseType)
+
 		var runner *ConformanceRunner
 
 		if plan.Provider != "" {
-			runner = NewConformanceRelyingPartyRunner(s.client, browser, created.ID, created.Modules, plan.Provider, plan.ModuleProviders)
+			runner = NewConformanceRelyingPartyRunner(s.client, browser, created.ID, modules, plan.Provider, plan.ModuleProviders, plan.ResponseType)
+			runner.relyingParty.observer = s.observer
 		} else {
-			runner = NewConformanceRunner(s.client, browser, created.ID, created.Modules)
+			runner = NewConformanceRunner(s.client, browser, created.ID, modules)
 		}
 
 		runner.debug = suiteDebug()

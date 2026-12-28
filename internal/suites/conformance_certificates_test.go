@@ -6,8 +6,10 @@ package suites
 
 import (
 	"bufio"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -31,7 +33,6 @@ func TestRelyingPartySuitesTrustTheProviderCertificate(t *testing.T) {
 		suite string
 		host  string
 	}{
-		{"ShouldTrustTheConformanceSuite", "OIDCConformance", "conformance.example.com"},
 		{"ShouldTrustTheUpstreamProvider", "OpenIDConnectRelyingParty", "auth-upstream.example.com"},
 	}
 
@@ -81,6 +82,33 @@ func TestRelyingPartySuitesTrustTheProviderCertificate(t *testing.T) {
 
 			require.NoError(t, err)
 		})
+	}
+}
+
+func TestConformanceSuitesTrustTheGeneratedCertificate(t *testing.T) {
+	t.Setenv("SUITE_TMP_PATH", t.TempDir())
+
+	base, err := url.ParseRequestURI(oidcConformanceBaseURL)
+	require.NoError(t, err)
+
+	require.NoError(t, oidcConformanceGenerateCertificate(base.Hostname()))
+
+	_, err = tls.LoadX509KeyPair(SuiteTmpPath(oidcConformanceCertificateFile), SuiteTmpPath(oidcConformancePrivateKeyFile))
+	require.NoError(t, err)
+
+	certificates := readTestCertificates(t, SuiteTmpPath(oidcConformanceCertificateFile))
+	require.Len(t, certificates, 1)
+
+	roots := x509.NewCertPool()
+	roots.AddCert(certificates[0])
+
+	_, err = certificates[0].Verify(x509.VerifyOptions{DNSName: base.Hostname(), Roots: roots})
+	require.NoError(t, err)
+
+	assert.Contains(t, readTestComposeVolumes(t, "example/compose/oidc-conformance/compose.yml", "authelia-backend"), "${SUITE_TMP:-/tmp}/"+oidcConformanceCertificateFile+":/certs/"+oidcConformanceCertificateFile)
+
+	for _, suite := range []string{oidcConformanceOPSuiteName, oidcConformanceRPSuiteName, oidcConformanceFAPISuiteName} {
+		assert.Equal(t, "/certs/", readTestCertificatesDirectory(t, filepath.Join(suite, "configuration.yml")), suite)
 	}
 }
 
