@@ -51,7 +51,7 @@ RUN \
 # ===================================
 # ===== Authelia official image =====
 # ===================================
-FROM authelia/base:latest@sha256:8a9409df1eac188cf2031640d3dfcb3650b44f93306b5327218c0ed32636244b
+FROM authelia/base:latest@sha256:71f04710f1519259bb9fa152e6f6f60f15ee36e2a09a97b1934861c7cb772ae6
 
 WORKDIR /app
 
