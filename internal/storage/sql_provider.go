@@ -191,6 +191,19 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlUpdateExternalIdentityLinkSignIn:          fmt.Sprintf(queryFmtUpdateExternalIdentityLinkSignIn, tableUserExternalIdentityLinks),
 		sqlDeleteExternalIdentityLinkByUsernameAndID: fmt.Sprintf(queryFmtDeleteExternalIdentityLinkByUsernameAndID, tableUserExternalIdentityLinks),
 
+		sqlInsertExternalIdentitySession:             fmt.Sprintf(queryFmtInsertExternalIdentitySession, tableExternalIdentitySession),
+		sqlSelectExternalIdentitySession:             fmt.Sprintf(queryFmtSelectExternalIdentitySession, tableExternalIdentitySession),
+		sqlSelectExternalIdentitySessionsBySignature: fmt.Sprintf(queryFmtSelectExternalIdentitySessionsBySignature, tableExternalIdentitySession),
+		sqlSelectExternalIdentitySessions:            fmt.Sprintf(queryFmtSelectExternalIdentitySessions, tableExternalIdentitySession),
+		sqlDeleteExternalIdentitySession:             fmt.Sprintf(queryFmtDeleteExternalIdentitySession, tableExternalIdentitySession),
+		sqlInsertExternalIdentityLogout:              fmt.Sprintf(queryFmtInsertExternalIdentityLogout, tableExternalIdentityLogout),
+		sqlSelectExternalIdentityLogoutsBySignature:  fmt.Sprintf(queryFmtSelectExternalIdentityLogoutsBySignature, tableExternalIdentityLogout),
+		sqlDeleteExpiredExternalIdentityLogouts:      fmt.Sprintf(queryFmtDeleteExpiredExternalIdentityLogouts, tableExternalIdentityLogout),
+		sqlInsertExternalIdentityEndSession:          fmt.Sprintf(queryFmtInsertExternalIdentityEndSession, tableExternalIdentityEndSession),
+		sqlSelectExternalIdentityEndSession:          fmt.Sprintf(queryFmtSelectExternalIdentityEndSession, tableExternalIdentityEndSession),
+		sqlDeleteExternalIdentityEndSession:          fmt.Sprintf(queryFmtDeleteExternalIdentityEndSession, tableExternalIdentityEndSession),
+		sqlDeleteExpiredExternalIdentityEndSessions:  fmt.Sprintf(queryFmtDeleteExpiredExternalIdentityLogouts, tableExternalIdentityEndSession),
+
 		sqlInsertOAuth2BlacklistedJTI:               fmt.Sprintf(queryFmtInsertOAuth2BlacklistedJTI, tableOAuth2BlacklistedJTI),
 		sqlInsertOAuth2BlacklistedIssuerJTI:         fmt.Sprintf(queryFmtInsertOAuth2BlacklistedIssuerJTI, tableOAuth2BlacklistedIssuerJTI),
 		sqlSelectOAuth2BlacklistedIssuerJTI:         fmt.Sprintf(queryFmtSelectOAuth2BlacklistedIssuerJTI, tableOAuth2BlacklistedIssuerJTI),
@@ -468,6 +481,19 @@ type SQLProvider struct {
 	sqlSelectExternalIdentityLinkByID            string
 	sqlUpdateExternalIdentityLinkSignIn          string
 	sqlDeleteExternalIdentityLinkByUsernameAndID string
+
+	sqlInsertExternalIdentitySession             string
+	sqlSelectExternalIdentitySession             string
+	sqlSelectExternalIdentitySessionsBySignature string
+	sqlSelectExternalIdentitySessions            string
+	sqlDeleteExternalIdentitySession             string
+	sqlInsertExternalIdentityLogout              string
+	sqlSelectExternalIdentityLogoutsBySignature  string
+	sqlDeleteExpiredExternalIdentityLogouts      string
+	sqlInsertExternalIdentityEndSession          string
+	sqlSelectExternalIdentityEndSession          string
+	sqlDeleteExternalIdentityEndSession          string
+	sqlDeleteExpiredExternalIdentityEndSessions  string
 
 	// Table: migrations.
 	sqlInsertMigration       string
@@ -1067,24 +1093,24 @@ func (p *SQLProvider) SaveExternalIdentityLink(ctx context.Context, link model.E
 	link.Signature = p.externalIdentityLinkHMACSignature(&link)
 
 	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlInsertExternalIdentityLink,
-		link.CreatedAt, link.LastUsedAt, link.Type, link.Provider, link.Issuer, link.Subject, link.Username, link.RemoteUsername, link.Email, link.Signature); err != nil {
+		link.CreatedAt, link.LastUsedAt, link.Protocol, link.Type, link.Provider, link.Issuer, link.Subject, link.Username, link.RemoteUsername, link.Email, link.Signature); err != nil {
 		return fmt.Errorf("error inserting external identity link for user '%s': %w", link.Username, err)
 	}
 
 	return nil
 }
 
-// LoadExternalIdentityLinkBySubject loads an external identity link by the provider type, issuer, and subject. The link is
-// only returned when all three match and its signature is valid.
-func (p *SQLProvider) LoadExternalIdentityLinkBySubject(ctx context.Context, providerType, issuer, subject string) (link *model.ExternalIdentityLink, err error) {
+// LoadExternalIdentityLinkBySubject loads an external identity link by the protocol, provider type, issuer, and subject.
+// The link is only returned when all four match and its signature is valid.
+func (p *SQLProvider) LoadExternalIdentityLinkBySubject(ctx context.Context, protocol, providerType, issuer, subject string) (link *model.ExternalIdentityLink, err error) {
 	link = &model.ExternalIdentityLink{}
 
-	if err = p.conn(ctx).GetContext(ctx, link, p.sqlSelectExternalIdentityLinkBySubject, providerType, issuer, subject); err != nil {
+	if err = p.conn(ctx).GetContext(ctx, link, p.sqlSelectExternalIdentityLinkBySubject, protocol, providerType, issuer, subject); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNoExternalIdentityLink
 		}
 
-		return nil, fmt.Errorf("error selecting external identity link with type '%s' and issuer '%s': %w", providerType, issuer, err)
+		return nil, fmt.Errorf("error selecting external identity link with protocol '%s', type '%s', and issuer '%s': %w", protocol, providerType, issuer, err)
 	}
 
 	if err = p.verifyExternalIdentityLink(link); err != nil {

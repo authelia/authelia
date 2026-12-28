@@ -46,6 +46,7 @@ const (
 	claimName              = "name"
 	claimEmail             = "email"
 	claimAuthnMethodRefs   = "amr"
+	claimSessionID         = "sid"
 	claimAuthTime          = "auth_time"
 
 	parameterPrompt    = "prompt"
@@ -55,6 +56,11 @@ const (
 	parameterIssuer    = "iss"
 	parameterState     = "state"
 	parameterResponse  = "response"
+)
+
+const (
+	// ProtocolOAuth2 is the protocol of a provider which uses OAuth 2.0, which includes OpenID Connect 1.0.
+	ProtocolOAuth2 = "oauth2"
 )
 
 const (
@@ -162,4 +168,13 @@ var (
 
 	// ErrGitHubResponseInvalid is returned when a GitHub response could not be used.
 	ErrGitHubResponseInvalid = errors.New("the github response is invalid")
+)
+
+const (
+	sessionCollectionFrequency = 15 * time.Minute
+	sessionCollectionPage      = 500
+
+	// SessionCollectionConfirm is how long the SessionCollector waits before it looks up a session which appeared to be
+	// absent a second time, as a session is momentarily absent while its identifier is being regenerated.
+	SessionCollectionConfirm = 2 * time.Second
 )

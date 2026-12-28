@@ -15,7 +15,7 @@ import {
     UserExternalIdentityLinkPendingPath,
     UserExternalIdentityLinksPath,
 } from "@services/Api";
-import { DeleteWithOptionalResponse, Get, Post, PutWithOptionalResponse } from "@services/Client";
+import { DeleteWithOptionalResponse, DeleteWithWarning, Get, Post, PutWithOptionalResponse } from "@services/Client";
 
 export async function getExternalIdentityProviders(signal?: AbortSignal): Promise<ExternalIdentityProvider[]> {
     const res = await Get<{ providers: ExternalIdentityProvider[] }>(FirstFactorExternalIdentityPath, signal);
@@ -57,6 +57,6 @@ export async function deleteExternalIdentityLinkPending(signal?: AbortSignal): P
     await DeleteWithOptionalResponse<void>(UserExternalIdentityLinkPendingPath, undefined, signal);
 }
 
-export async function deleteExternalIdentityLink(id: number, signal?: AbortSignal): Promise<void> {
-    await DeleteWithOptionalResponse<void>(`${UserExternalIdentityLinkPath}/${id}`, undefined, signal);
+export async function deleteExternalIdentityLink(id: number, signal?: AbortSignal) {
+    return DeleteWithWarning(`${UserExternalIdentityLinkPath}/${id}`, undefined, signal);
 }

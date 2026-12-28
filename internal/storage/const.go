@@ -10,24 +10,27 @@ import (
 )
 
 const (
-	tableAuthenticationLogs        = "authentication_logs"
-	tableBannedUser                = "banned_user"
-	tableBannedIP                  = "banned_ip"
-	tableCachedData                = "cached_data"
-	tableDuoDevices                = "duo_devices"
-	tableIdentityVerification      = "identity_verification"
-	tableOneTimeCode               = "one_time_code"
-	tableRecoveryCodes             = "recovery_codes"
-	tableRecoveryCodesLock         = "recovery_codes_lock"
-	tableSession                   = "session"
-	tableTOTPConfigurations        = "totp_configurations"
-	tableTOTPHistory               = "totp_history"
-	tableUserOpaqueIdentifier      = "user_opaque_identifier"
-	tableUserMetadata              = "user_metadata"
-	tableUserExternalIdentityLinks = "user_external_identity_links"
-	tableUserPreferences           = "user_preferences"
-	tableWebAuthnCredentials       = "webauthn_credentials" //nolint:gosec // This is a table name, not a credential.
-	tableWebAuthnUsers             = "webauthn_users"
+	tableAuthenticationLogs         = "authentication_logs"
+	tableBannedUser                 = "banned_user"
+	tableBannedIP                   = "banned_ip"
+	tableCachedData                 = "cached_data"
+	tableDuoDevices                 = "duo_devices"
+	tableIdentityVerification       = "identity_verification"
+	tableOneTimeCode                = "one_time_code"
+	tableRecoveryCodes              = "recovery_codes"
+	tableRecoveryCodesLock          = "recovery_codes_lock"
+	tableSession                    = "session"
+	tableTOTPConfigurations         = "totp_configurations"
+	tableTOTPHistory                = "totp_history"
+	tableUserOpaqueIdentifier       = "user_opaque_identifier"
+	tableUserMetadata               = "user_metadata"
+	tableUserExternalIdentityLinks  = "user_external_identity_links"
+	tableExternalIdentitySession    = "external_identity_session"
+	tableExternalIdentityLogout     = "external_identity_logout"
+	tableExternalIdentityEndSession = "external_identity_end_session"
+	tableUserPreferences            = "user_preferences"
+	tableWebAuthnCredentials        = "webauthn_credentials" //nolint:gosec // This is a table name, not a credential.
+	tableWebAuthnUsers              = "webauthn_users"
 
 	tableOAuth2BlacklistedJTI          = "oauth2_blacklisted_jti"
 	tableOAuth2BlacklistedIssuerJTI    = "oauth2_blacklisted_iss_jti"
@@ -66,6 +69,7 @@ const (
 	columnValue       = "value"
 	columnCode        = "code"
 	columnSecret      = "secret"
+	columnIDToken     = "id_token"
 )
 
 const (
@@ -154,6 +158,8 @@ const (
 	// schemaVersionEncryptionAADRowScoped is the schema version at which encrypted values became bound to their
 	// individual row. Databases below this version bind values to their table and column only.
 	schemaVersionEncryptionAADRowScoped = 26
+
+	schemaVersionExternalIdentitySession = 44
 )
 
 var (

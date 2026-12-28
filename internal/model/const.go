@@ -6,6 +6,7 @@ package model
 
 import (
 	"regexp"
+	"time"
 )
 
 const (
@@ -55,4 +56,10 @@ type CtxKey int
 // Context keys.
 const (
 	CtxKeyAutheliaCtx CtxKey = iota
+)
+
+const (
+	externalIdentityLogoutLeeway       = 5 * time.Second
+	externalIdentitySignatureSubject   = "sub"
+	externalIdentitySignatureSessionID = "sid"
 )

@@ -13,5 +13,5 @@ import (
 func TestGetProvisioners(t *testing.T) {
 	provisioners := GetProvisioners()
 
-	assert.Len(t, provisioners, 13)
+	assert.Len(t, provisioners, 14)
 }

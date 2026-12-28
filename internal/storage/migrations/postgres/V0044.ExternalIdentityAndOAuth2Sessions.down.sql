@@ -1,0 +1,7 @@
+DROP TABLE IF EXISTS external_identity_end_session;
+DROP TABLE IF EXISTS external_identity_logout;
+DROP TABLE IF EXISTS external_identity_session;
+
+DROP INDEX oauth2_consent_session_responded_at_expires_at_idx;
+DROP INDEX oauth2_device_code_session_active_revoked_requested_at_idx;
+DROP INDEX oauth2_par_context_revoked_requested_at_idx;

@@ -45,7 +45,7 @@ func TestFirstFactorExternalIdentityCallbackResponseModes(t *testing.T) {
 			Form:   url.Values{"code": {"the-code"}, "state": {"the-state"}, "iss": {"https://op.example.com"}, "external_identity_relay": {"true"}},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(nil, storage.ErrNoExternalIdentityLink)
 			},
 			Location: "https://login.example.com:8080/external-identity/link?link_provider=example",
@@ -373,7 +373,7 @@ func TestFirstFactorExternalIdentityCallbackFragment(t *testing.T) {
 
 			if tc.expected == link {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(nil, storage.ErrNoExternalIdentityLink)
 			}
 
@@ -420,7 +420,7 @@ func TestFirstFactorExternalIdentityCallbackFragment(t *testing.T) {
 
 		mock.Ctx.Request.Header.Set("Sec-Fetch-Site", "same-origin")
 		mock.StorageMock.EXPECT().
-			LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+			LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 			Return(nil, storage.ErrNoExternalIdentityLink)
 
 		post(mock, url.Values{"external_identity_relay": {"fragment"}, "external_identity_fragment": {fragment(t, state)}})
@@ -442,7 +442,7 @@ func TestFirstFactorExternalIdentityCallbackFragment(t *testing.T) {
 		assert.Contains(t, string(mock.Ctx.Response.Body()), `name="id_token" value="`+values.Get("id_token")+`"`)
 
 		mock.StorageMock.EXPECT().
-			LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+			LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 			Return(nil, storage.ErrNoExternalIdentityLink)
 
 		mock.Ctx.Response.Reset()

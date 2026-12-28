@@ -260,7 +260,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:         map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(&model.ExternalIdentityLink{ID: 1, Provider: "example", Issuer: "https://op.example.com", Subject: "abc123", Username: "john"}, nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -301,7 +301,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:         map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(&model.ExternalIdentityLink{ID: 1, Provider: "example", Issuer: "https://op.example.com", Subject: "abc123", Username: "harry"}, nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -325,7 +325,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:         map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(nil, storage.ErrNoExternalIdentityLink)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -353,7 +353,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(nil, storage.ErrNoExternalIdentityLink)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -389,7 +389,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query: map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(nil, storage.ErrNoExternalIdentityLink)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -505,7 +505,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(nil, storage.ErrNoExternalIdentityLink)
 			},
 			Assert:   nil,
@@ -597,7 +597,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(&model.ExternalIdentityLink{ID: 1, Provider: "example", Issuer: "https://op.example.com", Subject: "abc123", Username: "john"}, nil)
 
 				mock.StorageMock.EXPECT().
@@ -637,7 +637,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(&model.ExternalIdentityLink{ID: 1, Provider: "example", Issuer: "https://op.example.com", Subject: "abc123", Username: "john"}, nil)
 
 				mock.StorageMock.EXPECT().
@@ -671,7 +671,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 					Return(nil, sql.ErrConnDone)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -776,7 +776,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 	require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	mock.StorageMock.EXPECT().
-		LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+		LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 		Return(nil, storage.ErrNoExternalIdentityLink).
 		Times(1)
 
@@ -1062,7 +1062,7 @@ func newTestOpenIDConnectCallbackMock(t *testing.T) *mocks.MockAutheliaCtx {
 
 func setupTestOpenIDConnectCallbackLinked(mock *mocks.MockAutheliaCtx) {
 	mock.StorageMock.EXPECT().
-		LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+		LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 		Return(&model.ExternalIdentityLink{ID: 1, Provider: "example", Issuer: "https://op.example.com", Subject: "abc123", Username: "john"}, nil)
 
 	mock.StorageMock.EXPECT().
@@ -1084,6 +1084,14 @@ func setupTestOpenIDConnectCallbackLinked(mock *mocks.MockAutheliaCtx) {
 	mock.StorageMock.EXPECT().
 		AppendAuthenticationLog(mock.Ctx, gomock.Any()).
 		Return(nil)
+
+	mock.StorageMock.EXPECT().
+		SaveExternalIdentitySession(mock.Ctx, gomock.Any()).
+		Return(nil)
+
+	mock.StorageMock.EXPECT().
+		LoadExternalIdentityLogoutsBySession(mock.Ctx, gomock.Any()).
+		Return(nil, nil)
 }
 
 func newTestOpenIDConnectUpstream(t *testing.T) (key *rsa.PrivateKey, server *httptest.Server, requests *atomic.Int64) {

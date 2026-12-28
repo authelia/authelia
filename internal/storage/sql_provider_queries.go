@@ -357,28 +357,28 @@ const (
 
 const (
 	queryFmtSelectExternalIdentityLinkBySubject = `
-		SELECT id, created_at, last_used_at, type, provider, issuer, subject, username, remote_username, email, signature
+		SELECT id, created_at, last_used_at, protocol, type, provider, issuer, subject, username, remote_username, email, signature
 		FROM %s
-		WHERE type = ? AND issuer = ? AND subject = ?;`
+		WHERE protocol = ? AND type = ? AND issuer = ? AND subject = ?;`
 
 	queryFmtSelectExternalIdentityLinksByUsername = `
-		SELECT id, created_at, last_used_at, type, provider, issuer, subject, username, remote_username, email, signature
+		SELECT id, created_at, last_used_at, protocol, type, provider, issuer, subject, username, remote_username, email, signature
 		FROM %s
 		WHERE username = ?
 		ORDER BY created_at, id;`
 
 	queryFmtSelectExternalIdentityLinkByID = `
-		SELECT id, created_at, last_used_at, type, provider, issuer, subject, username, remote_username, email, signature
+		SELECT id, created_at, last_used_at, protocol, type, provider, issuer, subject, username, remote_username, email, signature
 		FROM %s
 		WHERE id = ?;`
 
 	queryFmtSelectExternalIdentityLinks = `
-		SELECT id, created_at, last_used_at, type, provider, issuer, subject, username, remote_username, email, signature
+		SELECT id, created_at, last_used_at, protocol, type, provider, issuer, subject, username, remote_username, email, signature
 		FROM %s;`
 
 	queryFmtInsertExternalIdentityLink = `
-		INSERT INTO %s (created_at, last_used_at, type, provider, issuer, subject, username, remote_username, email, signature)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+		INSERT INTO %s (created_at, last_used_at, protocol, type, provider, issuer, subject, username, remote_username, email, signature)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
 
 	queryFmtUpdateExternalIdentityLinkSignature = `
 		UPDATE %s
@@ -397,6 +397,72 @@ const (
 	queryFmtDeleteExternalIdentityLinkByUsernameAndID = `
 		DELETE FROM %s
 		WHERE username = ? AND id = ?;`
+
+	queryFmtInsertExternalIdentitySession = `
+		INSERT INTO %s (session_issuer, public_id, protocol, provider, client_id, issuer, subject, sid, session_state, id_token, subject_signature, session_id_signature, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`
+
+	queryFmtSelectExternalIdentitySession = `
+		SELECT id, session_issuer, public_id, protocol, provider, client_id, issuer, subject, sid, session_state, id_token, subject_signature, session_id_signature, created_at
+		FROM %s
+		WHERE session_issuer = ? AND public_id = ?;`
+
+	queryFmtSelectExternalIdentitySessionsBySignature = `
+		SELECT id, session_issuer, public_id, protocol, provider, client_id, issuer, subject, sid, session_state, subject_signature, session_id_signature, created_at
+		FROM %s
+		WHERE (session_id_signature <> '' AND session_id_signature = ?) OR (subject_signature <> '' AND subject_signature = ?)
+		ORDER BY id;`
+
+	queryFmtSelectExternalIdentitySessions = `
+		SELECT id, session_issuer, public_id, protocol, provider, client_id, issuer, subject, sid, session_state, subject_signature, session_id_signature, created_at
+		FROM %s
+		WHERE id > ?
+		ORDER BY id
+		LIMIT ?;`
+
+	queryFmtDeleteExternalIdentitySession = `
+		DELETE FROM %s
+		WHERE id = ?;`
+
+	queryFmtSelectExternalIdentitySessionsEncryptedData = `
+		SELECT id, session_issuer, public_id, id_token
+		FROM %s;`
+
+	queryFmtUpdateExternalIdentitySessionEncryptedData = `
+		UPDATE %s
+		SET id_token = ?
+		WHERE id = ?;`
+
+	queryFmtInsertExternalIdentityLogout = `
+		INSERT INTO %s (subject_signature, session_id_signature, received_at, expires_at)
+		VALUES (?, ?, ?, ?);`
+
+	queryFmtSelectExternalIdentityLogoutsBySignature = `
+		SELECT id, subject_signature, session_id_signature, received_at, expires_at
+		FROM %s
+		WHERE (session_id_signature <> '' AND session_id_signature = ?) OR (subject_signature <> '' AND subject_signature = ?)
+		ORDER BY id;`
+
+	queryFmtDeleteExpiredExternalIdentityLogouts = `
+		DELETE FROM %s
+		WHERE expires_at <= ?;`
+
+	queryFmtDeleteExpiredExternalIdentityLogoutsSQLite = `
+		DELETE FROM %s
+		WHERE julianday(expires_at) <= julianday(?);`
+
+	queryFmtInsertExternalIdentityEndSession = `
+		INSERT INTO %s (state_signature, target_url, created_at, expires_at)
+		VALUES (?, ?, ?, ?);`
+
+	queryFmtSelectExternalIdentityEndSession = `
+		SELECT id, state_signature, target_url, created_at, expires_at
+		FROM %s
+		WHERE state_signature = ?;`
+
+	queryFmtDeleteExternalIdentityEndSession = `
+		DELETE FROM %s
+		WHERE id = ?;`
 )
 
 const (

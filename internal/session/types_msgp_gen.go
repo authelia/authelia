@@ -1098,6 +1098,12 @@ func (z *ExternalIdentityPending) DecodeMsg(dc *msgp.Reader) (err error) {
 				err = msgp.WrapError(err, "Provider")
 				return
 			}
+		case "pro":
+			z.Protocol, err = dc.ReadString()
+			if err != nil {
+				err = msgp.WrapError(err, "Protocol")
+				return
+			}
 		case "typ":
 			z.Type, err = dc.ReadString()
 			if err != nil {
@@ -1153,15 +1159,25 @@ func (z *ExternalIdentityPending) DecodeMsg(dc *msgp.Reader) (err error) {
 
 // EncodeMsg implements msgp.Encodable
 func (z *ExternalIdentityPending) EncodeMsg(en *msgp.Writer) (err error) {
-	// map header, size 8
+	// map header, size 9
 	// write "p"
-	err = en.Append(0x88, 0xa1, 0x70)
+	err = en.Append(0x89, 0xa1, 0x70)
 	if err != nil {
 		return
 	}
 	err = en.WriteString(z.Provider)
 	if err != nil {
 		err = msgp.WrapError(err, "Provider")
+		return
+	}
+	// write "pro"
+	err = en.Append(0xa3, 0x70, 0x72, 0x6f)
+	if err != nil {
+		return
+	}
+	err = en.WriteString(z.Protocol)
+	if err != nil {
+		err = msgp.WrapError(err, "Protocol")
 		return
 	}
 	// write "typ"
@@ -1240,10 +1256,13 @@ func (z *ExternalIdentityPending) EncodeMsg(en *msgp.Writer) (err error) {
 // MarshalMsg implements msgp.Marshaler
 func (z *ExternalIdentityPending) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
-	// map header, size 8
+	// map header, size 9
 	// string "p"
-	o = append(o, 0x88, 0xa1, 0x70)
+	o = append(o, 0x89, 0xa1, 0x70)
 	o = msgp.AppendString(o, z.Provider)
+	// string "pro"
+	o = append(o, 0xa3, 0x70, 0x72, 0x6f)
+	o = msgp.AppendString(o, z.Protocol)
 	// string "typ"
 	o = append(o, 0xa3, 0x74, 0x79, 0x70)
 	o = msgp.AppendString(o, z.Type)
@@ -1290,6 +1309,12 @@ func (z *ExternalIdentityPending) UnmarshalMsg(bts []byte) (o []byte, err error)
 			z.Provider, bts, err = msgp.ReadStringBytes(bts)
 			if err != nil {
 				err = msgp.WrapError(err, "Provider")
+				return
+			}
+		case "pro":
+			z.Protocol, bts, err = msgp.ReadStringBytes(bts)
+			if err != nil {
+				err = msgp.WrapError(err, "Protocol")
 				return
 			}
 		case "typ":
@@ -1348,7 +1373,7 @@ func (z *ExternalIdentityPending) UnmarshalMsg(bts []byte) (o []byte, err error)
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ExternalIdentityPending) Msgsize() (s int) {
-	s = 1 + 2 + msgp.StringPrefixSize + len(z.Provider) + 4 + msgp.StringPrefixSize + len(z.Type) + 4 + msgp.StringPrefixSize + len(z.Issuer) + 4 + msgp.StringPrefixSize + len(z.Subject) + 2 + msgp.StringPrefixSize + len(z.RemoteUsername) + 3 + msgp.StringPrefixSize + len(z.DisplayName) + 2 + msgp.StringPrefixSize + len(z.Email) + 4 + msgp.TimeSize
+	s = 1 + 2 + msgp.StringPrefixSize + len(z.Provider) + 4 + msgp.StringPrefixSize + len(z.Protocol) + 4 + msgp.StringPrefixSize + len(z.Type) + 4 + msgp.StringPrefixSize + len(z.Issuer) + 4 + msgp.StringPrefixSize + len(z.Subject) + 2 + msgp.StringPrefixSize + len(z.RemoteUsername) + 3 + msgp.StringPrefixSize + len(z.DisplayName) + 2 + msgp.StringPrefixSize + len(z.Email) + 4 + msgp.TimeSize
 	return
 }
 

@@ -81,6 +81,17 @@ func (d DefaultProvider) DestroyByUsername(ctx context.Context, username string,
 	return errors.Join(errs...)
 }
 
+// DestroyByPublicID implements the Provider interface.
+func (d DefaultProvider) DestroyByPublicID(ctx context.Context, issuer, pid string) (username string, err error) {
+	for _, strategy := range d.strategies {
+		if strategy.GetIssuer() == issuer {
+			return strategy.DestroyByPublicID(ctx, pid)
+		}
+	}
+
+	return "", errors.New("error destroying the session: no session cookie domain has the issuer of the session")
+}
+
 var (
 	_ Provider = (*DefaultProvider)(nil)
 )

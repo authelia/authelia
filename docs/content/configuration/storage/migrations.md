@@ -71,5 +71,6 @@ this instance if you wanted to downgrade to pre1 you would need to use an Authel
 |       34       |      4.40.0      |                                         External Identity Providers                                          |
 |       35       |      4.40.0      |                    OAuth 2.0 Consent Sessions bound to the User Agent which created them                     |
 |       43       |      4.40.0      |                  Fix the Access Token Session Signature column length for ML-DSA signatures                  |
+|       44       |      4.40.0      |       External Identity Sessions for the OpenID Connect 1.0 Logouts, Expired OAuth 2.0 Session Indexes       |
 
 [RFC9068]: https://datatracker.ietf.org/doc/html/rfc9068

@@ -256,12 +256,3 @@ func (s *UserSession) LastVerifiedAuthenticatedTime() (authenticated time.Time) 
 
 	return time.Unix(timestamp, 0).UTC()
 }
-
-// LastAuthenticatedTime returns the most recent time either factor was authenticated.
-func (s *UserSession) LastAuthenticatedTime() (authenticated time.Time) {
-	if s.FirstFactorAuthnTimestamp > s.SecondFactorAuthnTimestamp {
-		return s.GetFirstFactorAuthn()
-	}
-
-	return s.GetSecondFactorAuthn()
-}

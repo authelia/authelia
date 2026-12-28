@@ -12,6 +12,7 @@ import (
 	"github.com/sirupsen/logrus"
 
 	"github.com/authelia/authelia/v4/internal/clock"
+	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 )
@@ -48,6 +49,25 @@ func ProvisionOAuth2SessionIDCollector(ctx Context) (service Provider, err error
 	}
 
 	collector := NewCollector("oauth2_session_id", oidc.NewSessionIDCollector(ctx.GetConfiguration().IdentityProviders.OIDC, store, sessionIDLookup{repository: repository}, clock.New(), oidc.SessionIDCollectionConfirm), ctx)
+
+	if collector == nil {
+		return nil, nil
+	}
+
+	return collector, nil
+}
+
+// ProvisionExternalIdentitySessionCollector provisions the service which periodically removes the records of the sessions
+// established with an external identity provider which no longer exist. It's provisioned regardless of which
+// providers are configured, as the records of a provider which has since been removed also have to be removed.
+func ProvisionExternalIdentitySessionCollector(ctx Context) (service Provider, err error) {
+	providers := ctx.GetProviders()
+
+	if providers.SessionRepository == nil || providers.StorageProvider == nil {
+		return nil, nil
+	}
+
+	collector := NewCollector("external_identity_session", identity.NewSessionCollector(providers.StorageProvider, sessionIDLookup{repository: providers.SessionRepository}, clock.New(), identity.SessionCollectionConfirm), ctx)
 
 	if collector == nil {
 		return nil, nil

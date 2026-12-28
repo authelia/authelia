@@ -161,6 +161,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	t.Run("ShouldSaveAndLoadLinkBySubject", func(t *testing.T) {
 		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt:      time.Now().Truncate(time.Second),
+			Protocol:       "oauth2",
 			Type:           "openid_connect",
 			Provider:       "example",
 			Issuer:         "https://op.example.com",
@@ -170,7 +171,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 			Email:          sql.NullString{Valid: true, String: "john@op.example.com"},
 		}))
 
-		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "abc123")
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123")
 
 		require.NoError(t, err)
 		require.NotNil(t, loaded)
@@ -178,6 +179,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 		assert.Equal(t, "example", loaded.Provider)
 		assert.Equal(t, "https://op.example.com", loaded.Issuer)
 		assert.Equal(t, "abc123", loaded.Subject)
+		assert.Equal(t, "oauth2", loaded.Protocol)
 		assert.Equal(t, "openid_connect", loaded.Type)
 		assert.True(t, loaded.RemoteUsername.Valid)
 		assert.Equal(t, "john@op", loaded.RemoteUsername.String)
@@ -191,6 +193,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	t.Run("ShouldRejectDuplicateIssuerSubject", func(t *testing.T) {
 		err := provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "oauth2",
 			Type:      "openid_connect",
 			Provider:  "other",
 			Issuer:    "https://op.example.com",
@@ -198,7 +201,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 			Username:  "jane",
 		})
 
-		require.EqualError(t, err, "error inserting external identity link for user 'jane': UNIQUE constraint failed: user_external_identity_links.type, user_external_identity_links.issuer, user_external_identity_links.subject")
+		require.EqualError(t, err, "error inserting external identity link for user 'jane': UNIQUE constraint failed: user_external_identity_links.protocol, user_external_identity_links.type, user_external_identity_links.issuer, user_external_identity_links.subject")
 	})
 
 	t.Run("ShouldDistinguishIssuersSharingLongPrefix", func(t *testing.T) {
@@ -206,6 +209,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 
 		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "oauth2",
 			Type:      "openid_connect",
 			Provider:  "prefix1",
 			Issuer:    prefix + "/one",
@@ -215,6 +219,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 
 		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "oauth2",
 			Type:      "openid_connect",
 			Provider:  "prefix2",
 			Issuer:    prefix + "/two",
@@ -223,7 +228,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 		}))
 
 		for name, issuer := range map[string]string{"prefix1": prefix + "/one", "prefix2": prefix + "/two"} {
-			loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", issuer, "prefixed")
+			loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", issuer, "prefixed")
 
 			require.NoError(t, err)
 			assert.Equal(t, name, loaded.Provider)
@@ -234,6 +239,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	t.Run("ShouldRejectDuplicateUsernameProvider", func(t *testing.T) {
 		err := provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "oauth2",
 			Type:      "openid_connect",
 			Provider:  "example",
 			Issuer:    "https://op2.example.com",
@@ -247,6 +253,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	t.Run("ShouldTreatSubjectsAsCaseSensitive", func(t *testing.T) {
 		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "oauth2",
 			Type:      "openid_connect",
 			Provider:  "cased",
 			Issuer:    "https://op.example.com",
@@ -254,17 +261,17 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 			Username:  "mary",
 		}))
 
-		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "ABC123")
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "ABC123")
 
 		require.NoError(t, err)
 		assert.Equal(t, "mary", loaded.Username)
 
-		loaded, err = provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "abc123")
+		loaded, err = provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123")
 
 		require.NoError(t, err)
 		assert.Equal(t, "john", loaded.Username)
 
-		_, err = provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://OP.example.com", "abc123")
+		_, err = provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://OP.example.com", "abc123")
 
 		assert.ErrorIs(t, err, ErrNoExternalIdentityLink)
 	})
@@ -281,6 +288,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	t.Run("ShouldSaveAndLoadLinksByUsername", func(t *testing.T) {
 		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "oauth2",
 			Type:      "openid_connect",
 			Provider:  "other",
 			Issuer:    "https://op3.example.com",
@@ -319,14 +327,14 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	})
 
 	t.Run("ShouldReturnErrNoExternalIdentityLinkWhenSubjectAbsent", func(t *testing.T) {
-		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "missing")
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "missing")
 
 		assert.Nil(t, loaded)
 		require.EqualError(t, err, "no external identity link found")
 	})
 
 	t.Run("ShouldReturnErrNoExternalIdentityLinkWhenTypeDiffers", func(t *testing.T) {
-		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "discord", "https://op.example.com", "abc123")
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "discord", "https://op.example.com", "abc123")
 
 		assert.Nil(t, loaded)
 		require.EqualError(t, err, "no external identity link found")
@@ -335,6 +343,7 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	t.Run("ShouldAllowTheSameIssuerAndSubjectForADifferentType", func(t *testing.T) {
 		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "oauth2",
 			Type:      "github",
 			Provider:  "github",
 			Issuer:    "https://op.example.com",
@@ -342,11 +351,36 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 			Username:  "jane",
 		}))
 
-		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "github", "https://op.example.com", "abc123")
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "github", "https://op.example.com", "abc123")
 
 		require.NoError(t, err)
 		assert.Equal(t, "jane", loaded.Username)
 		assert.Equal(t, "github", loaded.Type)
+	})
+
+	t.Run("ShouldReturnErrNoExternalIdentityLinkWhenProtocolDiffers", func(t *testing.T) {
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "saml2", "openid_connect", "https://op.example.com", "abc123")
+
+		assert.Nil(t, loaded)
+		require.EqualError(t, err, "no external identity link found")
+	})
+
+	t.Run("ShouldAllowTheSameIssuerAndSubjectForADifferentProtocol", func(t *testing.T) {
+		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
+			CreatedAt: time.Now().Truncate(time.Second),
+			Protocol:  "saml2",
+			Type:      "openid_connect",
+			Provider:  "saml",
+			Issuer:    "https://op.example.com",
+			Subject:   "abc123",
+			Username:  "jane",
+		}))
+
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "saml2", "openid_connect", "https://op.example.com", "abc123")
+
+		require.NoError(t, err)
+		assert.Equal(t, "jane", loaded.Username)
+		assert.Equal(t, "saml2", loaded.Protocol)
 	})
 
 	t.Run("ShouldReturnErrNoExternalIdentityLinkWhenIDAbsent", func(t *testing.T) {
@@ -381,6 +415,7 @@ func TestSQLProviderExternalIdentityLinkSignature(t *testing.T) {
 		column string
 		value  string
 	}{
+		{"ShouldRejectTamperedProtocol", "protocol", "saml2"},
 		{"ShouldRejectTamperedType", "type", "discord"},
 		{"ShouldRejectTamperedProvider", "provider", "other"},
 		{"ShouldRejectTamperedIssuer", "issuer", "https://evil.example.com"},
@@ -399,6 +434,7 @@ func TestSQLProviderExternalIdentityLinkSignature(t *testing.T) {
 
 			require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 				CreatedAt: time.Now().Truncate(time.Second),
+				Protocol:  "oauth2",
 				Type:      "openid_connect",
 				Provider:  "example",
 				Issuer:    "https://op.example.com",
@@ -406,16 +442,18 @@ func TestSQLProviderExternalIdentityLinkSignature(t *testing.T) {
 				Username:  "john",
 			}))
 
-			loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "abc123")
+			loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123")
 			require.NoError(t, err)
 			require.Len(t, loaded.Signature, 128)
 
 			_, err = provider.db.ExecContext(ctx, fmt.Sprintf("UPDATE user_external_identity_links SET %s = ? WHERE id = ?;", tc.column), tc.value, loaded.ID)
 			require.NoError(t, err)
 
-			providerType, issuer, subject, username := "openid_connect", "https://op.example.com", "abc123", "john"
+			protocol, providerType, issuer, subject, username := "oauth2", "openid_connect", "https://op.example.com", "abc123", "john"
 
 			switch tc.column {
+			case "protocol":
+				protocol = tc.value
 			case "type":
 				providerType = tc.value
 			case "issuer":
@@ -426,7 +464,7 @@ func TestSQLProviderExternalIdentityLinkSignature(t *testing.T) {
 				username = tc.value
 			}
 
-			link, err := provider.LoadExternalIdentityLinkBySubject(ctx, providerType, issuer, subject)
+			link, err := provider.LoadExternalIdentityLinkBySubject(ctx, protocol, providerType, issuer, subject)
 			assert.Nil(t, link)
 			assert.ErrorIs(t, err, ErrExternalIdentityLinkSignatureInvalid)
 
@@ -460,6 +498,7 @@ func TestSQLProviderExternalIdentityLinkSignature(t *testing.T) {
 		for _, subject := range []string{"valid", "invalid"} {
 			require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 				CreatedAt: time.Now().Truncate(time.Second),
+				Protocol:  "oauth2",
 				Type:      "openid_connect",
 				Provider:  subject,
 				Issuer:    "https://op.example.com",
@@ -471,7 +510,7 @@ func TestSQLProviderExternalIdentityLinkSignature(t *testing.T) {
 		_, err := provider.db.ExecContext(ctx, "UPDATE user_external_identity_links SET username = ? WHERE subject = ?;", "admin", "invalid")
 		require.NoError(t, err)
 
-		before, err := provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "valid")
+		before, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "valid")
 		require.NoError(t, err)
 
 		previous := provider.keys.externalIdentityLinkHMAC
@@ -480,12 +519,12 @@ func TestSQLProviderExternalIdentityLinkSignature(t *testing.T) {
 
 		assert.NotEqual(t, previous, provider.keys.externalIdentityLinkHMAC)
 
-		after, err := provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "valid")
+		after, err := provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "valid")
 		require.NoError(t, err)
 		assert.Equal(t, before.ID, after.ID)
 		assert.NotEqual(t, before.Signature, after.Signature)
 
-		_, err = provider.LoadExternalIdentityLinkBySubject(ctx, "openid_connect", "https://op.example.com", "invalid")
+		_, err = provider.LoadExternalIdentityLinkBySubject(ctx, "oauth2", "openid_connect", "https://op.example.com", "invalid")
 		assert.ErrorIs(t, err, ErrNoExternalIdentityLink)
 
 		key, err := provider.getHMACExternalIdentityLink(ctx)

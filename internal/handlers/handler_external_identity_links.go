@@ -7,6 +7,7 @@ package handlers
 import (
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -129,6 +130,7 @@ func UserExternalIdentityLinkPUT(ctx *middlewares.AutheliaCtx) {
 
 	link := model.ExternalIdentityLink{
 		CreatedAt: ctx.GetClock().Now(),
+		Protocol:  pending.Protocol,
 		Type:      pending.Type,
 		Provider:  pending.Provider,
 		Issuer:    pending.Issuer,
@@ -197,6 +199,9 @@ func UserExternalIdentityLinkPendingDELETE(ctx *middlewares.AutheliaCtx) {
 // UserExternalIdentityLinkDELETE deletes one of the current user's external account links. This endpoint requires an
 // elevated session for the same reason UserExternalIdentityLinkPUT does; the deletion is scoped to the authenticated
 // user's username so one user cannot delete another user's link by guessing its id.
+//
+// The other sessions which were established with the external account are ended, as a user may be removing the link because
+// somebody else has access to that account. The current session is retained, as it's the one the user has just elevated.
 func UserExternalIdentityLinkDELETE(ctx *middlewares.AutheliaCtx) {
 	userSession, err := ctx.GetSession()
 	if err != nil {
@@ -234,6 +239,17 @@ func UserExternalIdentityLinkDELETE(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	// The link is loaded with the rest of the user's as that includes a link with an invalid signature, which the user can
+	// still delete.
+	links, err := ctx.Providers.StorageProvider.LoadExternalIdentityLinksByUsername(ctx, userSession.Username)
+	if err != nil && !errors.Is(err, storage.ErrNoExternalIdentityLink) {
+		ctx.Logger.WithError(err).WithField("username", userSession.Username).Error("Error occurred deleting an external identity link: error occurred loading the link")
+
+		ctx.SetJSONError(messageExternalIdentityUnlinkFailed)
+
+		return
+	}
+
 	// The delete is scoped to the authenticated user's username at the storage layer so a user cannot delete another
 	// user's link by guessing its id.
 	if err = ctx.Providers.StorageProvider.DeleteExternalIdentityLink(ctx, userSession.Username, id); err != nil {
@@ -242,6 +258,18 @@ func UserExternalIdentityLinkDELETE(ctx *middlewares.AutheliaCtx) {
 		ctx.SetJSONError(messageExternalIdentityUnlinkFailed)
 
 		return
+	}
+
+	// The link must be deleted first, otherwise it could be used to sign in again after the sessions have ended.
+	if i := slices.IndexFunc(links, func(link model.ExternalIdentityLink) bool { return link.ID == id }); i != -1 {
+		if err = endUnlinkedExternalIdentitySessions(ctx, &links[i], userSession.PublicID); err != nil {
+			ctx.Logger.WithError(err).WithFields(map[string]any{"username": userSession.Username, "provider": links[i].Provider}).Error("Error occurred ending the sessions of a deleted external identity link")
+
+			ctx.SetStatusCode(fasthttp.StatusMultiStatus)
+			ctx.SetJSONWarning(messageIncompleteUserSessionsLogout)
+
+			return
+		}
 	}
 
 	ctx.ReplyOK()

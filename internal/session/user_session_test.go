@@ -346,7 +346,6 @@ func TestUserSession_SetOneFactorExternalIdentityAuthenticatedTime(t *testing.T)
 			s.SetOneFactorExternalIdentity(now, tc.authenticated, false)
 
 			assert.Equal(t, tc.expected, s.FirstFactorAuthnTimestamp)
-			assert.Equal(t, tc.expected, s.LastAuthenticatedTime().Unix())
 			assert.Equal(t, int64(10000), s.LastActivity, "the user is active now whenever they authenticated")
 		})
 	}
@@ -359,27 +358,26 @@ func TestUserSession_LastVerifiedAuthenticatedTime(t *testing.T) {
 		name     string
 		have     func(session *UserSession)
 		expected int64
-		reported int64
 	}{
 		{
 			"ShouldUseThePassword",
 			func(session *UserSession) { session.SetOneFactorPassword(now, false) },
-			10000, 10000,
+			10000,
 		},
 		{
 			"ShouldUseTheTimeOfTheExternalProvider",
 			func(session *UserSession) { session.SetOneFactorExternalIdentity(now, now.Add(-time.Hour), false) },
-			6400, 6400,
+			6400,
 		},
 		{
 			"ShouldNotUseAnUnknownTime",
 			func(session *UserSession) { session.SetOneFactorExternalIdentity(now, time.Time{}, false) },
-			time.Time{}.Unix(), 10000,
+			time.Time{}.Unix(),
 		},
 		{
 			"ShouldNotUseATimeWithoutAnAuthentication",
 			func(session *UserSession) {},
-			time.Time{}.Unix(), 0,
+			time.Time{}.Unix(),
 		},
 		{
 			"ShouldUseTheSecondFactorAfterAnUnknownTime",
@@ -387,7 +385,7 @@ func TestUserSession_LastVerifiedAuthenticatedTime(t *testing.T) {
 				session.SetOneFactorExternalIdentity(now, time.Time{}, false)
 				session.SetTwoFactorTOTP(now.Add(time.Minute))
 			},
-			10060, 10060,
+			10060,
 		},
 		{
 			"ShouldUseThePasswordAfterAnUnknownTime",
@@ -395,7 +393,7 @@ func TestUserSession_LastVerifiedAuthenticatedTime(t *testing.T) {
 				session.SetOneFactorExternalIdentity(now, time.Time{}, false)
 				session.SetOneFactorReauthenticate(now.Add(time.Minute))
 			},
-			10060, 10060,
+			10060,
 		},
 		{
 			"ShouldUseTheReauthenticationAtTheExternalProvider",
@@ -403,7 +401,7 @@ func TestUserSession_LastVerifiedAuthenticatedTime(t *testing.T) {
 				session.SetOneFactorExternalIdentity(now, time.Time{}, false)
 				session.SetOneFactorExternalIdentityReauthenticate(now.Add(time.Minute), now.Add(time.Second*50))
 			},
-			10050, 10050,
+			10050,
 		},
 	}
 
@@ -414,7 +412,6 @@ func TestUserSession_LastVerifiedAuthenticatedTime(t *testing.T) {
 			tc.have(s)
 
 			assert.Equal(t, tc.expected, s.LastVerifiedAuthenticatedTime().Unix())
-			assert.Equal(t, tc.reported, s.LastAuthenticatedTime().Unix())
 		})
 	}
 }

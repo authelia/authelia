@@ -103,8 +103,8 @@ type Provider interface {
 	// SaveExternalIdentityLink saves an OpenID Connect 1.0 account link to the storage provider.
 	SaveExternalIdentityLink(ctx context.Context, link model.ExternalIdentityLink) (err error)
 
-	// LoadExternalIdentityLinkBySubject loads an external identity link by the provider type, issuer, and subject.
-	LoadExternalIdentityLinkBySubject(ctx context.Context, providerType, issuer, subject string) (link *model.ExternalIdentityLink, err error)
+	// LoadExternalIdentityLinkBySubject loads an external identity link by the protocol, provider type, issuer, and subject.
+	LoadExternalIdentityLinkBySubject(ctx context.Context, protocol, providerType, issuer, subject string) (link *model.ExternalIdentityLink, err error)
 
 	// LoadExternalIdentityLinksByUsername loads all external identity links for a user, including any link whose signature
 	// is not valid, which is reported by the SignatureValid value of the link.
@@ -118,6 +118,47 @@ type Provider interface {
 
 	// DeleteExternalIdentityLink deletes an OpenID Connect 1.0 account link owned by the given user.
 	DeleteExternalIdentityLink(ctx context.Context, username string, id int) (err error)
+
+	/*
+		Implementation for External Identity Sessions.
+	*/
+
+	// SaveExternalIdentitySession saves the record of a session which was established by a sign in with an external
+	// identity provider, encrypting the ID Token.
+	SaveExternalIdentitySession(ctx context.Context, session model.ExternalIdentitySession) (err error)
+
+	// LoadExternalIdentitySession loads the record of a session including its ID Token, returning a nil record and no
+	// error when there is no such record.
+	LoadExternalIdentitySession(ctx context.Context, sessionIssuer, publicID string) (session *model.ExternalIdentitySession, err error)
+
+	// LoadExternalIdentitySessionsByLogout loads the records of the sessions a logout is about, without the ID Tokens.
+	LoadExternalIdentitySessionsByLogout(ctx context.Context, logout model.ExternalIdentityLogout) (sessions []model.ExternalIdentitySession, err error)
+
+	// LoadExternalIdentitySessions pages the records of the sessions ordered by ascending id, without the ID Tokens.
+	LoadExternalIdentitySessions(ctx context.Context, after, limit int) (sessions []model.ExternalIdentitySession, err error)
+
+	// DeleteExternalIdentitySession deletes the record of a session.
+	DeleteExternalIdentitySession(ctx context.Context, id int) (err error)
+
+	// SaveExternalIdentityLogout saves a logout an external identity provider reported.
+	SaveExternalIdentityLogout(ctx context.Context, logout model.ExternalIdentityLogout) (err error)
+
+	// LoadExternalIdentityLogoutsBySession loads the logouts which may be about a session, including any which expired.
+	LoadExternalIdentityLogoutsBySession(ctx context.Context, session model.ExternalIdentitySession) (logouts []model.ExternalIdentityLogout, err error)
+
+	// DeleteExpiredExternalIdentityLogouts removes every logout which expired at or before now.
+	DeleteExpiredExternalIdentityLogouts(ctx context.Context, now time.Time) (err error)
+
+	// SaveExternalIdentityEndSession saves where a user goes once the external identity provider they are being signed out
+	// of returns them.
+	SaveExternalIdentityEndSession(ctx context.Context, session model.ExternalIdentityEndSession) (err error)
+
+	// ConsumeExternalIdentityEndSession loads and deletes the record with the signature of the state, including one which
+	// expired, returning a nil record and no error when there is no such record or another request consumed it.
+	ConsumeExternalIdentityEndSession(ctx context.Context, signature string) (session *model.ExternalIdentityEndSession, err error)
+
+	// DeleteExpiredExternalIdentityEndSessions removes every such record which expired at or before now.
+	DeleteExpiredExternalIdentityEndSessions(ctx context.Context, now time.Time) (err error)
 
 	/*
 		Implementation for User TOTP Configurations.

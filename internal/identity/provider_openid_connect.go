@@ -22,6 +22,7 @@ type OpenIDConnectProvider struct {
 	name              string
 	logoURI           string
 	issuer            string
+	clientID          string
 	responseType      string
 	responseMode      string
 	sharedRedirectURI bool
@@ -38,6 +39,7 @@ func newOpenIDConnectProvider(id string, config *schema.AuthenticationBackendIde
 		name:              config.Name,
 		logoURI:           config.LogoURI,
 		issuer:            config.Issuer,
+		clientID:          config.ClientID,
 		responseType:      config.ResponseType,
 		responseMode:      config.ResponseMode,
 		sharedRedirectURI: config.SharedRedirectURI,
@@ -76,6 +78,11 @@ func (p *OpenIDConnectProvider) Name() string {
 // LogoURI implements Provider.
 func (p *OpenIDConnectProvider) LogoURI() string {
 	return p.logoURI
+}
+
+// Protocol implements Provider.
+func (p *OpenIDConnectProvider) Protocol() string {
+	return ProtocolOAuth2
 }
 
 // Type implements Provider.
@@ -219,6 +226,10 @@ func (p *OpenIDConnectProvider) Complete(ctx context.Context, request Completion
 		Email:                          displayClaim(claimEmail, userinfo, idToken),
 		AuthenticationMethodsReference: idToken.Strings(claimAuthnMethodRefs),
 		AuthenticatedAt:                authenticated,
+		ClientID:                       p.clientID,
+		SessionID:                      idToken.String(claimSessionID),
+		SessionState:                   result.SessionState,
+		IDToken:                        result.IDToken.Raw,
 		RawIDToken:                     idToken,
 		RawUserInfo:                    userinfo,
 	}, nil

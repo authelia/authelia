@@ -16,6 +16,7 @@ type ExternalIdentityLink struct {
 	ID             int            `db:"id" json:"id"`
 	CreatedAt      time.Time      `db:"created_at" json:"created_at"`
 	LastUsedAt     sql.NullTime   `db:"last_used_at" json:"-"`
+	Protocol       string         `db:"protocol" json:"protocol"`
 	Type           string         `db:"type" json:"type"`
 	Provider       string         `db:"provider" json:"provider"`
 	Issuer         string         `db:"issuer" json:"issuer"`
@@ -36,6 +37,7 @@ func (l ExternalIdentityLink) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
 		ID             int        `json:"id"`
 		CreatedAt      time.Time  `json:"created_at"`
 		LastUsedAt     *time.Time `json:"last_used_at,omitempty"`
+		Protocol       string     `json:"protocol"`
 		Type           string     `json:"type"`
 		Provider       string     `json:"provider"`
 		Issuer         string     `json:"issuer"`
@@ -45,6 +47,7 @@ func (l ExternalIdentityLink) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
 	}{
 		ID:             l.ID,
 		CreatedAt:      l.CreatedAt,
+		Protocol:       l.Protocol,
 		Type:           l.Type,
 		Provider:       l.Provider,
 		Issuer:         l.Issuer,

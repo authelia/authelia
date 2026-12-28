@@ -516,6 +516,48 @@ func (p *DefaultStrategy) DestroyByUsername(ctx context.Context, username string
 	return errors.Join(append(errs, errors.New("error occurred deleting sessions from backend: sessions of the user were still being created"))...)
 }
 
+// DestroyByPublicID removes the backend record of the session with the given public identifier. The session is looked up
+// again after it's deleted as it may have been moved to a new identifier in the meantime, up to a fixed number of passes.
+// The username is that of the session, and is empty when there was no session or it couldn't be opened.
+func (p *DefaultStrategy) DestroyByPublicID(ctx context.Context, pid string) (username string, err error) {
+	if pid == "" {
+		return username, errors.New("error occurred deleting session from backend: the public identifier is empty")
+	}
+
+	for range destroyByUsernamePasses {
+		var record Record
+
+		if record, err = p.repository.GetByPublicID(ctx, p.issuer, pid); err != nil {
+			return username, fmt.Errorf("error occurred retrieving the session from backend: %w", err)
+		}
+
+		if record == nil {
+			return username, nil
+		}
+
+		id := record.GetSessionSignature()
+
+		// A session which can't be opened is still deleted. The username only removes it from the index of the user.
+		session := &UserSession{}
+
+		if err = p.codec.Open(p.config.Domain, record, session); err == nil {
+			username = session.Username
+		}
+
+		if err = p.repository.Delete(ctx, p.issuer, id, pid, username); err != nil {
+			return username, fmt.Errorf("error occurred deleting session from backend: %w", err)
+		}
+
+		_, aid := p.getAuthzValue(id)
+
+		if err = p.repository.Delete(ctx, p.authzIssuer, aid, getAuthzIndexPublicID(aid), ""); err != nil {
+			return username, fmt.Errorf("error occurred deleting session authz index from backend: %w", err)
+		}
+	}
+
+	return username, errors.New("error occurred deleting session from backend: the session was still being moved")
+}
+
 func (p *DefaultStrategy) destroyByUsernameID(ctx context.Context, id, username string, exclude []string) (errs []error) {
 	var (
 		excluded bool

@@ -418,6 +418,33 @@ func TestRequestFormRequiresLoginPrecision(t *testing.T) {
 	}
 }
 
+func TestRequestFormRequiresLoginEssentialAuthenticationTime(t *testing.T) {
+	testCases := []struct {
+		name          string
+		claims        string
+		authenticated time.Time
+		expected      bool
+	}{
+		{"ShouldRequireWhenUnknown", `{"id_token":{"auth_time":{"essential":true}}}`, time.Time{}, true},
+		{"ShouldNotRequireWhenKnown", `{"id_token":{"auth_time":{"essential":true}}}`, time.Unix(100, 0), false},
+		{"ShouldNotRequireWhenVoluntary", `{"id_token":{"auth_time":{"essential":false}}}`, time.Time{}, false},
+		{"ShouldNotRequireWhenNull", `{"id_token":{"auth_time":null}}`, time.Time{}, false},
+		{"ShouldNotRequireForUserInfo", `{"userinfo":{"auth_time":{"essential":true}}}`, time.Time{}, false},
+		{"ShouldNotRequireForAnotherClaim", `{"id_token":{"acr":{"essential":true}}}`, time.Time{}, false},
+		{"ShouldNotRequireWithoutClaims", ``, time.Time{}, false},
+		{"ShouldRequireWhenMalformedAndUnknown", `{`, time.Time{}, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			form := url.Values{oidc.FormParameterClaims: []string{tc.claims}}
+
+			assert.Equal(t, tc.expected, oidc.RequestFormRequiresLogin(form, time.Unix(110, 0), tc.authenticated, time.Unix(110, 0)))
+			assert.False(t, oidc.RequestFormRequiresRecentLogin(form, time.Unix(110, 0), tc.authenticated, time.Unix(110, 0)))
+		})
+	}
+}
+
 func TestRequestFormRequiresLoginNow(t *testing.T) {
 	testCases := []struct {
 		name                          string

@@ -24,7 +24,7 @@ func externalIdentityLinkSignature(key []byte, link *model.ExternalIdentityLink)
 
 	var length [8]byte
 
-	for _, value := range []string{externalIdentityLinkSignatureContext, link.Type, link.Provider, link.Issuer, link.Subject, link.Username} {
+	for _, value := range []string{externalIdentityLinkSignatureContext, link.Protocol, link.Type, link.Provider, link.Issuer, link.Subject, link.Username} {
 		binary.BigEndian.PutUint64(length[:], uint64(len(value)))
 
 		h.Write(length[:])

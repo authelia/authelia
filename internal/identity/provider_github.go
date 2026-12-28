@@ -77,6 +77,11 @@ func (p *GitHubProvider) LogoURI() string {
 	return p.logoURI
 }
 
+// Protocol implements Provider.
+func (p *GitHubProvider) Protocol() string {
+	return ProtocolOAuth2
+}
+
 // Type implements Provider.
 func (p *GitHubProvider) Type() string {
 	return ProviderTypeGitHub

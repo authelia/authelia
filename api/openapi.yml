@@ -7055,6 +7055,30 @@ components:
               type: boolean
               examples:
                 - true
+            reauthentication_provider:
+              description: >
+                The external identity provider the user may perform the required login with instead of their password. It's
+                absent when there is none.
+              type: object
+              properties:
+                id:
+                  description: The identifier of the provider.
+                  type: string
+                  examples:
+                    - 'example'
+                type:
+                  description: The type of the provider.
+                  type: string
+                  examples:
+                    - 'openid_connect'
+                name:
+                  description: The display name of the provider.
+                  type: string
+                  examples:
+                    - 'Example'
+                logo_uri:
+                  description: The URL of the logo of the provider.
+                  type: string
             pre_configuration_lifespan:
               description: >
                 The number of seconds the consent is remembered for when the user chooses to. It's absent when the consent

@@ -477,8 +477,32 @@ func RequesterRequiresLogin(requester oauthelia2.Requester, requested, authentic
 	return RequestFormRequiresLogin(requester.GetRequestForm(), requested, authenticated, now)
 }
 
-// RequestFormRequiresLogin returns true if the form requires the user to authenticate again, where requested is when
-// the authorization request was made, authenticated is when the user last authenticated, and now is the current time.
+// RequestFormRequiresLogin returns true if the form requires the user to authenticate again. That's when
+// RequestFormRequiresRecentLogin does, or when the time the user authenticated is unknown and the form requests the
+// 'auth_time' claim of the ID Token as an Essential Claim. See RequestFormRequiresRecentLogin for the meaning of the times.
+//
+// OpenID Connect Core 1.0 Section 2: the 'auth_time' claim is REQUIRED when it's requested as an Essential Claim.
+func RequestFormRequiresLogin(form url.Values, requested, authenticated, now time.Time) (required bool) {
+	if authenticated.IsZero() && isAuthTimeEssential(form) {
+		return true
+	}
+
+	return RequestFormRequiresRecentLogin(form, requested, authenticated, now)
+}
+
+func isAuthTimeEssential(form url.Values) (essential bool) {
+	requests, err := NewClaimRequests(form)
+	if err != nil {
+		return true
+	}
+
+	request := requests.GetIDTokenRequests()[ClaimAuthenticationTime]
+
+	return request != nil && request.Essential
+}
+
+// RequestFormRequiresRecentLogin returns true if the 'prompt' or 'max_age' of the form requires the user to authenticate
+// again, where requested is when the authorization request was made, authenticated is when the user last authenticated, and now is the current time.
 // All times are compared with a precision of one second.
 //
 // A 'prompt' of 'login' requires the user authenticated at or after requested.
@@ -489,7 +513,7 @@ func RequesterRequiresLogin(requester oauthelia2.Requester, requested, authentic
 // authentication that preceded the authorization request can't outlive the 'max_age' while the request is pending. This
 // is never more permissive than the same check measured at requested. A 'max_age' also requires none of the times are
 // the zero time.
-func RequestFormRequiresLogin(form url.Values, requested, authenticated, now time.Time) (required bool) {
+func RequestFormRequiresRecentLogin(form url.Values, requested, authenticated, now time.Time) (required bool) {
 	requested, authenticated, now = requested.Truncate(time.Second), authenticated.Truncate(time.Second), now.Truncate(time.Second)
 
 	if form.Has(FormParameterPrompt) {

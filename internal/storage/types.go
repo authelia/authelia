@@ -116,6 +116,13 @@ type encTOTPConfiguration struct {
 	Secret   []byte `db:"secret"`
 }
 
+type encExternalIdentitySession struct {
+	ID            int    `db:"id"`
+	SessionIssuer string `db:"session_issuer"`
+	PublicID      string `db:"public_id"`
+	IDToken       []byte `db:"id_token"`
+}
+
 type encOneTimeCode struct {
 	ID        int    `db:"id"`
 	Signature string `db:"signature"`

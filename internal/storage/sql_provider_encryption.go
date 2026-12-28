@@ -120,6 +120,18 @@ func (p *SQLProvider) SchemaEncryptionChangeKey(ctx context.Context, rawKey stri
 		return fmt.Errorf("error changing the storage encryption key: %w", err)
 	}
 
+	// This isn't part of SchemaEncryptionChangeKeyAdvanced as the migrations which use it are for schema versions which
+	// don't have the table.
+	if version >= schemaVersionExternalIdentitySession {
+		if err = schemaEncryptionChangeKeyExternalIdentitySession(ctx, p, tx, aad, aad, key); err != nil {
+			if rollbackErr := tx.Rollback(); rollbackErr != nil {
+				return fmt.Errorf("error rolling back transaction to change encryption key: %w", rollbackErr)
+			}
+
+			return fmt.Errorf("error changing the storage encryption key: %w", err)
+		}
+	}
+
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("error committing transaction to change encryption key: %w", err)
 	}
@@ -194,6 +206,10 @@ func (p *SQLProvider) SchemaEncryptionCheckKey(ctx context.Context, verbose bool
 			}
 
 			encCheckFuncs = append(encCheckFuncs, schemaEncryptionCheckKeyOpenIDConnect(typeOAuth2Session))
+		}
+
+		if version >= schemaVersionExternalIdentitySession {
+			encCheckFuncs = append(encCheckFuncs, schemaEncryptionCheckKeyExternalIdentitySession)
 		}
 
 		encCheckFuncs = append(encCheckFuncs, schemaEncryptionCheckKeyEncryption)
@@ -420,6 +436,34 @@ func schemaEncryptionChangeKeyOpenIDConnect(typeOAuth2Session OAuth2SessionType)
 	}
 }
 
+func schemaEncryptionChangeKeyExternalIdentitySession(ctx context.Context, provider *SQLProvider, conn SQLXConnection, decrypt, encrypt EncryptionAAD, key []byte) (err error) {
+	var sessions []encExternalIdentitySession
+
+	if err = conn.SelectContext(ctx, &sessions, fmt.Sprintf(queryFmtSelectExternalIdentitySessionsEncryptedData, tableExternalIdentitySession)); err != nil {
+		return fmt.Errorf("error selecting external identity sessions: %w", err)
+	}
+
+	query := provider.db.Rebind(fmt.Sprintf(queryFmtUpdateExternalIdentitySessionEncryptedData, tableExternalIdentitySession))
+
+	for _, s := range sessions {
+		if s.IDToken, err = utils.Decrypt(s.IDToken, decrypt.GetIssuer(tableExternalIdentitySession, columnIDToken, s.PublicID, s.SessionIssuer), provider.keys.encryption); err != nil {
+			return fmt.Errorf("error decrypting external identity session id token with id '%d': %w", s.ID, err)
+		}
+
+		if s.IDToken, err = utils.Encrypt(s.IDToken, encrypt.GetIssuer(tableExternalIdentitySession, columnIDToken, s.PublicID, s.SessionIssuer), key); err != nil {
+			return fmt.Errorf("error encrypting external identity session id token with id '%d': %w", s.ID, err)
+		}
+
+		if _, err = conn.ExecContext(ctx, query, s.IDToken, s.ID); err != nil {
+			return fmt.Errorf("error updating external identity session id token with id '%d': %w", s.ID, err)
+		}
+	}
+
+	provider.log.Debugf(logFmtEncryptionChangeKeyTableComplete, len(sessions), tableExternalIdentitySession)
+
+	return nil
+}
+
 func schemaEncryptionChangeKeyEncryption(ctx context.Context, provider *SQLProvider, conn SQLXConnection, init bool, decrypt, encrypt EncryptionAAD, key []byte) (err error) {
 	var count int
 
@@ -622,6 +666,40 @@ func schemaEncryptionCheckKeyOpenIDConnect(typeOAuth2Session OAuth2SessionType) 
 
 		return typeOAuth2Session.Table(), result
 	}
+}
+
+func schemaEncryptionCheckKeyExternalIdentitySession(ctx context.Context, provider *SQLProvider, aad EncryptionAAD) (table string, result EncryptionValidationTableResult) {
+	var (
+		rows *sqlx.Rows
+		err  error
+	)
+	if rows, err = provider.db.QueryxContext(ctx, fmt.Sprintf(queryFmtSelectExternalIdentitySessionsEncryptedData, tableExternalIdentitySession)); err != nil {
+		return tableExternalIdentitySession, EncryptionValidationTableResult{Error: fmt.Errorf("error selecting external identity sessions: %w", err)}
+	}
+
+	var session encExternalIdentitySession
+
+	for rows.Next() {
+		result.Total++
+
+		if err = rows.StructScan(&session); err != nil {
+			_ = rows.Close()
+
+			return tableExternalIdentitySession, EncryptionValidationTableResult{Error: fmt.Errorf("error scanning external identity session to struct: %w", err)}
+		}
+
+		if _, err = utils.Decrypt(session.IDToken, aad.GetIssuer(tableExternalIdentitySession, columnIDToken, session.PublicID, session.SessionIssuer), provider.keys.encryption); err != nil {
+			result.Invalid++
+		}
+	}
+
+	_ = rows.Close()
+
+	if err = rows.Err(); err != nil {
+		return tableExternalIdentitySession, EncryptionValidationTableResult{Error: fmt.Errorf("error iterating external identity sessions: %w", err)}
+	}
+
+	return tableExternalIdentitySession, result
 }
 
 func schemaEncryptionCheckKeyEncryption(ctx context.Context, provider *SQLProvider, aad EncryptionAAD) (table string, result EncryptionValidationTableResult) {

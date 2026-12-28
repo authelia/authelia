@@ -20,6 +20,7 @@ import {
     Decision,
     DecisionAccepted,
     DecisionRejected,
+    ExternalIdentityError,
     Flow,
     SubFlow,
     SubFlowNameDeviceAuthorization,
@@ -27,6 +28,7 @@ import {
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
+import { useQueryParam } from "@hooks/QueryParam";
 import { useRedirector } from "@hooks/Redirector";
 import { useRestoreFocus } from "@hooks/RestoreFocus";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
@@ -40,6 +42,7 @@ import {
     postConsentResponseReject,
     putDeviceCodeFlowUserCode,
 } from "@services/ConsentOpenIDConnect";
+import { postExternalIdentityStart } from "@services/ExternalIdentity";
 import { postFirstFactorReauthenticate } from "@services/Password";
 import { AutheliaState, AuthenticationLevel } from "@services/State";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
@@ -49,12 +52,14 @@ import DecisionFormReauthentication, {
 } from "@views/ConsentPortal/OpenIDConnect/DecisionFormReauthentication";
 import DecisionFormRequest from "@views/ConsentPortal/OpenIDConnect/DecisionFormRequest";
 import LoadingPage from "@views/LoadingPage/LoadingPage";
+import ExternalIdentityIcon from "@views/LoginPortal/FirstFactor/ExternalIdentityIcon";
 
 const FieldDecision = "decision";
 
 const DecisionAccept = "accept";
 const DecisionDeny = "deny";
 const DecisionAuthenticate = "authenticate";
+const DecisionAuthenticateProvider = "authenticate-provider";
 const DecisionCancel = "cancel";
 
 type Step = "authenticate" | "decision";
@@ -72,6 +77,7 @@ function DecisionFormView({ state, userInfo }: Props) {
     const redirect = useRedirector();
     const { flow, id: flowID, subflow } = useFlow();
     const userCode = useUserCode();
+    const externalIdentityError = useQueryParam(ExternalIdentityError);
 
     const [response, setResponse] = useState<ConsentGetResponseBody>();
     const [error, setError] = useState<any>(undefined);
@@ -113,6 +119,14 @@ function DecisionFormView({ state, userInfo }: Props) {
             console.error(`Unable to display consent screen: ${error.message}`);
         }
     }, [navigate, error]);
+
+    useEffect(() => {
+        if (externalIdentityError) {
+            createErrorNotification(
+                translate("There was an issue signing in with the external provider", { ns: "portal" }),
+            );
+        }
+    }, [externalIdentityError, createErrorNotification, translate]);
 
     const focusPassword = useCallback(() => {
         if (passwordRef.current === null) return;
@@ -277,6 +291,26 @@ function DecisionFormView({ state, userInfo }: Props) {
         userCode,
     ]);
 
+    const handleAuthenticateProvider = useCallback(async () => {
+        const provider = responseRef.current?.reauthentication_provider;
+
+        if (!provider) {
+            return;
+        }
+
+        try {
+            const res = await postExternalIdentityStart(provider.id, { flow, flowID, keepMeLoggedIn: false });
+
+            redirect(res.authorization_url);
+        } catch (err) {
+            console.error(err);
+
+            createErrorNotification(
+                translate("There was an issue signing in with the external provider", { ns: "portal" }),
+            );
+        }
+    }, [createErrorNotification, flow, flowID, redirect, translate]);
+
     const handleCancel = useCallback(() => {
         setStep("decision");
         setPassword("");
@@ -319,6 +353,10 @@ function DecisionFormView({ state, userInfo }: Props) {
                     await handleAuthenticate();
 
                     break;
+                case DecisionAuthenticateProvider:
+                    await handleAuthenticateProvider();
+
+                    break;
                 case DecisionCancel:
                     handleCancel();
 
@@ -346,6 +384,7 @@ function DecisionFormView({ state, userInfo }: Props) {
     }
 
     const authenticating = step === "authenticate";
+    const provider = response.reauthentication_provider;
 
     return (
         <LoginLayout
@@ -436,6 +475,28 @@ function DecisionFormView({ state, userInfo }: Props) {
                                 </>
                             )}
                         </div>
+                        {authenticating && provider ? (
+                            <>
+                                <div className="relative flex items-center py-2">
+                                    <Separator className="flex-1" />
+                                    <span className="px-3 text-sm uppercase text-muted-foreground">
+                                        {translate("or", { ns: "portal" })}
+                                    </span>
+                                    <Separator className="flex-1" />
+                                </div>
+                                <DecisionFormButton
+                                    id={"openid-consent-authenticate-provider"}
+                                    decision={DecisionAuthenticateProvider}
+                                    color={"secondary"}
+                                    variant={"outline"}
+                                    formNoValidate
+                                    tooltip={translate("You must reauthenticate to be able to give consent")}
+                                >
+                                    <ExternalIdentityIcon type={provider.type} logoURI={provider.logo_uri} />
+                                    {translate("Sign in with {{name}}", { name: provider.name, ns: "portal" })}
+                                </DecisionFormButton>
+                            </>
+                        ) : null}
                     </div>
                 </form>
             </div>
