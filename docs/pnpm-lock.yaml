@@ -191,7 +191,7 @@ overrides:
   postcss-selector-parser: 7.2.1
   semver: 7.8.6
   shell-quote: 1.12.0
-  tar: 8.2.1
+  tar: 8.2.2
 
 importers:
 
@@ -2306,8 +2306,8 @@ packages:
     resolution: {integrity: sha512-U+/AXT6LWsxnj2vz9HeUuPWBNgdWxjyIEjEPdbJARC9txmgPzo2VEdqnFo4hHaNyMPtycyVJrSaQYeQv/PoyyA==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  tar@8.2.1:
-    resolution: {integrity: sha512-UEFA/1FvBZJDftJjqng+aNGmjCOno9kKg2dpKeXDFwn08CwPCfkPOsVj1ChABiMDs/BMPvRMo11KAsKAxh+C5A==}
+  tar@8.2.2:
+    resolution: {integrity: sha512-SD0n5qq4mQyn/g6I2TpxzUPzMiCquZOH2E6dRmJ/E9PfV6XFz9Al2lKnGjFIBEVG69k8xnkBCmw+RmD1y7M90w==}
     engines: {node: '>=22'}
 
   thenby@1.4.1:
@@ -3838,7 +3838,7 @@ snapshots:
   hugo-extended@0.172.2:
     dependencies:
       adm-zip: 0.6.1
-      tar: 8.2.1
+      tar: 8.2.2
     optional: true
 
   human-id@4.2.2: {}
@@ -4649,7 +4649,7 @@ snapshots:
       '@dual-bundle/import-meta-resolve': 4.2.1
       '@pkgr/core': 0.3.6
 
-  tar@8.2.1:
+  tar@8.2.2:
     optional: true
 
   thenby@1.4.1: {}
