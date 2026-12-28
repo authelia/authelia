@@ -7,7 +7,7 @@ import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import RateLimitCountdown from "@components/RateLimitCountdown";
-import { Alert, AlertTitle } from "@components/UI/Alert";
+import { Alert, AlertDescription, AlertTitle } from "@components/UI/Alert";
 import { Button } from "@components/UI/Button";
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
@@ -199,9 +199,11 @@ const PasswordForm = function (props: Props) {
                     <div className="w-full px-4">
                         <Alert variant="warning">
                             <AlertTitle>{translate("Warning")}</AlertTitle>
-                            {passwordCapsLockPartial
-                                ? translate("The password was partially entered with Caps Lock")
-                                : translate("The password was entered with Caps Lock")}
+                            <AlertDescription>
+                                {passwordCapsLockPartial
+                                    ? translate("The password was partially entered with Caps Lock")
+                                    : translate("The password was entered with Caps Lock")}
+                            </AlertDescription>
                         </Alert>
                     </div>
                 ) : null}
