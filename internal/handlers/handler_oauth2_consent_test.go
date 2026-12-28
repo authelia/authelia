@@ -321,6 +321,21 @@ func TestOAuth2ConsentPOST(t *testing.T) {
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred unmarshaling consent request body", regexpAnyError)
 	})
 
+	t.Run("ShouldRejectAmbiguousConsent", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		setupTestOIDCProvider(t, mock, nil)
+
+		mock.Ctx.Request.SetBodyString(`{"client_id":"example","consent":false,"consent":true}`)
+
+		OAuth2ConsentPOST(mock.Ctx)
+
+		mock.Assert200KO(t, messageOperationFailed)
+
+		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred unmarshaling consent request body", `jsontext: duplicate object member name "consent"`)
+	})
+
 	t.Run("ShouldHandleMissingFlowID", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()

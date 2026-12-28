@@ -22,10 +22,10 @@ export interface UserDetailsExtended {
     username: string;
     password?: string;
     common_name?: string;
-    groups?: string[];
+    groups: string[];
 
-    display_name?: string;
-    mail?: string[];
+    display_name: string;
+    mail: string[];
 
     given_name?: string;
     family_name?: string;
@@ -50,14 +50,22 @@ export interface UserDetailsExtended {
     last_password_change?: string;
     user_created_at?: string;
     method?: string;
-    has_totp?: boolean;
-    has_webauthn?: boolean;
-    has_duo?: boolean;
+    has_totp: boolean;
+    has_webauthn: boolean;
+    has_duo: boolean;
 }
 
-export interface CreateUserRequest extends Omit<
-    UserDetailsExtended,
-    "has_duo" | "has_totp" | "has_webauthn" | "last_logged_in" | "last_password_change" | "method" | "user_created_at"
+export interface CreateUserRequest extends Partial<
+    Omit<
+        UserDetailsExtended,
+        | "has_duo"
+        | "has_totp"
+        | "has_webauthn"
+        | "last_logged_in"
+        | "last_password_change"
+        | "method"
+        | "user_created_at"
+    >
 > {
     username: string;
     password: string;

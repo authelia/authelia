@@ -6,6 +6,7 @@ package mocks
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"io"
 	"net/url"
@@ -369,7 +370,7 @@ func (m *MockAutheliaCtx) Assert200OK(t *testing.T, data interface{}) {
 		Data:   data,
 	}
 
-	b, err := json.Marshal(response)
+	b, err := jsonv2.Marshal(response, jsonv2.Deterministic(true), jsonv2.FormatNilMapAsNull(true))
 
 	assert.NoError(t, err)
 	assert.Equal(t, string(b), string(m.Ctx.Response.Body()))

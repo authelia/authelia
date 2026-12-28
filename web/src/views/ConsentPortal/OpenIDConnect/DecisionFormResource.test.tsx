@@ -35,15 +35,3 @@ it("renders nothing when the resource is empty", () => {
 
     expect(container).toBeEmptyDOMElement();
 });
-
-it("renders nothing when the resource is null", () => {
-    const { container } = render(<DecisionFormResource resource={null} />);
-
-    expect(container).toBeEmptyDOMElement();
-});
-
-it("renders nothing when the resource is undefined", () => {
-    const { container } = render(<DecisionFormResource resource={undefined} />);
-
-    expect(container).toBeEmptyDOMElement();
-});

@@ -9,6 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
 	"time"
@@ -292,9 +294,9 @@ func (c *WebAuthnCredential) ToData() WebAuthnCredentialData {
 	return o
 }
 
-// MarshalJSON returns the WebAuthnCredential in a JSON friendly manner.
-func (c *WebAuthnCredential) MarshalJSON() (data []byte, err error) {
-	return json.Marshal(c.ToData())
+// MarshalJSONTo returns the WebAuthnCredential in a JSON friendly manner.
+func (c *WebAuthnCredential) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
+	return jsonv2.MarshalEncode(enc, c.ToData())
 }
 
 // MarshalYAML marshals this model into YAML.
@@ -371,7 +373,7 @@ type WebAuthnCredentialData struct {
 	Username          string     `yaml:"username" toml:"username" json:"username" jsonschema:"title=Username" jsonschema_description:"The username of the user this credential belongs to."`
 	Description       string     `yaml:"description" toml:"description" json:"description" jsonschema:"title=Description" jsonschema_description:"The user description of this credential."`
 	KID               string     `yaml:"kid" toml:"kid" json:"kid" jsonschema:"title=Public Key ID" jsonschema_description:"The Public Key ID of this credential."`
-	AAGUID            *string    `yaml:"aaguid,omitempty" toml:"aaguid,omitempty" json:"aaguid,omitempty" jsonschema:"title=AAGUID" jsonschema_description:"The Authenticator Attestation Global Unique Identifier of this credential."`
+	AAGUID            *string    `yaml:"aaguid,omitempty" toml:"aaguid,omitempty" json:"aaguid,omitzero" jsonschema:"title=AAGUID" jsonschema_description:"The Authenticator Attestation Global Unique Identifier of this credential."`
 	AttestationType   string     `yaml:"attestation_type" toml:"attestation_type" json:"attestation_type" jsonschema:"title=Attestation Type" jsonschema_description:"The attestation type this credential uses."`
 	AttestationFormat string     `yaml:"attestation_format" toml:"attestation_format" json:"attestation_format" jsonschema:"title=Attestation Format" jsonschema_description:"The attestation format this credential uses."`
 	Attachment        string     `yaml:"attachment" toml:"attachment" json:"attachment" jsonschema:"title=Attachment" jsonschema_description:"The last recorded credential attachment type."`

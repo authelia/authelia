@@ -256,9 +256,9 @@ const SettingsView = function () {
                                 </p>
                                 <div className="flex items-center">
                                     <p className="mr-2">{translate("Email")}:</p>
-                                    <p>{userInfo?.emails?.[0] || ""}</p>
+                                    <p>{userInfo?.emails[0] || ""}</p>
                                 </div>
-                                {userInfo?.emails && userInfo.emails.length > 1 && (
+                                {userInfo && userInfo.emails.length > 1 && (
                                     <ul className="p-0 pl-8 w-full">
                                         {" "}
                                         {userInfo.emails.slice(1).map((email: string) => (

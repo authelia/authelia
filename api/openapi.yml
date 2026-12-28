@@ -5853,7 +5853,7 @@ components:
             - 'groups'
         multiple:
           type: boolean
-          description: Indicates the attribute accepts several values. Omitted when false.
+          description: Indicates the attribute accepts several values.
     handlers.AdminNameRule:
       type: object
       description: The rule a username or group name must satisfy.
@@ -5877,8 +5877,9 @@ components:
     handlers.AdminUser:
       type: object
       description: >
-        A user. Properties are omitted when empty. The attribute names are the names used by the user fields endpoint
-        and the update mask.
+        A user. Properties are omitted when empty, except for the username, display name, email addresses, groups, and
+        the second factor methods which are always included. The attribute names are the names used by the user fields
+        endpoint and the update mask.
       properties:
         username:
           type: string

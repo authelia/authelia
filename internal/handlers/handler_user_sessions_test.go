@@ -148,7 +148,7 @@ func TestUserSessionsLogoutPOSTShouldHandleErrors(t *testing.T) {
 			},
 			fasthttp.StatusBadRequest,
 			"Error occurred ending the other sessions of user 'john': error parsing the request body",
-			"unable to parse body: unexpected end of JSON input",
+			"unable to parse body: jsontext: unexpected EOF",
 		},
 	}
 

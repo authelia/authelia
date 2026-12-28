@@ -11,8 +11,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -780,6 +782,13 @@ func TestImportFile(t *testing.T) {
 			"invalid character",
 		},
 		{
+			"ShouldErrorOnDuplicateNamesInJSON",
+			"input.json",
+			`{"theme":"dark","theme":"light"}`,
+			"",
+			`duplicate object member name "theme"`,
+		},
+		{
 			"ShouldErrorOnMalformedYAMLWithUnknownExtension",
 			"input.cfg",
 			"theme:\n\t- bad",
@@ -802,6 +811,43 @@ func TestImportFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestExportFileJSON(t *testing.T) {
+	credentials := model.WebAuthnCredentialDataExport{
+		WebAuthnCredentials: []model.WebAuthnCredentialData{
+			{ID: 1, CreatedAt: time.Unix(1000000000, 0).UTC(), RPID: "example.com", Username: "john", Description: "<Primary> & Backup"},
+			{ID: 2, CreatedAt: time.Unix(1000000000, 0).UTC(), RPID: "example.com", Username: "jane", Transports: []string{"usb", "nfc"}, SignCount: math.MaxUint32},
+		},
+	}
+
+	path := filepath.Join(t.TempDir(), "export.json")
+
+	require.NoError(t, exportFile(path, credentials, jsonSchemaNameExportsWebAuthn))
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+
+	assert.True(t, strings.HasSuffix(string(data), "}\n"))
+	assert.Contains(t, string(data), `"<Primary> & Backup"`)
+	assert.Contains(t, string(data), `"transports":[]`)
+	assert.Contains(t, string(data), `"$schema":"https://`)
+
+	var actual model.WebAuthnCredentialDataExport
+
+	require.NoError(t, importFile(path, data, &actual))
+	require.Len(t, actual.WebAuthnCredentials, 2)
+
+	credentials.WebAuthnCredentials[0].Transports = []string{}
+
+	assert.Equal(t, credentials, actual)
+
+	require.NoError(t, exportFile(path, map[string]string{"name": "bad\xff"}, jsonSchemaNameExportsWebAuthn))
+
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(data), "\"name\":\"bad\ufffd\"")
 }
 
 func TestInjectJSONSchema(t *testing.T) {

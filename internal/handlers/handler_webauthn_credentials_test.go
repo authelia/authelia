@@ -98,7 +98,7 @@ func TestWebAuthnCredentialsGET(t *testing.T) {
 
 				mock.StorageMock.EXPECT().LoadWebAuthnCredentialsByUsername(mock.Ctx, "login.example.com", testUsername).Return(nil, storage.ErrNoWebAuthnCredential)
 			},
-			`{"status":"OK","data":null}`,
+			`{"status":"OK","data":[]}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -165,7 +165,7 @@ func TestWebAuthnCredentialsGET(t *testing.T) {
 
 				mock.StorageMock.EXPECT().LoadWebAuthnCredentialsByUsername(mock.Ctx, "login.example.com", testUsername).Return([]model.WebAuthnCredential{{ID: 1}}, nil)
 			},
-			"{\"status\":\"OK\",\"data\":[{\"id\":1,\"created_at\":\"0001-01-01T00:00:00Z\",\"rpid\":\"\",\"username\":\"\",\"description\":\"\",\"kid\":\"\",\"attestation_type\":\"\",\"attestation_format\":\"\",\"attachment\":\"\",\"transports\":null,\"sign_count\":0,\"clone_warning\":false,\"legacy\":false,\"discoverable\":false,\"present\":false,\"verified\":false,\"backup_eligible\":false,\"backup_state\":false,\"public_key\":\"\"}]}",
+			"{\"status\":\"OK\",\"data\":[{\"id\":1,\"created_at\":\"0001-01-01T00:00:00Z\",\"rpid\":\"\",\"username\":\"\",\"description\":\"\",\"kid\":\"\",\"attestation_type\":\"\",\"attestation_format\":\"\",\"attachment\":\"\",\"transports\":[],\"sign_count\":0,\"clone_warning\":false,\"legacy\":false,\"discoverable\":false,\"present\":false,\"verified\":false,\"backup_eligible\":false,\"backup_state\":false,\"public_key\":\"\"}]}",
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -488,7 +488,7 @@ func TestWebAuthnCredentialsPUT(t *testing.T) {
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			fasthttp.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred modifying WebAuthn credential for user 'john': error parsing the request body", "invalid character 'a' after object key")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred modifying WebAuthn credential for user 'john': error parsing the request body", "jsontext: invalid character 'a' after object name (expecting ':') within \"/description:\" after offset 15")
 			},
 		},
 		{

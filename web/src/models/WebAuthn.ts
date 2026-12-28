@@ -120,7 +120,7 @@ export interface WebAuthnCredential {
     attestation_type: string;
     attestation_format: string;
     attachment: string;
-    transports: null | string[];
+    transports: string[];
     sign_count: number;
     clone_warning: boolean;
     legacy: boolean;

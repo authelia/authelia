@@ -291,8 +291,8 @@ it("exports users as CSV", async () => {
     mocks.users = [
         { ...users[0], last_password_change: "2023-12-02T00:00:00Z" },
         users[1],
-        { has_duo: true, has_totp: false, has_webauthn: false, method: "webauthn", username: "carol" },
-        { display_name: "=HYPERLINK(1)", mail: ["a@x.com", "b@x.com"], username: "-5" },
+        { ...users[1], display_name: "", has_duo: true, username: "carol" },
+        { ...users[1], display_name: "=HYPERLINK(1)", mail: ["a@x.com", "b@x.com"], method: "", username: "-5" },
     ];
 
     await renderView();
@@ -871,7 +871,7 @@ it("does not refetch when deleting a user fails", async () => {
 
 it("sorts by each date column using the raw timestamps", async () => {
     mocks.users = [
-        { has_duo: false, has_totp: false, has_webauthn: false, username: "carol" },
+        { ...users[1], display_name: "", username: "carol" },
         {
             ...users[0],
             last_logged_in: "2024-03-01T00:00:00Z",
@@ -912,7 +912,7 @@ it("sorts by each date column using the raw timestamps", async () => {
 });
 
 it("shows the hidden authentication method columns once they are enabled", async () => {
-    mocks.users = [...users, { has_duo: true, has_totp: false, has_webauthn: true, username: "erin" }];
+    mocks.users = [...users, { ...users[1], display_name: "", has_duo: true, has_webauthn: true, username: "erin" }];
 
     await renderView();
 

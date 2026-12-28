@@ -66,7 +66,7 @@ func TestHandle1FAResponse(t *testing.T) {
 			"ShouldPreserveQuery",
 			"https://app.example.com/?a=1&b=2",
 			fasthttp.MethodGet,
-			`{"status":"OK","data":{"redirect":"https://app.example.com/?a=1\u0026b=2"}}`,
+			`{"status":"OK","data":{"redirect":"https://app.example.com/?a=1&b=2"}}`,
 			nil,
 		},
 		{

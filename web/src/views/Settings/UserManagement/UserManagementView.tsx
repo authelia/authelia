@@ -211,14 +211,14 @@ const UserManagementView = () => {
             {
                 field: "display_name",
                 header: translate("Display Name"),
-                text: (row) => row.display_name ?? "",
+                text: (row) => row.display_name,
                 value: (row) => row.display_name || "-",
             },
             {
                 field: "mail",
                 header: translate("Email"),
-                text: (row) => (row.mail ?? []).join("; "),
-                value: (row) => (row.mail && row.mail.length > 0 ? row.mail.join(", ") : "-"),
+                text: (row) => row.mail.join("; "),
+                value: (row) => row.mail.join(", ") || "-",
             },
             {
                 field: "last_logged_in",

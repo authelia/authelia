@@ -359,6 +359,29 @@ func TestLoadValuesFile(t *testing.T) {
 		})
 	}
 
+	invalid := []struct {
+		name string
+		have string
+		err  string
+	}{
+		{"ShouldErrorOnDuplicateJSONKeys", `{"policy": "two_factor", "policy": "bypass"}`, `jsontext: duplicate object member name "policy"`},
+		{"ShouldErrorOnMalformedJSON", `{"policy":`, `jsontext: unexpected EOF within "/policy" after offset 10`},
+		{"ShouldErrorOnTrailingJSON", `{"policy": "two_factor"} {}`, "jsontext: invalid character '{' after top-level value after offset 25"},
+	}
+
+	for _, tc := range invalid {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "values.json")
+
+			require.NoError(t, os.WriteFile(path, []byte(tc.have), 0600))
+
+			actual, err := loadValuesFile(path)
+
+			assert.EqualError(t, err, fmt.Sprintf("error parsing values file '%s': %s", path, tc.err))
+			assert.Nil(t, actual)
+		})
+	}
+
 	t.Run("ShouldErrorOnUpperCaseExtension", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "values.YML")
 

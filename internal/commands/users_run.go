@@ -6,9 +6,9 @@ package commands
 
 import (
 	"bufio"
-	"bytes"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -507,11 +507,8 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 
 			var m map[string]any
 
-			if raw, err = json.Marshal(&users[i]); err == nil {
-				decoder := json.NewDecoder(bytes.NewReader(raw))
-				decoder.UseNumber()
-
-				err = decoder.Decode(&m)
+			if raw, err = jsonv2.Marshal(&users[i], jsontext.AllowInvalidUTF8(true)); err == nil {
+				err = jsonv2.Unmarshal(raw, &m, utils.WithJSONNumbers())
 			}
 
 			if err != nil {
@@ -521,11 +518,7 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 			out[i] = utils.StripEmpty(m)
 		}
 
-		encoder := json.NewEncoder(w)
-		encoder.SetIndent("", "  ")
-		encoder.SetEscapeHTML(false)
-
-		if err = encoder.Encode(out); err != nil {
+		if err = utils.WriteJSON(w, out, jsontext.WithIndent("  ")); err != nil {
 			return fmt.Errorf("error occurred encoding users as JSON: %w", err)
 		}
 
@@ -773,7 +766,7 @@ func usersAddFromJSON(cmd *cobra.Command) (user *authentication.UserDetailsExten
 
 	user = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
-	if err = json.Unmarshal(data, user); err != nil {
+	if err = jsonv2.Unmarshal(data, user); err != nil {
 		return nil, fmt.Errorf("error parsing user JSON: %w", err)
 	}
 
@@ -799,9 +792,9 @@ var (
 )
 
 func usersCheckJSONKeys(data []byte) (err error) {
-	var raw map[string]json.RawMessage
+	var raw map[string]jsontext.Value
 
-	if err = json.Unmarshal(data, &raw); err != nil {
+	if err = jsonv2.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 
@@ -814,16 +807,16 @@ func usersCheckJSONKeys(data []byte) (err error) {
 		return nil
 	}
 
-	var rawAddress map[string]json.RawMessage
+	var rawAddress map[string]jsontext.Value
 
-	if err = json.Unmarshal(address, &rawAddress); err != nil {
+	if err = jsonv2.Unmarshal(address, &rawAddress); err != nil {
 		return fmt.Errorf("invalid %s: %w", authentication.AttributeAddress, err)
 	}
 
 	return usersCheckKeys(rawAddress, usersJSONAddressKeys, authentication.PrefixAttributeAddress)
 }
 
-func usersCheckKeys(raw map[string]json.RawMessage, known []string, prefix string) error {
+func usersCheckKeys(raw map[string]jsontext.Value, known []string, prefix string) error {
 	unknown := make([]string, 0, len(raw))
 
 	for key := range raw {
@@ -1258,11 +1251,7 @@ func (ctx *CmdCtx) UsersGroupsListRunE() func(cmd *cobra.Command, args []string)
 
 		switch format {
 		case cmdFlagValueFormatJSON:
-			encoder := json.NewEncoder(cmd.OutOrStdout())
-			encoder.SetIndent("", "  ")
-			encoder.SetEscapeHTML(false)
-
-			return encoder.Encode(groups)
+			return utils.WriteJSON(cmd.OutOrStdout(), groups, jsontext.WithIndent("  "), jsontext.AllowInvalidUTF8(true))
 		default:
 			return utils.RenderTable(cmd.OutOrStdout(), []string{"Group"}, func() [][]string {
 				rows := make([][]string, len(groups))

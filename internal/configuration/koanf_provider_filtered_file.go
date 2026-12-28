@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -238,14 +237,7 @@ func loadValuesFile(path string) (values map[string]any, err error) {
 	case utils.ExtYML, utils.ExtYAML:
 		err = yaml.Unmarshal(data, &raw)
 	case utils.ExtJSON:
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.UseNumber()
-
-		if err = decoder.Decode(&raw); err == nil {
-			if _, terr := decoder.Token(); !errors.Is(terr, io.EOF) {
-				err = errors.New("invalid data after top-level value")
-			}
-		}
+		err = utils.UnmarshalJSON(data, &raw, utils.WithJSONNumbers())
 
 		if m, ok := raw.(map[string]any); ok {
 			delete(m, "$schema")

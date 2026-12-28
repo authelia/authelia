@@ -6,7 +6,7 @@ package identity
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -124,7 +124,11 @@ func (p *OpenIDConnectProvider) verifySignedUserInfo(ctx context.Context, data [
 		return nil, fmt.Errorf("%w: the signature could not be verified", ErrUserInfoResponseInvalid)
 	}
 
-	if err = json.Unmarshal(payload, &mapped); err != nil || mapped == nil {
+	if err = json.Unmarshal(payload, &mapped); err != nil {
+		return nil, fmt.Errorf("%w: the payload is not a valid JSON object: %w", ErrUserInfoResponseInvalid, err)
+	}
+
+	if mapped == nil {
 		return nil, fmt.Errorf("%w: the payload is not a JSON object", ErrUserInfoResponseInvalid)
 	}
 

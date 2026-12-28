@@ -807,7 +807,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text","multiple":false}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -817,7 +817,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","display_name","mail"],"supported_attributes":{"birthdate":{"type":"date"},"country":{"type":"text"},"display_name":{"type":"text"},"family_name":{"type":"text"},"gender":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"text","multiple":true},"locale":{"type":"text"},"locality":{"type":"text"},"mail":{"type":"email"},"middle_name":{"type":"text"},"nickname":{"type":"text"},"password":{"type":"password"},"phone_extension":{"type":"text"},"phone_number":{"type":"tel"},"picture":{"type":"url"},"postal_code":{"type":"text"},"profile":{"type":"url"},"region":{"type":"text"},"street_address":{"type":"text"},"username":{"type":"text"},"website":{"type":"url"},"zoneinfo":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","display_name","mail"],"supported_attributes":{"birthdate":{"type":"date","multiple":false},"country":{"type":"text","multiple":false},"display_name":{"type":"text","multiple":false},"family_name":{"type":"text","multiple":false},"gender":{"type":"text","multiple":false},"given_name":{"type":"text","multiple":false},"groups":{"type":"text","multiple":true},"locale":{"type":"text","multiple":false},"locality":{"type":"text","multiple":false},"mail":{"type":"email","multiple":false},"middle_name":{"type":"text","multiple":false},"nickname":{"type":"text","multiple":false},"password":{"type":"password","multiple":false},"phone_extension":{"type":"text","multiple":false},"phone_number":{"type":"tel","multiple":false},"picture":{"type":"url","multiple":false},"postal_code":{"type":"text","multiple":false},"profile":{"type":"url","multiple":false},"region":{"type":"text","multiple":false},"street_address":{"type":"text","multiple":false},"username":{"type":"text","multiple":false},"website":{"type":"url","multiple":false},"zoneinfo":{"type":"text","multiple":false}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -829,7 +829,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","family_name","mail"],"supported_attributes":{"display_name":{"type":"text"},"family_name":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"groups","multiple":true},"mail":{"type":"email"},"password":{"type":"password"},"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","family_name","mail"],"supported_attributes":{"display_name":{"type":"text","multiple":false},"family_name":{"type":"text","multiple":false},"given_name":{"type":"text","multiple":false},"groups":{"type":"groups","multiple":true},"mail":{"type":"email","multiple":false},"password":{"type":"password","multiple":false},"username":{"type":"text","multiple":false}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 	}
@@ -886,7 +886,7 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
-					"error": "unable to parse body: unexpected end of JSON input",
+					"error": "unable to parse body: jsontext: unexpected EOF",
 				})
 			},
 		},
@@ -899,7 +899,7 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
@@ -1638,7 +1638,7 @@ func TestChangeUserPATCH(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to modify user 'john': unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
@@ -2324,7 +2324,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to change password for user: unable to parse request body", map[string]any{
 					"username": "john",
-					"error":    "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error":    "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},

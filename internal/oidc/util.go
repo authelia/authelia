@@ -6,7 +6,7 @@ package oidc
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"mime"
@@ -636,7 +636,7 @@ func getSectorIdentifierURICache(ctx ClientContext, cache map[string][]string, s
 		return nil, fmt.Errorf("error occurred making request to '%s' for the sector identifier document: %w", sectorURI, err)
 	}
 
-	if err = json.NewDecoder(resp.Body).Decode(&redirectURIs); err != nil {
+	if err = json.UnmarshalRead(resp.Body, &redirectURIs); err != nil {
 		return nil, fmt.Errorf("error occurred decoding request from '%s' with the sector identifier document: %w", sectorURI, err)
 	}
 

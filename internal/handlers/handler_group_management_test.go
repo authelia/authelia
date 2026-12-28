@@ -38,6 +38,26 @@ func TestGetGroupsGET(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldReturnEmptyGroups",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListGroups().Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":[]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldReplaceInvalidUTF8",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListGroups().Return([]string{"admins", "bad\xff"}, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, "{\"status\":\"OK\",\"data\":[\"admins\",\"bad\ufffd\"]}", string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
 			Name: "ShouldReturnErrorWhenProviderFails",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ListGroups().Return(nil, errors.New("backend down"))
@@ -161,7 +181,7 @@ func TestNewGroupPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
