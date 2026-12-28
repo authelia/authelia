@@ -179,6 +179,9 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 
 	provider.sqlCountStaleOAuth2ConsentSessions = provider.db.Rebind(provider.sqlCountStaleOAuth2ConsentSessions)
 	provider.sqlDeleteStaleOAuth2ConsentSessions = provider.db.Rebind(provider.sqlDeleteStaleOAuth2ConsentSessions)
+	provider.sqlDeleteExpiredOAuth2ConsentSessions = provider.db.Rebind(provider.sqlDeleteExpiredOAuth2ConsentSessions)
+	provider.sqlDeleteExpiredOAuth2DeviceCodeSessions = provider.db.Rebind(provider.sqlDeleteExpiredOAuth2DeviceCodeSessions)
+	provider.sqlDeleteExpiredOAuth2PushedAuthorizationSessions = provider.db.Rebind(provider.sqlDeleteExpiredOAuth2PushedAuthorizationSessions)
 	provider.sqlUpdateOAuth2ConsentSessionGranted = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionGranted)
 	provider.sqlUpdateOAuth2ConsentSessionBinding = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionBinding)
 	provider.sqlUpdateOAuth2ConsentSessionSubjectClear = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionSubjectClear)

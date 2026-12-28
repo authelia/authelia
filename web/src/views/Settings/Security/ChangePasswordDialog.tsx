@@ -10,7 +10,14 @@ import { useTranslation } from "react-i18next";
 
 import PasswordMeter from "@components/PasswordMeter";
 import { Button } from "@components/UI/Button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@components/UI/Dialog";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@components/UI/Dialog";
 import { Input } from "@components/UI/Input";
 import { Label } from "@components/UI/Label";
 import { PasswordVisibilityToggle } from "@components/UI/PasswordVisibilityToggle";
@@ -177,8 +184,18 @@ const ChangePasswordDialog = (props: Props) => {
                     return;
                 }
 
-                await postPasswordChange(props.username, oldPassword, newPassword);
-                createSuccessNotification(translate("Password changed successfully"));
+                const { warning } = await postPasswordChange(props.username, oldPassword, newPassword);
+
+                if (warning) {
+                    createWarnNotification(
+                        translateErrorCode(translate, warning, translate("Password changed successfully")),
+                    );
+                } else {
+                    createSuccessNotification(
+                        translate("Password changed successfully and your other sessions have been signed out"),
+                    );
+                }
+
                 handleClose();
             } catch (err) {
                 resetPasswordErrors();
@@ -275,6 +292,11 @@ const ChangePasswordDialog = (props: Props) => {
             <DialogContent className="sm:max-w-xs" showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>{translate("Change Password")}</DialogTitle>
+                    <DialogDescription>
+                        {translate(
+                            "This also signs you out on every other device and browser. Signing out everywhere also signs you out here, and revokes the access of applications which can stay signed in while you are away.",
+                        )}
+                    </DialogDescription>
                 </DialogHeader>
                 <fieldset id={"change-password-form"} disabled={loading} className="space-y-1 text-center">
                     <div className="w-full pt-6">

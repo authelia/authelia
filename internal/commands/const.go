@@ -161,6 +161,11 @@ authelia users add --file - < user.json`
 
 The command asks for confirmation before deleting the user unless the --force flag is provided.
 
+All of the sessions of the user are ended including their OpenID Connect 1.0 sessions, and all of their access tokens
+and refresh tokens are revoked. The session configuration must be the same as the running Authelia instance. When the
+sessions are stored in the memory of the running Authelia instance they're ended by it instead, once it determines the
+user no longer exists.
+
 When the file authentication backend is used, a running Authelia instance only sees the change when
 authentication_backend.file.watch is true, otherwise the instance must be restarted.
 The instance must also be restarted when authentication_backend.file.path is a symbolic link, as the watch only
@@ -408,11 +413,10 @@ This subcommand allows removing rows which are finished with and which no longer
 
 	cmdAutheliaStorageCleanOAuth2Long = `Removes stale OpenID Connect 1.0 sessions.
 
-A consent session is stale once it has expired and the user has already responded to it. Removing it also removes
-the authorization code, access token, refresh token, PKCE, device code, and OpenID Connect sessions which reference
-it. A session the user has never responded to is never removed as a flow may still be in progress against it.
-A session which an access token or refresh token that may still be valid references is never removed either, as the
-expiry of a consent session is only the deadline for responding to it and removing it would remove those tokens with
+A consent session is stale once it has expired, regardless of if the user ever responded to it. Removing it also
+removes the authorization code, access token, refresh token, PKCE, device code, and OpenID Connect sessions which
+reference it. Authelia periodically removes the expired sessions which were never responded to without this command.
+A session which an access token or refresh token that may still be valid references is never removed, as the expiry of a consent session is only the deadline for responding to it and removing it would remove those tokens with
 it. A token is treated as valid until it is revoked or the longest lifespan configured for its type has passed since
 it was issued, so a configuration which issues refresh tokens that never expire keeps them until they are revoked.`
 
@@ -1349,4 +1353,8 @@ const (
 
 var (
 	reYAMLComment = regexp.MustCompile(`^---\n([.\n]*)`)
+)
+
+const (
+	usersSessionMemoryWarning = "Warning: the sessions are stored in the memory of the running Authelia server, it will end the sessions of the user once it determines they no longer exist"
 )

@@ -100,6 +100,12 @@ Enabling this option also makes the second factor methods available for registra
 no [access control](../security/access-control.md) rule uses the `two_factor` policy. Without that, an instance which
 elevates sessions with a second factor would give users no way to register the method it asks them for.
 
+Regardless of this option, a user who has a second factor method must always use it to change their password or to sign
+out their other sessions. We recommend enabling this option when users can
+[reset their password](../first-factor/introduction.md#password_reset) themselves. Without it, somebody with access to the
+mailbox of a user can reset their password, and use it along with the One-Time Code sent to the same mailbox to remove
+their second factor methods, after which they're no longer asked for one.
+
 ### skip_second_factor
 
 {{< confkey type="boolean" default="false" required="no" >}}

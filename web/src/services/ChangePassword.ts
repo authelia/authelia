@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ChangePasswordPath } from "@services/Api";
-import { PostWithOptionalResponse, PostWithWarning } from "@services/Client";
+import { PostWithWarning } from "@services/Client";
 
 interface PostPasswordChange {
     username: string;
@@ -18,7 +18,7 @@ export async function postPasswordChange(username: string, old_password: string,
         old_password,
         username,
     };
-    return PostWithOptionalResponse(ChangePasswordPath, data);
+    return PostWithWarning(ChangePasswordPath, data);
 }
 
 export async function postPasswordChangeLogoutEverywhere(username: string, old_password: string, new_password: string) {

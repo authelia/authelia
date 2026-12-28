@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
+import { useState } from "react";
+
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { RateLimitedError } from "@services/RateLimit";
@@ -110,6 +112,26 @@ describe("rendering", () => {
         renderDialog();
         expect(await screen.findByText("Cancel")).toBeInTheDocument();
         expect(screen.getByText("Verify")).toBeInTheDocument();
+    });
+
+    it("stays open once the parent stops asking for it to open", async () => {
+        const Parent = () => {
+            const [opening, setOpening] = useState(true);
+
+            return (
+                <IdentityVerificationDialog
+                    elevation={elevation}
+                    opening={opening}
+                    handleClosed={vi.fn()}
+                    handleOpened={() => setOpening(false)}
+                />
+            );
+        };
+
+        render(<Parent />);
+
+        expect(await screen.findByTestId("one-time-code")).toBeInTheDocument();
+        expect(generateMock).toHaveBeenCalledTimes(1);
     });
 
     it("does not render content when not opening", () => {

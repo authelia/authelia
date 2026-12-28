@@ -235,6 +235,9 @@ func TestOAuth2ConsentGET(t *testing.T) {
 
 		assert.Equal(t, testOIDCAuthorizationCodeID, body["client_id"])
 		assert.Contains(t, body, "scopes")
+		assert.Equal(t, oidc.ConsentAccessModeToken, body["access_mode"])
+		assert.EqualValues(t, 3600, body["access_lifespan"])
+		assert.NotContains(t, body, "pre_configuration_lifespan")
 	})
 
 	t.Run("ShouldRejectConsentSessionWithSubjectOfAnotherUser", func(t *testing.T) {
@@ -745,6 +748,57 @@ func TestOAuth2ConsentPOST(t *testing.T) {
 
 		AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred performing consent during the Consent Flow stage of the Authorization Flow as an error occurred determining if the consent session belongs to the Device Authorization Flow", "error in db")
 	})
+}
+
+func TestHandleOAuth2ConsentAccess(t *testing.T) {
+	const day = 24 * time.Hour
+
+	refresh := []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeRefreshToken}
+
+	testCases := []struct {
+		name         string
+		grants       []string
+		scopes       []string
+		responseType string
+		device       bool
+		maximum      time.Duration
+		expected     string
+		lifespan     time.Duration
+	}{
+		{"ShouldReturnOfflineMaximum", refresh, []string{oidc.ScopeOpenID, oidc.ScopeOfflineAccess}, "code", false, 90 * day, oidc.ConsentAccessModeOffline, 90 * day},
+		{"ShouldReturnOfflineWithoutLimit", refresh, []string{oidc.ScopeOfflineAccess}, "code", false, -1, oidc.ConsentAccessModeOffline, 0},
+		{"ShouldReturnOnline", refresh, []string{oidc.ScopeOnlineAccess}, "code", false, 90 * day, oidc.ConsentAccessModeOnline, 2 * time.Hour},
+		{"ShouldReturnTokenWithoutARefreshScope", refresh, []string{oidc.ScopeOpenID}, "code", false, 90 * day, oidc.ConsentAccessModeToken, time.Hour},
+		{"ShouldReturnTokenWithoutTheRefreshGrant", []string{oidc.GrantTypeAuthorizationCode}, []string{oidc.ScopeOfflineAccess}, "code", false, 90 * day, oidc.ConsentAccessModeToken, time.Hour},
+		{"ShouldReturnTokenForImplicit", refresh, []string{oidc.ScopeOfflineAccess}, "id_token token", false, 90 * day, oidc.ConsentAccessModeToken, 10 * time.Minute},
+		{"ShouldReturnLongestForHybrid", refresh, []string{oidc.ScopeOpenID}, "code token", false, 90 * day, oidc.ConsentAccessModeToken, time.Hour},
+		{"ShouldReturnNothingWithoutAnAccessToken", refresh, []string{oidc.ScopeOpenID}, "id_token", false, 90 * day, "", 0},
+		{"ShouldReturnTokenForDevice", []string{oidc.GrantTypeDeviceCode}, []string{oidc.ScopeOpenID}, "", true, 90 * day, oidc.ConsentAccessModeToken, 30 * time.Minute},
+		{"ShouldReturnOfflineForDevice", []string{oidc.GrantTypeDeviceCode, oidc.GrantTypeRefreshToken}, []string{oidc.ScopeOfflineAccess}, "", true, 30 * day, oidc.ConsentAccessModeOffline, 30 * day},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			config := newTestOIDCConfig(t)
+			config.Lifespans.AccessToken = time.Hour
+			config.Lifespans.RefreshTokenMaximum = tc.maximum
+
+			setupTestOIDCProvider(t, mock, config)
+
+			client := &oidc.RegisteredClient{ID: "client", GrantTypes: tc.grants}
+			client.Lifespans.Grants.RefreshToken.AccessToken = 2 * time.Hour
+			client.Lifespans.Grants.Implicit.AccessToken = 10 * time.Minute
+			client.Lifespans.Grants.DeviceCode.AccessToken = 30 * time.Minute
+
+			mode, lifespan := handleOAuth2ConsentAccess(mock.Ctx, client, tc.scopes, url.Values{oidc.FormParameterResponseType: []string{tc.responseType}}, tc.device)
+
+			assert.Equal(t, tc.expected, mode)
+			assert.Equal(t, int64(tc.lifespan.Seconds()), lifespan)
+		})
+	}
 }
 
 func newTestOIDCConsentSession(t *testing.T, mock *mocks.MockAutheliaCtx, subject uuid.UUID) *model.OAuth2ConsentSession {

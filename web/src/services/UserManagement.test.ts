@@ -21,12 +21,14 @@ import {
     postChangePasswordForUserLogoutEverywhere,
     postNewUser,
     postSendResetPasswordEmailForUser,
+    postSignOutUser,
 } from "@services/UserManagement";
 
 vi.mock("@services/Api", () => ({
     AdminChangePasswordRestSubPath: "/password/change",
     AdminSendResetPasswordEmailRestSubPath: "/password/reset",
     AdminSessionElevationPath: "/api/admin/session/elevation",
+    AdminSignOutRestSubPath: "/sessions/logout",
     AdminUserAttributeMetadataPath: "/api/admin/user-fields",
     AdminUserRestPath: "/api/admin/users",
 }));
@@ -143,6 +145,16 @@ it("changes a user password and signs them out everywhere", async () => {
     expect(PostWithWarning).toHaveBeenCalledWith("/api/admin/users/jane/password/change", {
         logout_everywhere: true,
         password: "secret",
+    });
+});
+
+it.each([true, false])("signs a user out with everywhere %s", async (everywhere) => {
+    vi.mocked(PostWithWarning).mockResolvedValue({ warning: "user_logout_incomplete" });
+
+    await expect(postSignOutUser("a/b", everywhere)).resolves.toEqual({ warning: "user_logout_incomplete" });
+
+    expect(PostWithWarning).toHaveBeenCalledWith("/api/admin/users/a%2Fb/sessions/logout", {
+        logout_everywhere: everywhere,
     });
 });
 

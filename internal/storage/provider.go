@@ -328,14 +328,26 @@ type Provider interface {
 		Implementation for OAuth2.0 Consent Sessions.
 	*/
 
-	// CountStaleOAuth2ConsentSessions returns the number of expired and responded OAuth2.0 consent sessions which no
+	// CountStaleOAuth2ConsentSessions returns the number of expired OAuth2.0 consent sessions which no
 	// access token issued after accessIssuedAfter or refresh token issued after refreshIssuedAfter still references.
 	CountStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (count int, err error)
 
-	// DeleteStaleOAuth2ConsentSessions deletes expired and responded OAuth2.0 consent sessions which no access token
+	// DeleteStaleOAuth2ConsentSessions deletes expired OAuth2.0 consent sessions which no access token
 	// issued after accessIssuedAfter or refresh token issued after refreshIssuedAfter still references, cascading to
 	// the session tables which reference them.
 	DeleteStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (deleted int, err error)
+
+	// DeleteExpiredOAuth2ConsentSessions removes every OAuth2.0 consent session which expired at or before now without
+	// being responded to.
+	DeleteExpiredOAuth2ConsentSessions(ctx context.Context, now time.Time) (err error)
+
+	// DeleteExpiredOAuth2DeviceCodeSessions removes every OAuth2.0 device code session requested at or before the given time which was never
+	// redeemed for a token.
+	DeleteExpiredOAuth2DeviceCodeSessions(ctx context.Context, requestedBefore time.Time) (err error)
+
+	// DeleteExpiredOAuth2PushedAuthorizationSessions removes every OAuth2.0 pushed authorization request session requested at or before the
+	// given time which was never consumed.
+	DeleteExpiredOAuth2PushedAuthorizationSessions(ctx context.Context, requestedBefore time.Time) (err error)
 
 	// SaveOAuth2ConsentSession inserts an OAuth2.0 consent session to the storage provider.
 	SaveOAuth2ConsentSession(ctx context.Context, consent *model.OAuth2ConsentSession) (err error)
@@ -519,6 +531,9 @@ type Provider interface {
 	// identifier of the user, or at least one refresh token of the user which isn't revoked, ordered by ascending id.
 	LoadOAuth2SessionIDsByUsername(ctx context.Context, username string) (records []model.OAuth2SessionID, err error)
 
+	// LoadOAuth2Usernames returns the users with an OpenID Connect session or a refresh token which isn't revoked.
+	LoadOAuth2Usernames(ctx context.Context) (usernames []string, err error)
+
 	// LoadOAuth2SessionIDsOldest pages the session id mappings ordered by ascending id.
 	LoadOAuth2SessionIDsOldest(ctx context.Context, after, limit int) (records []model.OAuth2SessionID, err error)
 
@@ -571,10 +586,6 @@ type Provider interface {
 	// DeleteOAuth2SessionLogout deletes the logout session with the flow id, returning false when there was no such
 	// session, such as when another request consumed it.
 	DeleteOAuth2SessionLogout(ctx context.Context, flowID uuid.UUID) (deleted bool, err error)
-
-	// RevokeOAuth2RefreshTokenSessionsByUsername deactivates and revokes every refresh token session of every opaque
-	// identifier of a specific user, including those which were granted offline access.
-	RevokeOAuth2RefreshTokenSessionsByUsername(ctx context.Context, username string) (err error)
 
 	// RevokeOAuth2RefreshTokenSessionsBySessionID revokes the online refresh token sessions issued with the 'sid' claim
 	// value, leaving those which were granted offline access.

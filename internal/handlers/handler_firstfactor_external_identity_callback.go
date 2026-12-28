@@ -63,8 +63,6 @@ func handleExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx, shared boo
 	handleExternalIdentityCallback(ctx, args, identity.ResponseModeFormPost, shared)
 }
 
-var externalIdentityCallbackRelayParameters = []string{queryArgCode, queryArgState, queryArgISS, queryArgError, queryArgErrorDescription, queryArgErrorHint}
-
 func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.Args, shared bool) (relayed bool) {
 	provider, ok := externalIdentityCallbackRelayProvider(ctx, args, shared)
 	if !ok || provider.ResponseMode() != identity.ResponseModeFormPost || provider.SharedRedirectURI() != shared {

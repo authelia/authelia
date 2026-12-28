@@ -34,6 +34,8 @@ func OAuth2PushedAuthorizationRequest(ctx *middlewares.AutheliaCtx, rw http.Resp
 		return
 	}
 
+	r.Body = http.MaxBytesReader(rw, r.Body, oauth2RequestBodyMaxBytes)
+
 	if requester, err = ctx.Providers.OpenIDConnect.NewPushedAuthorizeRequest(ctx, r); err != nil {
 		ctx.GetLogger().Errorf("Pushed Authorization Request failed with error: %s", oauthelia2.ErrorToDebugRFC6749Error(err))
 
@@ -64,6 +66,14 @@ func OAuth2PushedAuthorizationRequest(ctx *middlewares.AutheliaCtx, rw http.Resp
 		ctx.GetLogger().Errorf("Pushed Authorization Request with id '%s' on client with id '%s' failed to validate the Response Modes: %s", requester.GetID(), client.GetID(), oauthelia2.ErrorToDebugRFC6749Error(err))
 
 		ctx.Providers.OpenIDConnect.WritePushedAuthorizeError(ctx, rw, requester, err)
+
+		return
+	}
+
+	if len(requester.GetRequestForm().Encode()) > oauth2RequestFormMaxBytes {
+		ctx.GetLogger().Errorf("Pushed Authorization Request with id '%s' on client with id '%s' could not be processed: %s", requester.GetID(), client.GetID(), oauthelia2.ErrorToDebugRFC6749Error(oidc.ErrRequestFormTooLarge))
+
+		ctx.Providers.OpenIDConnect.WritePushedAuthorizeError(ctx, rw, requester, oidc.ErrRequestFormTooLarge)
 
 		return
 	}

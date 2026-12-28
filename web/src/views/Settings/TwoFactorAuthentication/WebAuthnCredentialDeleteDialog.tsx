@@ -13,6 +13,7 @@ interface Props {
     open: boolean;
     credential?: WebAuthnCredential;
     handleClose: () => void;
+    onDeleted?: () => void;
 }
 
 const WebAuthnCredentialDeleteDialog = function (props: Props) {
@@ -65,6 +66,7 @@ const WebAuthnCredentialDeleteDialog = function (props: Props) {
         );
 
         props.handleClose();
+        props.onDeleted?.();
     };
 
     return (

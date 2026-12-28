@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/valyala/fasthttp"
 
 	oauthelia2 "authelia.com/provider/oauth2"
@@ -601,7 +602,7 @@ func handleVerifyGETAuthorizationBearer(ctx AuthzContext, authn *Authn, object *
 		return nil, "", false, authentication.NotAuthenticated, errTokenIntent
 	}
 
-	var username string
+	var username, subject string
 
 	proofs := ctx.GetRequestHeaderValues(headerDPoP)
 
@@ -611,8 +612,14 @@ func handleVerifyGETAuthorizationBearer(ctx AuthzContext, authn *Authn, object *
 		certificates = ctx.GetRequestHeaderValues([]byte(header))
 	}
 
-	if username, clientID, ccs, level, err = handleVerifyGETAuthorizationBearerIntrospection(ctx, ctx.GetProviders().OpenIDConnect, authn, object, proofs, certificates); err != nil {
+	if username, subject, clientID, ccs, level, err = handleVerifyGETAuthorizationBearerIntrospection(ctx, ctx.GetProviders().OpenIDConnect, authn, object, proofs, certificates); err != nil {
 		return nil, "", false, authentication.NotAuthenticated, err
+	}
+
+	if !ccs {
+		if err = handleVerifyGETAuthorizationBearerSubject(ctx, authn, username, subject); err != nil {
+			return nil, "", false, authentication.NotAuthenticated, err
+		}
 	}
 
 	return handleVerifyGETAuthorizationBearerResolveUser(ctx, username, clientID, ccs, level, extended)
@@ -642,6 +649,35 @@ func handleGetSessionUserDetails(ctx AuthzContext, username string, extended boo
 	basic, err = authentication.MustGetUserDetailsCachedSafe(username, ctx.GetUserProvider())
 
 	return authentication.UserDetailsExtended{UserDetails: &basic}, err
+}
+
+// handleVerifyGETAuthorizationBearerSubject returns an error unless the subject the token was issued to is still the
+// subject of the user. The username alone doesn't identify who the token was issued to, as the opaque identifier may have
+// been removed or assigned to another user since.
+func handleVerifyGETAuthorizationBearerSubject(ctx AuthzContext, authn *Authn, username, subject string) (err error) {
+	var (
+		id         uuid.UUID
+		identifier *model.UserOpaqueIdentifier
+	)
+
+	if id, err = uuid.Parse(subject); err != nil {
+		err = fmt.Errorf("the subject of the token is not a valid opaque identifier: %w", err)
+	} else if identifier, err = ctx.GetProviderStorage().LoadUserOpaqueIdentifier(ctx, id); err != nil {
+		return fmt.Errorf("failed to load the subject of the token for user '%s': %w", username, err)
+	} else if identifier == nil {
+		err = fmt.Errorf("the subject '%s' of the token for user '%s' does not exist", id, username)
+	} else if !strings.EqualFold(identifier.Username, username) {
+		err = fmt.Errorf("the subject '%s' of the token for user '%s' belongs to user '%s'", id, username, identifier.Username)
+	}
+
+	if err != nil {
+		authn.Header.Error = &oauthelia2.RFC6749Error{
+			ErrorField:       "invalid_token",
+			DescriptionField: errDescriptionBearerTokenInvalid,
+		}
+	}
+
+	return err
 }
 
 func handleVerifyGETAuthorizationBearerResolveUser(ctx AuthzContext, username, clientID string, ccs bool, level authentication.Level, extended bool) (details *authentication.UserDetailsExtended, clientIDOut string, ccsOut bool, levelOut authentication.Level, err error) {
@@ -740,7 +776,7 @@ func handleVerifyGETAuthorizationBearerMTLS(ctx context.Context, provider AuthzB
 	return fmt.Errorf("error validating the client certificate binding: %w", oauthelia2.ErrorToDebugRFC6749Error(err))
 }
 
-func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provider AuthzBearerIntrospectionProvider, authn *Authn, object *authorization.Object, proofs, certificates [][]byte) (username, clientID string, ccs bool, level authentication.Level, err error) {
+func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provider AuthzBearerIntrospectionProvider, authn *Authn, object *authorization.Object, proofs, certificates [][]byte) (username, subject, clientID string, ccs bool, level authentication.Level, err error) {
 	var (
 		use       oauthelia2.TokenUse
 		requester oauthelia2.AccessRequester
@@ -748,16 +784,16 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 
 	authn.Header.Error = &oauthelia2.RFC6749Error{
 		ErrorField:       "invalid_token",
-		DescriptionField: "The access token is expired, revoked, malformed, or invalid for other reasons. The client can obtain a new access token and try again.",
+		DescriptionField: errDescriptionBearerTokenInvalid,
 	}
 	if use, requester, err = provider.IntrospectToken(context.WithValue(ctx, oauthelia2.SkipStatelessIntrospectionContextKey, true), authn.Header.Authorization.Value(), oauthelia2.AccessToken, oidc.NewSession(), oidc.ScopeAutheliaBearerAuthz); err != nil {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("error performing token introspection: %w", oauthelia2.ErrorToDebugRFC6749Error(err))
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("error performing token introspection: %w", oauthelia2.ErrorToDebugRFC6749Error(err))
 	}
 
 	if use != oauthelia2.AccessToken {
 		authn.Header.Error = oauthelia2.ErrInvalidRequest
 
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("token is not an access token")
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("token is not an access token")
 	}
 
 	audience := []string{authzBearerTarget(object)}
@@ -771,43 +807,43 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 	)
 
 	if osession, ok = fsession.(*oidc.Session); !ok {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("introspection returned an invalid session type")
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("introspection returned an invalid session type")
 	}
 
 	if err = handleVerifyGETAuthorizationBearerDPoP(ctx, provider, authn, object, osession, proofs); err != nil {
-		return "", "", false, authentication.NotAuthenticated, err
+		return "", "", "", false, authentication.NotAuthenticated, err
 	}
 
 	if err = handleVerifyGETAuthorizationBearerMTLS(ctx, provider, osession, certificates); err != nil {
-		return "", "", false, authentication.NotAuthenticated, err
+		return "", "", "", false, authentication.NotAuthenticated, err
 	}
 
 	if client, err = provider.GetRegisteredClient(ctx, osession.ClientID); err != nil || client == nil {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is not registered", osession.ClientID)
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is not registered", osession.ClientID)
 	}
 
 	if !client.GetScopes().Has(oidc.ScopeAutheliaBearerAuthz) {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is registered but does not permit the '%s' scope", osession.ClientID, oidc.ScopeAutheliaBearerAuthz)
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is registered but does not permit the '%s' scope", osession.ClientID, oidc.ScopeAutheliaBearerAuthz)
 	}
 
 	strategyAudience, strategyResource := oauthelia2.GetAudienceStrategy(ctx, provider, client), oauthelia2.GetResourceStrategy(ctx, provider, client)
 
 	if !oidc.AudienceMatchesRequester(strategyAudience, strategyResource, requester, audience) {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("the granted audience and resource does not match the request to '%s'", audience[0])
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("the granted audience and resource does not match the request to '%s'", audience[0])
 	}
 
 	if !oidc.AudienceMatchesGrantedAudienceOrResource(strategyAudience, client.GetAudience(), strategyResource, client.GetResource(), audience) {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is registered but does not permit an audience for the url '%s'", osession.ClientID, audience[0])
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("client id '%s' is registered but does not permit an audience for the url '%s'", osession.ClientID, audience[0])
 	}
 
 	if osession.DefaultSession == nil || osession.Claims == nil {
-		return "", "", false, authentication.NotAuthenticated, fmt.Errorf("introspection returned a session missing required values")
+		return "", "", "", false, authentication.NotAuthenticated, fmt.Errorf("introspection returned a session missing required values")
 	}
 
 	authn.Header.Error = nil
 
 	if osession.ClientCredentials {
-		return "", osession.ClientID, true, authentication.OneFactor, nil
+		return "", "", osession.ClientID, true, authentication.OneFactor, nil
 	}
 
 	if authorization.NewAuthenticationMethodsReferencesFromClaim(osession.DefaultSession.Claims.AuthenticationMethodsReferences).MultiFactorAuthentication() {
@@ -816,7 +852,7 @@ func handleVerifyGETAuthorizationBearerIntrospection(ctx context.Context, provid
 		level = authentication.OneFactor
 	}
 
-	return osession.Username, "", false, level, nil
+	return osession.Username, osession.GetStorageSubject(), "", false, level, nil
 }
 
 func authzBearerTarget(object *authorization.Object) (target string) {

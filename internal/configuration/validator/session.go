@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -140,6 +141,8 @@ func validateSessionCookieDomains(config *schema.Session, validator *schema.Stru
 		validateSessionSameSite(i, config, validator)
 
 		validateSessionAnchorRemoteIP(i, config, validator)
+
+		validateSessionClearSiteData(i, config, validator)
 
 		domains = append(domains, d.Domain)
 	}
@@ -313,6 +316,27 @@ func validateSessionAnchorRemoteIP(i int, config *schema.Session, validator *sch
 		anchor.IPv6Mask = schema.DefaultSessionCookieAnchorRemoteIP.IPv6Mask
 	} else if anchor.IPv6Mask < 1 || anchor.IPv6Mask > 128 {
 		validator.Push(fmt.Errorf(errFmtSessionDomainAnchorRemoteIPMask, sessionDomainDescriptor(i, config.Cookies[i]), "ipv6_mask", 128, anchor.IPv6Mask))
+	}
+}
+
+func validateSessionClearSiteData(i int, config *schema.Session, validator *schema.StructValidator) {
+	// An empty list is an explicit choice to not clear anything, so only an absent one takes the default value.
+	if config.Cookies[i].ClearSiteData == nil {
+		config.Cookies[i].ClearSiteData = slices.Clone(schema.DefaultSessionCookieClearSiteData)
+
+		return
+	}
+
+	var invalid []string
+
+	for _, value := range config.Cookies[i].ClearSiteData {
+		if !utils.IsStringInSlice(value, validSessionClearSiteDataValues) {
+			invalid = append(invalid, value)
+		}
+	}
+
+	if len(invalid) != 0 {
+		validator.Push(fmt.Errorf(errFmtSessionDomainClearSiteData, sessionDomainDescriptor(i, config.Cookies[i]), utils.StringJoinAnd(validSessionClearSiteDataValues), utils.StringJoinAnd(invalid)))
 	}
 }
 

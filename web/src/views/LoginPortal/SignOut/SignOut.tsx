@@ -17,15 +17,29 @@ import { useRedirector } from "@hooks/Redirector";
 import MinimalLayout from "@layouts/MinimalLayout";
 import { PortalSearch } from "@root/router/Search";
 import { queryClient } from "@services/QueryClient";
+import { setSignedOutNotice } from "@services/SignedOutNotice";
 import { cancelSignOut, getSignOutPending, signOut } from "@services/SignOut";
+import { getLogoutConfirm } from "@utils/Configuration";
 
 const FrontChannelLogoutTimeout = 5000;
 
 const StandardRedirectDelay = 2000;
 
+const NoticeRedirectDelay = 4000;
+
 type Frame = { id: number; uri: string };
 
-type Status = "checking" | "confirming" | "signing-out";
+type Status = "cancelled" | "checking" | "confirming" | "failed" | "signing-out";
+
+function initialStatus(rpInitiated: boolean): Status {
+    if (rpInitiated) return "checking";
+
+    return getLogoutConfirm() ? "confirming" : "signing-out";
+}
+
+function uniqueHosts(frames: Frame[]) {
+    return [...new Set(frames.map((frame) => new URL(frame.uri).host))];
+}
 
 const SignOut = function () {
     const { t: translate } = useTranslation();
@@ -39,11 +53,16 @@ const SignOut = function () {
     const rpInitiated = Boolean(flowID) && logout === LogoutRPInitiated;
     const query = usePortalSearch();
 
-    const [status, setStatus] = useState<Status>(rpInitiated ? "checking" : "signing-out");
+    const [status, setStatus] = useState<Status>(() => initialStatus(rpInitiated));
     const [confirmed, setConfirmed] = useState(false);
     const [client, setClient] = useState<string>();
     const [redirectHost, setRedirectHost] = useState<string>();
+    const [returnURL, setReturnURL] = useState<string>();
+    const [mismatch, setMismatch] = useState(false);
+    const [expired, setExpired] = useState(false);
+    const [otherDomains, setOtherDomains] = useState(false);
     const [redirect, setRedirect] = useState(false);
+    const [timedOut, setTimedOut] = useState(false);
     const [target, setTarget] = useState<string>();
     const [frames, setFrames] = useState<Frame[]>([]);
     const [loaded, setLoaded] = useState<ReadonlySet<number>>(() => new Set());
@@ -75,6 +94,7 @@ const SignOut = function () {
         } else {
             console.log("Redirecting to index route");
 
+            setSignedOutNotice();
             leave();
         }
     }, [target, redirector, leave]);
@@ -91,7 +111,11 @@ const SignOut = function () {
                 if (res.pending) {
                     setClient(res.clientName || res.clientID);
                     setRedirectHost(res.redirectHost);
+                    setReturnURL(res.returnURL);
                 }
+
+                setMismatch(res.mismatch === true);
+                setExpired(!res.pending && !res.mismatch);
 
                 // A logout which is no longer pending is still confirmed, so a stale link can't log the user out.
                 setStatus("confirming");
@@ -120,7 +144,7 @@ const SignOut = function () {
                 // The flow of an unconfirmed sign out is the consent flow it was started from, if any.
                 const res =
                     flowID && (confirmed || !rpInitiated)
-                        ? await signOut(redirectionURL, controller.signal, flowID, confirmed)
+                        ? await signOut(redirectionURL, controller.signal, flowID, confirmed && rpInitiated)
                         : await signOut(redirectionURL, controller.signal);
                 queryClient.clear();
 
@@ -131,19 +155,21 @@ const SignOut = function () {
                 }
 
                 const uris = res?.frontChannelLogoutURIs ?? [];
+                const delay = res?.otherDomains ? NoticeRedirectDelay : StandardRedirectDelay;
+
+                setOtherDomains(res?.otherDomains === true);
 
                 setFrames(uris.map((uri, id) => ({ id, uri })));
 
-                timeoutId = setTimeout(
-                    () => {
-                        setRedirect(true);
-                    },
-                    uris.length > 0 ? FrontChannelLogoutTimeout : StandardRedirectDelay,
-                );
+                timeoutId =
+                    uris.length > 0
+                        ? setTimeout(() => setTimedOut(true), FrontChannelLogoutTimeout)
+                        : setTimeout(() => setRedirect(true), delay);
             } catch (err) {
                 if (axios.isCancel(err)) return;
                 console.error(err);
                 signOutErrorRef.current();
+                setStatus("failed");
             }
         })();
 
@@ -155,7 +181,17 @@ const SignOut = function () {
         };
     }, [status, confirmed, rpInitiated, flowID, redirectionURL]);
 
-    const allLoaded = frames.length > 0 && loaded.size >= frames.length;
+    const unanswered = frames.filter((frame) => !loaded.has(frame.id));
+    const allLoaded = frames.length > 0 && unanswered.length === 0 && (timedOut || !otherDomains);
+    const showUnanswered = timedOut && unanswered.length > 0;
+
+    useEffect(() => {
+        if (!showUnanswered) return;
+
+        const timeoutId = setTimeout(() => setRedirect(true), NoticeRedirectDelay);
+
+        return () => clearTimeout(timeoutId);
+    }, [showUnanswered]);
 
     useEffect(() => {
         if ((redirect || allLoaded) && !redirectedRef.current) {
@@ -173,9 +209,13 @@ const SignOut = function () {
         setStatus("signing-out");
     }, []);
 
+    const handleRetry = useCallback(() => {
+        setStatus("signing-out");
+    }, []);
+
     const handleCancel = useCallback(async () => {
         try {
-            if (flowID) {
+            if (flowID && rpInitiated) {
                 await cancelSignOut(flowID);
             }
         } catch (err) {
@@ -183,8 +223,12 @@ const SignOut = function () {
             createErrorNotification(translate("There was an issue cancelling the sign out"));
         }
 
-        leave();
-    }, [flowID, createErrorNotification, translate, leave]);
+        if (returnURL) {
+            setStatus("cancelled");
+        } else {
+            leave();
+        }
+    }, [flowID, rpInitiated, returnURL, createErrorNotification, translate, leave]);
 
     if (status === "checking") {
         return <MinimalLayout title={translate("Sign out")} />;
@@ -196,7 +240,26 @@ const SignOut = function () {
                 {client ? (
                     <p className="p-2">{translate("{{client}} has requested that you sign out", { client })}</p>
                 ) : null}
+                {mismatch ? (
+                    <p className="p-2">
+                        {translate(
+                            "This request was made for another account or session. Only the account signed in here will be signed out, and you won't be returned to the application.",
+                        )}
+                    </p>
+                ) : null}
+                {expired ? (
+                    <p className="p-2">
+                        {translate(
+                            "This request has expired or was already used, so you won't be returned to the application. You can sign out here, or start again from the application.",
+                        )}
+                    </p>
+                ) : null}
                 <p className="p-2">{translate("Are you sure you want to sign out?")}</p>
+                <p className="p-2 text-sm text-muted-foreground">
+                    {translate(
+                        "Applications you signed in to with this account in this browser will also be asked to sign you out.",
+                    )}
+                </p>
                 {redirectHost ? (
                     <p className="p-2">
                         {translate("You'll be redirected to {{host}} afterwards", { host: redirectHost })}
@@ -214,9 +277,55 @@ const SignOut = function () {
         );
     }
 
+    if (status === "cancelled" && returnURL) {
+        return (
+            <MinimalLayout title={translate("Sign out")}>
+                <p className="p-2">{translate("You're still signed in")}</p>
+                <div className="flex flex-row flex-wrap justify-center gap-4 p-2">
+                    <Button id="sign-out-return" color="primary" onClick={() => redirector(returnURL)}>
+                        {translate("Return to {{client}}", { client })}
+                    </Button>
+                    <Button id="sign-out-stay" color="primary" variant="outline" onClick={leave}>
+                        {translate("Stay here")}
+                    </Button>
+                </div>
+            </MinimalLayout>
+        );
+    }
+
+    if (status === "failed") {
+        return (
+            <MinimalLayout title={translate("Sign out")}>
+                <p className="p-2" role="alert">
+                    {translate("You haven't been signed out, and may still be signed in on this device")}
+                </p>
+                <div className="flex flex-row justify-center gap-4 p-2">
+                    <Button id="sign-out-retry" color="primary" onClick={handleRetry}>
+                        {translate("Try again")}
+                    </Button>
+                </div>
+            </MinimalLayout>
+        );
+    }
+
     return (
         <MinimalLayout title={translate("Sign out")}>
             <p className="p-2">{translate("You're being signed out and redirected")}...</p>
+            {otherDomains ? (
+                <p className="p-2">
+                    {translate(
+                        "You may still be signed in to applications on other domains, where you have to sign out separately.",
+                    )}
+                </p>
+            ) : null}
+            {showUnanswered ? (
+                <p className="p-2" role="alert">
+                    {translate(
+                        "You may still be signed in to {{hosts}}, which didn't respond when asked to sign you out.",
+                        { hosts: uniqueHosts(unanswered).join(", ") },
+                    )}
+                </p>
+            ) : null}
             {frames.map((frame) => (
                 <iframe
                     key={frame.id}

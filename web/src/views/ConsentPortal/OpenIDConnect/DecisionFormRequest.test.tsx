@@ -62,6 +62,19 @@ it("keeps the client header visible when it is collapsible", () => {
     expect(screen.getByTestId("openid-consent-client-name")).toHaveTextContent("Test Client");
 });
 
+it.each([true, false])("renders how long the access lasts when collapsible is %s", (collapsible) => {
+    render(
+        <DecisionFormRequest
+            collapsible={collapsible}
+            response={response({ access_lifespan: 3600, access_mode: "token" })}
+            claims={["name"]}
+            onChangeClaims={vi.fn()}
+        />,
+    );
+
+    expect(screen.getByText("It can keep this access for up to {{duration}}")).toBeInTheDocument();
+});
+
 it("hides the sections until the disclosure is opened", () => {
     render(<DecisionFormRequest collapsible response={response()} claims={["name"]} onChangeClaims={vi.fn()} />);
 

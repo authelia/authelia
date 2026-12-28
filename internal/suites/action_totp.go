@@ -49,6 +49,8 @@ func (rs *RodSession) doMustDeleteTOTP(t *testing.T, page *rod.Page, username st
 
 	rs.verifyNotificationDisplayed(t, page, "Successfully deleted the One-Time Password")
 
+	rs.doDismissSignOutSuggestion(t, page)
+
 	rs.DeleteOneTimePassword(username)
 
 	rs.WaitElementLocatedBySelector(t, page, "#one-time-password-add:not([disabled])")
@@ -79,6 +81,8 @@ func (rs *RodSession) doRegisterTOTPFinish(t *testing.T, page *rod.Page, usernam
 
 	rs.doEnterOTP(t, page, passcode)
 	rs.verifyNotificationDisplayed(t, page, "Successfully added the One-Time Password")
+
+	rs.doDismissSignOutSuggestion(t, page)
 
 	rs.WaitElementLocatedByID(t, page, "one-time-password-delete")
 

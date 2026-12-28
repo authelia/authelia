@@ -265,8 +265,6 @@ const (
 const (
 	errFmtOIDCProviderNoClientsConfigured = "identity_providers: oidc: option 'clients' must have one or " +
 		"more clients configured"
-	errFmtOIDCProviderLifespansRefreshTokenMaximumNegative          = "identity_providers: oidc: lifespans: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '%s'"
-	errFmtOIDCProviderLifespansCustomRefreshTokenMaximumNegative    = "identity_providers: oidc: lifespans: custom: %s: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '%s'"
 	errFmtOIDCProviderLifespansRefreshTokenGracePeriodRange         = "identity_providers: oidc: lifespans: option 'refresh_token_grace_period' must be between 0s and %s but it's configured as '%s'"
 	errFmtOIDCProviderLifespansCustomRefreshTokenGracePeriodMaximum = "identity_providers: oidc: lifespans: custom: %s: option 'refresh_token_grace_period' must be less than or equal to %s but it's configured as '%s'"
 	errFmtOIDCProviderLifespansPushedAuthorizationRequestRange      = "identity_providers: oidc: lifespans: option 'pushed_authorization_request' must be at least %s and less than %s but it's configured as '%s'"
@@ -337,6 +335,7 @@ const (
 	errFmtOIDCPolicyRuleInvalidPolicy    = "identity_providers: oidc: authorization_policies: policy '%s': rules: rule #%d: option 'policy' must be one of %s but it's configured as '%s'"
 
 	errFmtOIDCClientsDuplicateID     = "identity_providers: oidc: clients: option 'id' must be unique for every client but one or more clients share the following 'id' values %s"
+	errFmtOIDCClientsDefaultScopes   = "identity_providers: oidc: clients: option 'scopes' should only have the values a client requires but it's not configured for one or more clients so they're permitted the default values %s, these clients have the following 'id' values %s"
 	errFmtOIDCClientsWithEmptyID     = "identity_providers: oidc: clients: option 'id' is required but was absent on the clients in positions %s"
 	errFmtOIDCClientSigAlgDeprecated = "identity_providers: oidc: clients: client '%s': option '%s' is configured as '%s' which RFC 9864 has deprecated in the IANA registry as it does not identify the curve in use, it's recommended to configure it as '%s' instead"
 	errFmtOIDCClientsDeprecated      = "identity_providers: oidc: clients: warnings for clients above indicate deprecated functionality and it's strongly suggested these issues are checked and fixed if they're legitimate issues or reported if they are not as in a future version these warnings will become errors"
@@ -837,6 +836,7 @@ const (
 
 	errFmtSessionDomainMustBeRoot                        = "session: domain config %s: option 'domain' must be the domain you wish to protect not a wildcard domain but it's configured as '%s'"
 	errFmtSessionDomainAnchorRemoteIPMask                = "session: domain config %s: option 'anchor_remote_ip' option '%s' must be between 1 and %d but it's configured as %d"
+	errFmtSessionDomainClearSiteData                     = "session: domain config %s: option 'clear_site_data' must only have the values %s but the values %s are present"
 	errFmtSessionDomainSameSite                          = "session: domain config %s: option 'same_site' must be one of %s but it's configured as '%s'"
 	errFmtSessionDomainOptionRequired                    = "session: domain config %s: option '%s' is required"
 	errFmtSessionDomainNamePrefix                        = "session: domain config %s: option 'name' must not start with '%s' as the cookie name prefixes are added automatically but it's configured as '%s'"
@@ -1017,6 +1017,7 @@ var (
 	validStoragePostgreSQLSSLModes                   = []string{"disable", "require", "verify-ca", "verify-full"}
 	validThemeNames                                  = []string{"light", "dark", "grey", "oled", auto}
 	validSessionSameSiteValues                       = []string{"none", "lax", "strict"}
+	validSessionClearSiteDataValues                  = []string{schema.ClearSiteDataCache, schema.ClearSiteDataCookies, schema.ClearSiteDataStorage}
 	validSessionStorageValues                        = []string{schema.SessionStorageCache, schema.SessionStorageInternal}
 	validCacheRedisSentinelModes                     = []string{schema.RedisSentinelModeCluster, schema.RedisSentinelModeFailover}
 	validLogLevels                                   = []string{logging.LevelTrace, logging.LevelDebug, logging.LevelInfo, logging.LevelWarn, logging.LevelError}

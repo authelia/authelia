@@ -8,6 +8,7 @@ import (
 	"context"
 	"math"
 	"net"
+	"net/http"
 	"slices"
 	"strconv"
 	"sync"
@@ -83,6 +84,37 @@ func (l *RateLimiter) Middleware() AutheliaMiddleware {
 	return func(next RequestHandler) RequestHandler {
 		return newRateLimiterHandler(next, l.buckets, l.handler, l.exemptStatusCodes)
 	}
+}
+
+// MiddlewareDeferred returns the AutheliaMiddleware which makes this RateLimiter available to the handler, which is then
+// responsible for enforcing it using AutheliaCtx.RateLimitReserve at the point it performs the operation being limited.
+// This allows an endpoint to be limited without refusing the requests which never perform that operation.
+func (l *RateLimiter) MiddlewareDeferred() AutheliaMiddleware {
+	if len(l.buckets) == 0 {
+		return func(next RequestHandler) RequestHandler { return next }
+	}
+
+	return func(next RequestHandler) RequestHandler {
+		return func(ctx *AutheliaCtx) {
+			ctx.SetUserValue(UserValueKeyRateLimiter, l)
+
+			next(ctx)
+		}
+	}
+}
+
+// RateLimitReserve counts an operation against the RateLimiter provided by RateLimiter.MiddlewareDeferred, returning how
+// long the client must wait when the limit is exceeded. It returns zero when the operation is permitted, which includes
+// when there is no RateLimiter for the request.
+func (ctx *AutheliaCtx) RateLimitReserve() (retryAfter time.Duration) {
+	limiter, ok := ctx.UserValue(UserValueKeyRateLimiter).(*RateLimiter)
+	if !ok {
+		return 0
+	}
+
+	_, retryAfter = reserveRateLimit(ctx, limiter.buckets, time.Now().UTC())
+
+	return retryAfter
 }
 
 // GarbageCollectionFrequency returns the frequency at which the garbage collection of the buckets is performed. This
@@ -226,6 +258,18 @@ func HandlerRateLimitOpenIDConnect(ctx *AutheliaCtx, retryAfter time.Duration) {
 	ctx.Response.SetBodyRaw(bodyOpenIDConnectRateLimitExceeded)
 }
 
+// WriteRateLimitOpenIDConnect writes the same response as HandlerRateLimitOpenIDConnect to a [http.ResponseWriter].
+func WriteRateLimitOpenIDConnect(rw http.ResponseWriter, retryAfter time.Duration) {
+	rw.Header().Set(fasthttp.HeaderRetryAfter, formatRetryAfter(retryAfter))
+	rw.Header().Set(fasthttp.HeaderCacheControl, HeaderCacheControlNotStore)
+	rw.Header().Set(fasthttp.HeaderPragma, HeaderPragmaNoCache)
+	rw.Header().Set(fasthttp.HeaderContentType, string(contentTypeApplicationJSON))
+
+	rw.WriteHeader(fasthttp.StatusTooManyRequests)
+
+	_, _ = rw.Write(bodyOpenIDConnectRateLimitExceeded)
+}
+
 func formatRetryAfter(retryAfter time.Duration) string {
 	return strconv.Itoa(int(math.Ceil(retryAfter.Seconds())))
 }
@@ -234,36 +278,11 @@ func newRateLimiterHandler(next RequestHandler, buckets []RateLimitBucket, handl
 	isRateLimitExempt := newIsRateLimitExempt(exemptStatusCodes)
 
 	return func(ctx *AutheliaCtx) {
-		var (
-			retryAfter       time.Duration
-			retryAfterBucket int
-		)
-
-		reservations := make([]*rate.Reservation, 0, len(buckets))
-
 		now := time.Now().UTC()
 
-		for i, bucket := range buckets {
-			limiter := bucket.FetchCtx(ctx)
-			reservation := limiter.ReserveN(now, 1)
-			delay := reservation.DelayFrom(now)
-
-			if delay > 0 {
-				if delay > retryAfter {
-					retryAfter, retryAfterBucket = delay, i+1
-				}
-
-				reservation.CancelAt(now)
-
-				continue
-			}
-
-			reservations = append(reservations, reservation)
-		}
+		reservations, retryAfter := reserveRateLimit(ctx, buckets, now)
 
 		if retryAfter > 0 {
-			ctx.GetLogger().WithFields(map[string]any{"bucket": retryAfterBucket, "delay": retryAfter.Seconds()}).Warn("Rate Limit Exceeded")
-
 			handler(ctx, retryAfter)
 
 			return
@@ -277,6 +296,36 @@ func newRateLimiterHandler(next RequestHandler, buckets []RateLimitBucket, handl
 			}
 		}
 	}
+}
+
+func reserveRateLimit(ctx *AutheliaCtx, buckets []RateLimitBucket, now time.Time) (reservations []*rate.Reservation, retryAfter time.Duration) {
+	var retryAfterBucket int
+
+	reservations = make([]*rate.Reservation, 0, len(buckets))
+
+	for i, bucket := range buckets {
+		limiter := bucket.FetchCtx(ctx)
+		reservation := limiter.ReserveN(now, 1)
+		delay := reservation.DelayFrom(now)
+
+		if delay > 0 {
+			if delay > retryAfter {
+				retryAfter, retryAfterBucket = delay, i+1
+			}
+
+			reservation.CancelAt(now)
+
+			continue
+		}
+
+		reservations = append(reservations, reservation)
+	}
+
+	if retryAfter > 0 {
+		ctx.GetLogger().WithFields(map[string]any{"bucket": retryAfterBucket, "delay": retryAfter.Seconds()}).Warn("Rate Limit Exceeded")
+	}
+
+	return reservations, retryAfter
 }
 
 func newIsRateLimitExempt(exemptStatusCodes []int) func(ctx *AutheliaCtx) bool {

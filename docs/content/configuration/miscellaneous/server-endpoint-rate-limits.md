@@ -98,6 +98,14 @@ server:
             requests: 5
           - period: '1 hour'
             requests: 15
+      openid_connect_authorization:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '10 seconds'
+            requests: 60
+          - period: '1 minute'
+            requests: 200
       openid_connect_token:
         enable: true
         ipv6_mask: 64
@@ -290,6 +298,17 @@ Configures the rate limiter which applies to the [Elevated Session](../identity-
 which consumes the code for the elevated session flow.
 
 This limit also applies to the administrator elevation, which is counted separately from the user elevation.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_authorization
+
+Configures the rate limiter which applies to the
+[OpenID Connect 1.0 Authorization Endpoint](../../integration/openid-connect/introduction.md#discoverable-endpoints).
+Only requests which store a new consent session for a user who isn't authenticated are counted and refused, so users who
+are already authenticated or who are returning to an existing flow are not affected. As browsers don't send the session
+cookie with a cross-site `POST`, every authorization request made using the `POST` method is considered to be from a user
+who isn't authenticated.
 
 See [Common Options](#common-options) for the individual options for this section.
 

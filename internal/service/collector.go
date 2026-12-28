@@ -56,6 +56,29 @@ func ProvisionOAuth2SessionIDCollector(ctx Context) (service Provider, err error
 	return collector, nil
 }
 
+// ProvisionOAuth2MissingUserCollector provisions the service which periodically ends what was issued to users who were
+// disabled in or removed from the authentication backend. No service is provisioned when the user details are never
+// refreshed from the authentication backend.
+func ProvisionOAuth2MissingUserCollector(ctx Context) (service Provider, err error) {
+	config, providers := ctx.GetConfiguration(), ctx.GetProviders()
+
+	if config.IdentityProviders.OIDC == nil || config.AuthenticationBackend.RefreshInterval.Never() {
+		return nil, nil
+	}
+
+	if providers.StorageProvider == nil || providers.UserProvider == nil || providers.Session == nil {
+		return nil, nil
+	}
+
+	collector := NewCollector("oauth2_missing_user", oidc.NewMissingUserCollector(config.IdentityProviders.OIDC, providers.StorageProvider, providers.UserProvider, providers.Session, clock.New()), ctx)
+
+	if collector == nil {
+		return nil, nil
+	}
+
+	return collector, nil
+}
+
 // ProvisionOAuth2SessionLogoutTaskCollector provisions the service which periodically processes the follow up work of the
 // OpenID Connect sessions which have ended. No service is provisioned when there is no storage provider.
 func ProvisionOAuth2SessionLogoutTaskCollector(ctx Context) (service Provider, err error) {

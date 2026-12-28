@@ -24,7 +24,7 @@ import { useGenerateRecoveryCodes } from "@hooks/UserRecoveryCodes";
 
 interface Props {
     open: boolean;
-    setClosed: () => void;
+    setClosed: (generated: boolean) => void;
 }
 
 function normalize(input: string): string {
@@ -88,8 +88,8 @@ const RecoveryCodesGenerateDialog = function (props: Props) {
 
     const handleClose = useCallback(() => {
         reset();
-        props.setClosed();
-    }, [props, reset]);
+        props.setClosed(codes !== undefined);
+    }, [codes, props, reset]);
 
     const handleCopyAll = useCallback(() => {
         if (!codes) return;

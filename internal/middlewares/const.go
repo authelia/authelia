@@ -135,6 +135,7 @@ const (
 	UserValueKeyRawURI
 	UserValueRateLimitExempt
 	UserValueKeyAuthzEndpoint
+	UserValueKeyRateLimiter
 )
 
 // Router user value keys.

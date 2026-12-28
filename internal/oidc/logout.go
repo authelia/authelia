@@ -43,6 +43,17 @@ func NewLogoutRevokeSchedule(config *schema.IdentityProvidersOpenIDConnect, now 
 	}
 }
 
+// NewLogoutCollectorSchedule returns the schedule of the OpenID Connect sessions which ended at the time when nothing
+// delivers their Logout Tokens straight away, so the LogoutTaskCollector performs the first attempt as soon as it runs.
+func NewLogoutCollectorSchedule(config *schema.IdentityProvidersOpenIDConnect, now time.Time) (schedule model.OAuth2SessionLogoutTaskSchedule) {
+	schedule = NewLogoutRevokeSchedule(config, now)
+	schedule.BackChannel = NewLogoutBackChannelSchedule(now)
+
+	schedule.BackChannel.NextAttemptAt = now
+
+	return schedule
+}
+
 // LogoutRevokeHorizon returns how long the record of an ended OpenID Connect session is kept, which is the longest
 // lifespan of an authorization code or device code plus a margin, and never less than LogoutRevokeGrace plus the
 // margin.

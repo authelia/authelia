@@ -823,6 +823,21 @@ func RequesterIsAuthorizeCodeFlow(requester oauthelia2.Requester) (is bool) {
 	return false
 }
 
+// RequesterMitigatesCodeInjection returns true if the client is able to detect that the Authorization Code which would be
+// issued for the requester was injected, either with PKCE or by validating the 'nonce' value of the ID Token. This is also
+// true if the requester would not result in an Authorization Code.
+//
+// See: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5.1.1
+func RequesterMitigatesCodeInjection(requester oauthelia2.Requester) (mitigates bool) {
+	if !RequesterIsAuthorizeCodeFlow(requester) {
+		return true
+	}
+
+	form := requester.GetRequestForm()
+
+	return form.Get(FormParameterCodeChallenge) != "" || (form.Get(FormParameterNonce) != "" && requester.GetRequestedScopes().Has(ScopeOpenID))
+}
+
 // AudienceMatchesRequester is used to dynamically match a requested resource to a access requester.
 func AudienceMatchesRequester(strategyAudience oauthelia2.AudienceStrategy, strategyResource oauthelia2.ResourceStrategy, requester oauthelia2.AccessRequester, audience []string) bool {
 	return AudienceMatchesGrantedAudienceOrResource(strategyAudience, requester.GetGrantedAudience(), strategyResource, requester.GetGrantedResource(), audience)

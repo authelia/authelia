@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardHeader } from "@components/UI/Card";
 import { Separator } from "@components/UI/Separator";
 import { ConsentGetResponseBody } from "@services/ConsentOpenIDConnect";
+import DecisionFormAccess from "@views/ConsentPortal/OpenIDConnect/DecisionFormAccess";
 import DecisionFormAudience from "@views/ConsentPortal/OpenIDConnect/DecisionFormAudience";
 import DecisionFormClaims from "@views/ConsentPortal/OpenIDConnect/DecisionFormClaims";
 import DecisionFormClient from "@views/ConsentPortal/OpenIDConnect/DecisionFormClient";
@@ -94,6 +95,7 @@ function DecisionFormRequest({ claims, collapsible, onChangeClaims, response }: 
                     )}
                 </Card>
             )}
+            <DecisionFormAccess mode={response.access_mode} lifespan={response.access_lifespan} />
         </div>
     );
 }

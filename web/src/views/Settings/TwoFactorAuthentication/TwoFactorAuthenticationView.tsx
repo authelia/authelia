@@ -17,6 +17,7 @@ import { SecondFactorMethod } from "@models/Methods";
 import OneTimePasswordPanel from "@views/Settings/TwoFactorAuthentication/OneTimePasswordPanel";
 import RecoveryCodesPanel from "@views/Settings/TwoFactorAuthentication/RecoveryCodesPanel";
 import RedirectAfterEnrollmentDialog from "@views/Settings/TwoFactorAuthentication/RedirectAfterEnrollmentDialog";
+import SignOutSuggestionDialog from "@views/Settings/TwoFactorAuthentication/SignOutSuggestionDialog";
 import TwoFactorAuthenticationOptionsPanel from "@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationOptionsPanel";
 import WebAuthnCredentialsDisabledPanel from "@views/Settings/TwoFactorAuthentication/WebAuthnCredentialsDisabledPanel";
 import WebAuthnCredentialsPanel from "@views/Settings/TwoFactorAuthentication/WebAuthnCredentialsPanel";
@@ -58,6 +59,7 @@ const TwoFactorAuthenticationView = function () {
     } = useUserWebAuthnCredentials(enabledWebAuthn);
 
     const [redirectDialogOpen, setRedirectDialogOpen] = useState(false);
+    const [signOutSuggestionOpen, setSignOutSuggestionOpen] = useState(false);
     const hadDevicesBeforeRef = useRef<boolean | null>(null);
     const pendingRegistrationSuccessRef = useRef(false);
 
@@ -78,7 +80,13 @@ const TwoFactorAuthenticationView = function () {
         }
     }, [userInfo]);
 
+    const handleMethodsChanged = useCallback(() => {
+        setSignOutSuggestionOpen(true);
+    }, []);
+
     const handleRegistrationSuccess = useCallback(() => {
+        setSignOutSuggestionOpen(true);
+
         if (hadDevicesBeforeRef.current === null) {
             pendingRegistrationSuccessRef.current = true;
 
@@ -180,6 +188,7 @@ const TwoFactorAuthenticationView = function () {
                         info={userInfo}
                         config={userTOTPConfig}
                         handleRefreshState={handleRefreshTOTPState}
+                        onDeleted={handleMethodsChanged}
                         onRegistrationSuccess={handleRegistrationSuccess}
                     />
                 </div>
@@ -191,6 +200,7 @@ const TwoFactorAuthenticationView = function () {
                             info={userInfo}
                             credentials={userWebAuthnCredentials}
                             handleRefreshState={handleRefreshWebAuthnState}
+                            onDeleted={handleMethodsChanged}
                             onRegistrationSuccess={handleRegistrationSuccess}
                         />
                     ) : (
@@ -200,7 +210,7 @@ const TwoFactorAuthenticationView = function () {
             ) : null}
             {!renderSecondFactorDisabled() && configuration?.recovery_codes_disabled === false ? (
                 <div className="w-full">
-                    <RecoveryCodesPanel info={userInfo} />
+                    <RecoveryCodesPanel info={userInfo} onGenerated={handleMethodsChanged} />
                 </div>
             ) : null}
             {configuration && userInfo ? (
@@ -212,7 +222,11 @@ const TwoFactorAuthenticationView = function () {
                     />
                 </div>
             ) : null}
-            <RedirectAfterEnrollmentDialog open={redirectDialogOpen} setClosed={() => setRedirectDialogOpen(false)} />
+            <SignOutSuggestionDialog open={signOutSuggestionOpen} setClosed={() => setSignOutSuggestionOpen(false)} />
+            <RedirectAfterEnrollmentDialog
+                open={redirectDialogOpen && !signOutSuggestionOpen}
+                setClosed={() => setRedirectDialogOpen(false)}
+            />
         </div>
     );
 };

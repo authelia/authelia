@@ -209,6 +209,34 @@ func TestDeleteUserDELETE(t *testing.T) {
 			},
 		},
 		{
+			Name:     "ShouldDestroyTheSessionsBeforeEndingTheOpenIDConnectSessions",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setupTestOIDCLogoutProvider(t, mock)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				before := destroyed
+
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+
+				mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").DoAndReturn(func(_ context.Context, _ string) ([]model.OAuth2SessionID, error) {
+					assert.Equal(t, before+1, destroyed)
+
+					return nil, nil
+				})
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
 			Name:     "ShouldReturnMultiStatusWhenTheOpenIDConnectSessionsCanNotBeEnded",
 			Username: "john",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -2456,7 +2484,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				oidcBackChannelLogoutDeliveries.Wait()
@@ -2474,7 +2502,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				oidcBackChannelLogoutDeliveries.Wait()
@@ -2483,7 +2511,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
 				assert.Len(t, rp.Received(), 1)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens of user 'john' after the password change: their offline refresh tokens remain usable until they expire", map[string]any{
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens, access tokens, and remembered consent of user 'john': their access tokens and offline refresh tokens remain usable until they expire", map[string]any{
 					"error": "connection refused",
 				})
 			},
@@ -2496,7 +2524,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
-				mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), "john").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(nil)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				oidcBackChannelLogoutDeliveries.Wait()
@@ -2896,6 +2924,115 @@ func TestValidateUpdateMask(t *testing.T) {
 				assert.NoError(t, err)
 			} else {
 				assert.EqualError(t, err, tc.Err)
+			}
+		})
+	}
+}
+
+func TestAdminLogoutUserPOST(t *testing.T) {
+	const (
+		complete   = `{"status":"OK"}`
+		incomplete = `{"status":"OK","code":"user_logout_incomplete","message":"Some of the user's sessions could not be signed out."}`
+		others     = `{"logout_everywhere":false}`
+		everywhere = `{"logout_everywhere":true}`
+	)
+
+	testCases := []struct {
+		name           string
+		username       string
+		body           string
+		userErr        error
+		failSessions   bool
+		failEnd        bool
+		revoke         bool
+		revokeErr      error
+		expectedCode   int
+		expected       string
+		expectedKO     *middlewares.ErrorMessage
+		expectedEnded  bool
+		expectedLogged bool
+	}{
+		{name: "ShouldEndTheSessionsAndKeepOfflineAccess", username: "john", body: others, expectedCode: fasthttp.StatusOK, expected: complete, expectedEnded: true, expectedLogged: true},
+		{name: "ShouldEndTheSessionsAndRevokeOfflineAccess", username: "john", body: everywhere, revoke: true, expectedCode: fasthttp.StatusOK, expected: complete, expectedEnded: true, expectedLogged: true},
+		{name: "ShouldWarnWhenTheSessionsCanNotBeDestroyed", username: "john", body: others, failSessions: true, expectedCode: fasthttp.StatusMultiStatus, expected: incomplete},
+		{name: "ShouldWarnWhenTheOpenIDConnectSessionsCanNotBeEnded", username: "john", body: others, failEnd: true, expectedCode: fasthttp.StatusMultiStatus, expected: incomplete, expectedEnded: true},
+		{name: "ShouldWarnWhenOfflineAccessCanNotBeRevoked", username: "john", body: everywhere, revoke: true, revokeErr: errors.New("connection refused"), expectedCode: fasthttp.StatusMultiStatus, expected: incomplete, expectedEnded: true},
+		{name: "ShouldForbidTheAdministratorsOwnAccount", username: "admin", body: everywhere, expectedCode: fasthttp.StatusForbidden, expectedKO: &middlewares.ErrorMessageUserSelfLogoutForbidden},
+		{name: "ShouldReturnNotFound", username: "john", body: others, userErr: authentication.ErrUserNotFound, expectedCode: fasthttp.StatusNotFound, expectedKO: &middlewares.ErrorMessageUserNotFound},
+		{name: "ShouldReturnErrorWhenTheUserCanNotBeRetrieved", username: "john", body: others, userErr: errors.New("backend unavailable"), expectedCode: fasthttp.StatusInternalServerError, expectedKO: &middlewares.ErrorMessageOperationFailed},
+		{name: "ShouldRejectMalformedBody", username: "john", body: "not json", expectedCode: fasthttp.StatusBadRequest, expectedKO: &middlewares.ErrorMessageInvalidRequest},
+		{name: "ShouldRequireUsername", body: others, expectedCode: fasthttp.StatusBadRequest, expectedKO: &middlewares.ErrorMessageUserUsernameRequired},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.SetLogLevel(logrus.InfoLevel)
+
+			var rp *testBackChannelLogoutRP
+
+			if tc.expectedKO == nil {
+				rp = setupTestUserManagementOIDCLogout(t, mock, tc.failEnd)
+			}
+
+			other := newTestOtherSession(t, mock, "john")
+
+			if tc.failSessions {
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: new(int)}
+			}
+
+			admin, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			admin.Username = "admin"
+
+			require.NoError(t, mock.Ctx.SaveSession(&admin))
+
+			if tc.username != "" {
+				mock.Ctx.SetUserValue("username", tc.username)
+
+				mock.UserProviderMock.EXPECT().GetUser(tc.username).Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: tc.username}}, tc.userErr)
+			}
+
+			if tc.revoke {
+				call := mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(tc.revokeErr)
+
+				if tc.revokeErr != nil {
+					call.Times(oidcLogoutEndAttempts)
+				}
+			}
+
+			mock.Ctx.Request.SetBodyString(tc.body)
+
+			AdminLogoutUserPOST(mock.Ctx)
+
+			oidcBackChannelLogoutDeliveries.Wait()
+
+			if tc.expectedKO != nil {
+				mock.AssertKO(t, *tc.expectedKO, tc.expectedCode)
+			} else {
+				assert.Equal(t, tc.expectedCode, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, tc.failEnd, len(rp.Received()) == 0)
+			}
+
+			if tc.expectedEnded {
+				assert.Empty(t, other())
+			} else {
+				assert.Equal(t, "john", other())
+			}
+
+			entry := findLogEntry(mock, "User was signed out by admin")
+
+			if tc.expectedLogged {
+				require.NotNil(t, entry)
+				assert.Equal(t, "admin", entry.Data["admin"])
+				assert.Equal(t, "john", entry.Data["username"])
+				assert.Equal(t, tc.revoke, entry.Data["everywhere"])
+			} else {
+				assert.Nil(t, entry)
 			}
 		})
 	}

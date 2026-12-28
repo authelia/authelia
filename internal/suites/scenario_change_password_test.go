@@ -10,6 +10,8 @@ import (
 	"log"
 	"testing"
 	"time"
+
+	"github.com/go-rod/rod"
 )
 
 type ChangePasswordScenario struct {
@@ -47,6 +49,16 @@ func (s *ChangePasswordScenario) TearDownTest() {
 	s.MustClose()
 }
 
+func (s *ChangePasswordScenario) doEnsureTOTP(page *rod.Page, username, password string) {
+	credential := s.GetOneTimePassword(username)
+
+	if credential.Valid() {
+		return
+	}
+
+	s.doLoginAndRegisterTOTPThenLogout(s.T(), page, username, password)
+}
+
 func (s *ChangePasswordScenario) TestShouldChangePassword() {
 	testCases := []struct {
 		name         string
@@ -61,74 +73,78 @@ func (s *ChangePasswordScenario) TestShouldChangePassword() {
 
 	for _, tc := range testCases {
 		s.T().Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 			defer func() {
 				cancel()
 				s.collectScreenshot(ctx.Err(), s.Page)
 			}()
 
+			s.doEnsureTOTP(s.Context(ctx), tc.username, tc.oldPassword)
 			s.doLoginOneFactor(s.T(), s.Context(ctx), tc.username, tc.oldPassword, false, BaseDomain, "")
 			s.doOpenSettings(s.T(), s.Context(ctx))
 			s.doOpenSettingsMenuClickSecurity(s.T(), s.Context(ctx))
 
-			s.doChangePassword(s.T(), s.Context(ctx), tc.oldPassword, tc.newPassword, tc.newPassword, tc.notification)
+			s.doChangePassword(s.T(), s.Context(ctx), tc.username, tc.oldPassword, tc.newPassword, tc.newPassword, tc.notification)
 			s.doLogout(s.T(), s.Context(ctx))
 		})
 	}
 }
 
 func (s *ChangePasswordScenario) TestShouldNotChangePasswordToExistingPassword() {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 	defer func() {
 		cancel()
 		s.collectScreenshot(ctx.Err(), s.Page)
 	}()
 
+	s.doEnsureTOTP(s.Context(ctx), testUsername, testPassword)
 	s.doLoginOneFactor(s.T(), s.Context(ctx), testUsername, testPassword, false, BaseDomain, "")
 	s.doOpenSettings(s.T(), s.Context(ctx))
 	s.doOpenSettingsMenuClickSecurity(s.T(), s.Context(ctx))
 
-	s.doChangePassword(s.T(), s.Context(ctx), testPassword, testPassword, testPassword, "Your supplied password does not meet the password policy requirements")
+	s.doChangePassword(s.T(), s.Context(ctx), testUsername, testPassword, testPassword, testPassword, "Your supplied password does not meet the password policy requirements")
 
 	s.doLogout(s.T(), s.Context(ctx))
 }
 
 func (s *ChangePasswordScenario) TestShouldNotChangePasswordWithIncorrectOldPassword() {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 	defer func() {
 		cancel()
 		s.collectScreenshot(ctx.Err(), s.Page)
 	}()
 
+	s.doEnsureTOTP(s.Context(ctx), testUsername, testPassword)
 	s.doLoginOneFactor(s.T(), s.Context(ctx), testUsername, testPassword, false, BaseDomain, "")
 
 	s.doOpenSettings(s.T(), s.Context(ctx))
 
 	s.doOpenSettingsMenuClickSecurity(s.T(), s.Context(ctx))
 
-	s.doChangePassword(s.T(), s.Context(ctx), "wrong_password", "new_password", "new_password", "Incorrect password")
+	s.doChangePassword(s.T(), s.Context(ctx), testUsername, "wrong_password", "new_password", "new_password", "Incorrect password")
 
 	s.doLogout(s.T(), s.Context(ctx))
 }
 
 func (s *ChangePasswordScenario) TestShouldNotChangePasswordNewPasswordsMustMatch() {
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 
 	defer func() {
 		cancel()
 		s.collectScreenshot(ctx.Err(), s.Page)
 	}()
 
+	s.doEnsureTOTP(s.Context(ctx), testUsername, testPassword)
 	s.doLoginOneFactor(s.T(), s.Context(ctx), testUsername, testPassword, false, BaseDomain, "")
 
 	s.doOpenSettings(s.T(), s.Context(ctx))
 
 	s.doOpenSettingsMenuClickSecurity(s.T(), s.Context(ctx))
 
-	s.doChangePassword(s.T(), s.Context(ctx), testPassword, "my_new_password", "new_password", "Passwords do not match")
+	s.doChangePassword(s.T(), s.Context(ctx), testUsername, testPassword, "my_new_password", "new_password", "Passwords do not match")
 
 	s.doLogout(s.T(), s.Context(ctx))
 }

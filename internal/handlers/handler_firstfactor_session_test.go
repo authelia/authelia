@@ -14,6 +14,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/regulation"
@@ -271,4 +272,59 @@ func TestFirstFactorPasskeyPOSTSessionErrors(t *testing.T) {
 		require.NoError(t, err)
 		assert.Nil(t, actual.WebAuthn)
 	})
+}
+
+func TestFirstFactorPOSTSessionPublicID(t *testing.T) {
+	testCases := []struct {
+		name     string
+		handler  middlewares.RequestHandler
+		body     string
+		expected bool
+	}{
+		{"ShouldReplaceThePublicIDWhenSigningIn", FirstFactorPasswordPOST(nil), `{"username":"john","password":"hello","keepMeLoggedIn":false}`, true},
+		{"ShouldKeepThePublicIDWhenReauthenticating", FirstFactorReauthenticatePOST(nil), `{"password":"hello"}`, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			previous, _ := newTestAuthenticatedSession(t, mock)
+
+			require.NotEmpty(t, previous.PublicID)
+
+			mock.UserProviderMock.EXPECT().GetDetails(gomock.Eq(testUsername)).Return(&authentication.UserDetails{Username: testUsername, Emails: []string{testEmail}}, nil)
+			mock.UserProviderMock.EXPECT().CheckUserPassword(gomock.Eq(testUsername), gomock.Eq("hello")).Return(true, nil)
+			mock.StorageMock.EXPECT().LoadBannedIP(gomock.Eq(mock.Ctx), gomock.Eq(model.NewIP(mock.Ctx.RemoteIP()))).Return(nil, nil)
+			mock.StorageMock.EXPECT().LoadBannedUser(gomock.Eq(mock.Ctx), gomock.Eq(testUsername)).Return(nil, nil)
+			mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
+
+			mock.Ctx.Request.SetBodyString(tc.body)
+
+			tc.handler(mock.Ctx)
+
+			require.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+			current, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			assert.Equal(t, testUsername, current.Username)
+
+			strategy, err := mock.Ctx.GetSessionProvider()
+			require.NoError(t, err)
+
+			exists, err := strategy.Exists(mock.Ctx, previous.PublicID)
+			require.NoError(t, err)
+
+			if tc.expected {
+				assert.NotEqual(t, previous.PublicID, current.PublicID)
+				assert.False(t, exists)
+			} else {
+				assert.Equal(t, previous.PublicID, current.PublicID)
+				assert.True(t, exists)
+			}
+		})
+	}
 }

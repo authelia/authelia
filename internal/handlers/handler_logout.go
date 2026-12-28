@@ -11,10 +11,12 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
+	"github.com/authelia/authelia/v4/internal/session"
 )
 
 // LogoutGET is the handler reporting whether an RP-Initiated Logout identified by the flow id is awaiting confirmation,
@@ -41,7 +43,18 @@ func LogoutGET(ctx *middlewares.AutheliaCtx) {
 
 		if err = oidcLogoutValidate(ctx, &userSession, logout); err != nil {
 			logoutValidateLog(ctx, err, "Error occurred validating the pending logout")
-			ctx.SetJSONError(messageOperationFailed)
+
+			if !isLogoutHintMismatch(err) {
+				ctx.SetJSONError(messageOperationFailed)
+
+				return
+			}
+
+			// The user is told why the request isn't honored, but not who made it or who it's for.
+			if err = ctx.SetJSONBody(bodyLogoutPendingResponse{Mismatch: true}); err != nil {
+				ctx.GetLogger().WithError(err).Error("Error occurred setting the logout response body")
+				ctx.SetJSONError(messageOperationFailed)
+			}
 
 			return
 		}
@@ -58,6 +71,7 @@ func LogoutGET(ctx *middlewares.AutheliaCtx) {
 		// request with the 'client_id' parameter.
 		if logout.ClientID != "" && logout.Subject != "" && ctx.Providers.OpenIDConnect != nil {
 			responseBody.ClientID = logout.ClientID
+			responseBody.ReturnURL = logoutReturnURL(logout)
 
 			if client, errClient := ctx.Providers.OpenIDConnect.GetRegisteredClient(ctx, logout.ClientID); errClient == nil {
 				responseBody.ClientName = client.GetName()
@@ -133,6 +147,8 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	logoutClearSiteData(ctx, &body)
+
 	// Removed only once the session is destroyed, so the logout can be retried when it fails. A pending logout which
 	// another request consumed first, or which couldn't be removed, is not honored, so it's honored at most once.
 	if !logoutRemove(ctx, pending) {
@@ -143,7 +159,12 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 	// Ended only once the session is destroyed, so a session which survives keeps its OpenID Connect sessions, and a
 	// client can't join the session while its participants are being notified.
 	if errSession == nil {
-		responseBody.FrontChannelLogoutURIs = oidcFrontChannelLogoutURIs(ctx, oidcLogout(ctx, &userSession, logout))
+		ended := oidcLogout(ctx, &userSession, logout)
+
+		logoutLog(ctx, &userSession, logout, ended)
+
+		responseBody.FrontChannelLogoutURIs = oidcFrontChannelLogoutURIs(ctx, ended)
+		responseBody.OtherDomains = logoutOtherDomains(ctx, &userSession)
 	}
 
 	var redirectionURL *url.URL
@@ -164,8 +185,63 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 	}
 }
 
+// logoutClearSiteData asks the browser to clear the types of data configured for the session cookie domain. The cookies
+// are kept when the user is switching to another during a consent flow, as the flow is bound to one of them.
+func logoutClearSiteData(ctx *middlewares.AutheliaCtx, body *bodyLogout) {
+	var values []string
+
+	switching := body.FlowID != "" && !body.Confirmed
+
+	for _, value := range ctx.GetSessionConfig().ClearSiteData {
+		if value == schema.ClearSiteDataCookies && switching {
+			continue
+		}
+
+		values = append(values, `"`+value+`"`)
+	}
+
+	if len(values) != 0 {
+		ctx.Response.Header.Set(headerClearSiteData, strings.Join(values, ", "))
+	}
+}
+
+func logoutOtherDomains(ctx *middlewares.AutheliaCtx, userSession *session.UserSession) bool {
+	return oidcLogoutAuthenticated(userSession) && len(ctx.Configuration.Session.Cookies) > 1
+}
+
+func logoutLog(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, logout *model.OAuth2SessionLogout, ended []model.OAuth2SessionEnded) {
+	if !oidcLogoutAuthenticated(userSession) {
+		return
+	}
+
+	clients := map[string]struct{}{}
+
+	for _, s := range ended {
+		for _, id := range s.ClientIDs {
+			clients[id] = struct{}{}
+		}
+	}
+
+	fields := map[string]any{logging.FieldUsername: userSession.Username, "trigger": logoutTriggerUser, "clients": len(clients)}
+
+	if logout != nil {
+		fields["trigger"] = logoutTriggerClient
+
+		// The client is only known when a trusted 'id_token_hint' was provided.
+		if logout.ClientID != "" && logout.Subject != "" {
+			fields[logging.FieldClientID] = logout.ClientID
+		}
+	}
+
+	ctx.GetLogger().WithFields(fields).Info("User has logged out")
+}
+
+func isLogoutHintMismatch(err error) bool {
+	return errors.Is(err, errLogoutHintAnotherUser) || errors.Is(err, errLogoutHintAnotherSession)
+}
+
 func logoutValidateLog(ctx *middlewares.AutheliaCtx, err error, message string) {
-	if errors.Is(err, errLogoutHintAnotherUser) || errors.Is(err, errLogoutHintAnotherSession) {
+	if isLogoutHintMismatch(err) {
 		ctx.GetLogger().WithError(err).Debug(message)
 
 		return
@@ -231,6 +307,17 @@ func logoutRedirectURL(logout *model.OAuth2SessionLogout) string {
 	}
 
 	return logout.RedirectURI + separator + url.Values{oidc.FormParameterState: []string{logout.State}}.Encode()
+}
+
+// logoutReturnURL returns the root of the site the client redirects to after a logout. The redirect URI itself isn't
+// used as visiting it may indicate to the client that the user was logged out.
+func logoutReturnURL(logout *model.OAuth2SessionLogout) string {
+	redirect, err := url.Parse(logout.RedirectURI)
+	if err != nil || redirect.Host == "" || (redirect.Scheme != "https" && redirect.Scheme != "http") {
+		return ""
+	}
+
+	return (&url.URL{Scheme: redirect.Scheme, Host: redirect.Host, Path: "/"}).String()
 }
 
 func handleLogoutClearConsentSubject(ctx *middlewares.AutheliaCtx, raw string) {

@@ -108,7 +108,7 @@ func TestLogoutPOST(t *testing.T) {
 
 			mock.Ctx.Request.SetBodyString(tc.have)
 
-			LogoutPOST(mock.Ctx)
+			testLogoutPOST(mock)
 
 			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
@@ -139,7 +139,7 @@ func TestLogoutGET(t *testing.T) {
 			"ShouldReportPendingWithClient",
 			testLogoutPendingFn(model.OAuth2SessionLogout{ClientID: testOIDCEndSessionClientID, Subject: testLogoutSubject, RedirectURI: testOIDCEndSessionPostLogout}, time.Minute),
 			testLogoutFlowID,
-			`{"status":"OK","data":{"pending":true,"clientID":"end-session-client","clientName":"End Session Client","redirectHost":"app.example.com"}}`,
+			`{"status":"OK","data":{"pending":true,"clientID":"end-session-client","clientName":"End Session Client","redirectHost":"app.example.com","returnURL":"https://app.example.com/"}}`,
 		},
 		{
 			"ShouldReportPendingWithRedirectHostButWithoutClientWhenNoTrustedHint",
@@ -212,6 +212,28 @@ func TestLogoutGET(t *testing.T) {
 
 			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
+		})
+	}
+}
+
+func TestLogoutReturnURL(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+	}{
+		{"ShouldReturnTheRootOfTheSite", "https://app.example.com/logged-out?example=1#example", "https://app.example.com/"},
+		{"ShouldRetainThePort", "https://app.example.com:8443/logged-out", "https://app.example.com:8443/"},
+		{"ShouldNotRetainTheUserInformation", "https://user:pass@app.example.com/logged-out", "https://app.example.com/"},
+		{"ShouldReturnNothingForANativeApplication", "com.example.app://logged-out", ""},
+		{"ShouldReturnNothingForAScript", "javascript:alert(1)", ""},
+		{"ShouldReturnNothingWithoutARedirectURI", "", ""},
+		{"ShouldReturnNothingForAMalformedRedirectURI", "https://app.example.com:port", ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, logoutReturnURL(&model.OAuth2SessionLogout{RedirectURI: tc.have}))
 		})
 	}
 }
@@ -314,7 +336,7 @@ func TestLogoutPOSTWithPendingLogout(t *testing.T) {
 
 			mock.Ctx.Request.SetBodyString(tc.body)
 
-			LogoutPOST(mock.Ctx)
+			testLogoutPOST(mock)
 
 			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
@@ -394,12 +416,12 @@ func TestLogoutPOSTShouldLogAndContinueWhenEndingTheSessionFails(t *testing.T) {
 
 	mock.Ctx.Request.SetBodyString(`{}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 
-	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred ending the OpenID Connect sessions during logout: they'll be ended once it's determined the session no longer exists", "connection refused")
+	AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 1), "Error occurred ending the OpenID Connect sessions during logout: they'll be ended once it's determined the session no longer exists", "connection refused")
 }
 
 func TestLogoutPOSTShouldNotRemoveSessionIDsWithoutOpenIDConnect(t *testing.T) {
@@ -414,7 +436,7 @@ func TestLogoutPOSTShouldNotRemoveSessionIDsWithoutOpenIDConnect(t *testing.T) {
 
 	mock.Ctx.Request.SetBodyString(`{}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
@@ -434,7 +456,7 @@ func TestLogoutPOSTShouldLogoutOnBodyParseError(t *testing.T) {
 
 	mock.Ctx.Request.SetBodyString("not a valid json")
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
@@ -451,7 +473,7 @@ func TestLogoutPOSTShouldHandleSessionDestroyError(t *testing.T) {
 	mock.Ctx.Request.Header.Set("X-Original-URL", "https://auth.notexample.com")
 	mock.Ctx.Request.SetBodyString(`{}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred destroying the user session during logout", "unable to destroy user session: unable to retrieve session cookie domain provider: no configured session cookie domain matches the url 'https://auth.notexample.com'")
 
@@ -474,7 +496,7 @@ func TestLogoutPOSTShouldNotRemoveSessionIDsWhenTheSessionSurvives(t *testing.T)
 
 	mock.Ctx.Request.SetBodyString(`{}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	mock.Assert200KO(t, messageOperationFailed)
 
@@ -515,7 +537,7 @@ func TestOpenIDConnectStateDoesNotSurviveLogout(t *testing.T) {
 			assert.Equal(t, "example", userSession.ExternalIdentity.Provider)
 			assert.Equal(t, "example", userSession.ExternalIdentityPending.Provider)
 
-			LogoutPOST(mock.Ctx)
+			testLogoutPOST(mock)
 
 			userSession, err = mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -564,7 +586,7 @@ func TestLogoutPOSTShouldBeRefusedCrossSiteByTheCSRFMiddleware(t *testing.T) {
 			mock.Ctx.Request.SetBodyString(`{}`)
 
 			middlewares.CrossSiteRequestForgery(func(_ *fasthttp.RequestCtx) {
-				LogoutPOST(mock.Ctx)
+				testLogoutPOST(mock)
 			})(mock.Ctx.RequestCtx)
 
 			cleared := mock.Ctx.Response.Header.PeekCookie("__Secure-authelia_session_authz")
@@ -591,6 +613,95 @@ func TestLogoutPOSTShouldBeRefusedCrossSiteByTheCSRFMiddleware(t *testing.T) {
 	}
 }
 
+func TestLogoutPOSTShouldLogTheLogout(t *testing.T) {
+	const message = "User has logged out"
+
+	setup := func(t *testing.T) (mock *mocks.MockAutheliaCtx, subject string) {
+		mock = mocks.NewMockAutheliaCtx(t)
+
+		mock.Ctx.Logger.Logger.SetLevel(logrus.InfoLevel)
+
+		setupTestOIDCLogoutProvider(t, mock,
+			schema.IdentityProvidersOpenIDConnectClient{ID: "one"},
+			schema.IdentityProvidersOpenIDConnectClient{ID: "two"},
+		)
+
+		identifier, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", testUsername)
+		require.NoError(t, err)
+
+		return mock, identifier.String()
+	}
+
+	t.Run("ShouldLogALogoutByTheUserWithEachClientCountedOnce", func(t *testing.T) {
+		mock, _ := setup(t)
+		defer mock.Close()
+
+		userSession, issuer := mustSaveTestUserSession(t, mock, testUsername)
+
+		a, b := uuid.Must(uuid.NewRandom()).String(), uuid.Must(uuid.NewRandom()).String()
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID,
+			testBackChannelLogoutParticipant{sid: a, clientID: "one"},
+			testBackChannelLogoutParticipant{sid: a, clientID: "two"},
+			testBackChannelLogoutParticipant{sid: b, clientID: "one"},
+		)
+
+		testLogoutPOST(mock)
+
+		entry := findLogEntry(mock, message)
+		require.NotNil(t, entry)
+
+		assert.Equal(t, logrus.InfoLevel, entry.Level)
+		assert.Equal(t, testUsername, entry.Data["username"])
+		assert.Equal(t, "user", entry.Data["trigger"])
+		assert.Equal(t, 2, entry.Data["clients"])
+		assert.NotContains(t, entry.Data, "client_id")
+	})
+
+	t.Run("ShouldLogTheClientWhichRequestedTheLogout", func(t *testing.T) {
+		mock, subject := setup(t)
+		defer mock.Close()
+
+		userSession, issuer := setupTestOIDCLogoutPending(t, mock, testUsername, model.OAuth2SessionLogout{ClientID: "one", Subject: subject})
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
+
+		testLogoutPOST(mock)
+
+		entry := findLogEntry(mock, message)
+		require.NotNil(t, entry)
+
+		assert.Equal(t, "client", entry.Data["trigger"])
+		assert.Equal(t, "one", entry.Data["client_id"])
+	})
+
+	t.Run("ShouldNotLogTheClientWithoutATrustedHint", func(t *testing.T) {
+		mock, _ := setup(t)
+		defer mock.Close()
+
+		userSession, issuer := setupTestOIDCLogoutPending(t, mock, testUsername, model.OAuth2SessionLogout{ClientID: "one"})
+
+		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
+
+		testLogoutPOST(mock)
+
+		entry := findLogEntry(mock, message)
+		require.NotNil(t, entry)
+
+		assert.Equal(t, "client", entry.Data["trigger"])
+		assert.NotContains(t, entry.Data, "client_id")
+	})
+
+	t.Run("ShouldNotLogAnAnonymousSession", func(t *testing.T) {
+		mock, _ := setup(t)
+		defer mock.Close()
+
+		testLogoutPOST(mock)
+
+		assert.Nil(t, findLogEntry(mock, message))
+	})
+}
+
 func TestLogoutPOSTFrontChannelLogout(t *testing.T) {
 	const uri = "https://app.example.com/logout"
 
@@ -615,7 +726,7 @@ func TestLogoutPOSTFrontChannelLogout(t *testing.T) {
 		issuerURL, err := mock.Ctx.IssuerURL()
 		require.NoError(t, err)
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, fmt.Sprintf(`{"status":"OK","data":{"safeTargetURL":false,"frontChannelLogoutURIs":["%s?iss=%s\u0026sid=%s"]}}`, uri, url.QueryEscape(issuerURL.String()), sid), string(mock.Ctx.Response.Body()))
@@ -638,7 +749,7 @@ func TestLogoutPOSTFrontChannelLogout(t *testing.T) {
 
 		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false,"frontChannelLogoutURIs":["`+uri+`"]}}`, string(mock.Ctx.Response.Body()))
@@ -661,7 +772,7 @@ func TestLogoutPOSTFrontChannelLogout(t *testing.T) {
 
 		setupTestBackChannelLogoutStore(mock, issuer, userSession.PublicID)
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
@@ -708,6 +819,112 @@ func TestOIDCLogoutEndedSession(t *testing.T) {
 func TestRunLogoutSuite(t *testing.T) {
 	s := new(LogoutSuite)
 	suite.Run(t, s)
+}
+
+func TestLogoutPOSTShouldReturnOtherDomains(t *testing.T) {
+	testCases := []struct {
+		name     string
+		username string
+		domains  []string
+		expected bool
+	}{
+		{"ShouldReturnWithOtherDomains", testUsername, []string{"example.com", "example2.com"}, true},
+		{"ShouldNotReturnWithOneDomain", testUsername, []string{"example.com"}, false},
+		{"ShouldNotReturnWhenNotLoggedIn", "", []string{"example.com", "example2.com"}, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Configuration.Session.Cookies = nil
+
+			for _, domain := range tc.domains {
+				mock.Ctx.Configuration.Session.Cookies = append(mock.Ctx.Configuration.Session.Cookies, schema.SessionCookie{Domain: domain})
+			}
+
+			if tc.username != "" {
+				mustSaveTestUserSession(t, mock, tc.username)
+			}
+
+			LogoutPOST(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+
+			if tc.expected {
+				assert.Contains(t, string(mock.Ctx.Response.Body()), `"otherDomains":true`)
+			} else {
+				assert.NotContains(t, string(mock.Ctx.Response.Body()), "otherDomains")
+			}
+		})
+	}
+}
+
+func TestLogoutPOSTShouldClearSiteData(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []string
+		body     string
+		expected string
+	}{
+		{"ShouldClearCache", []string{"cache"}, `{}`, `"cache"`},
+		{"ShouldClearEverything", []string{"cache", "cookies", "storage"}, `{}`, `"cache", "cookies", "storage"`},
+		{"ShouldNotSendHeaderWhenEmpty", []string{}, `{}`, ""},
+		{"ShouldKeepCookiesWhenSwitchingUser", []string{"cache", "cookies", "storage"}, `{"flowID":"not-a-uuid"}`, `"cache", "storage"`},
+		{"ShouldClearCookiesWhenTheConfirmedLogoutIsNotPending", []string{"cookies"}, `{"flowID":"not-a-uuid","confirmed":true}`, `"cookies"`},
+		{"ShouldNotSendHeaderWhenSwitchingUserWithOnlyCookies", []string{"cookies"}, `{"flowID":"not-a-uuid"}`, ""},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			setTestClearSiteData(t, mock, tc.have)
+
+			mock.Ctx.Request.SetBodyString(tc.body)
+
+			LogoutPOST(mock.Ctx)
+
+			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Header.Peek("Clear-Site-Data")))
+		})
+	}
+}
+
+func TestLogoutPOSTShouldClearCookiesWhenAClientRequestedTheLogout(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	setTestClearSiteData(t, mock, []string{"cookies"})
+
+	logout := &model.OAuth2SessionLogout{FlowID: uuid.Must(uuid.NewRandom()), ExpiresAt: mock.Ctx.GetClock().Now().Add(time.Minute)}
+
+	mock.StorageMock.EXPECT().LoadOAuth2SessionLogout(gomock.Any(), logout.FlowID).Return(logout, nil)
+	mock.StorageMock.EXPECT().DeleteOAuth2SessionLogout(gomock.Any(), logout.FlowID).Return(true, nil)
+
+	mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s","confirmed":true}`, logout.FlowID))
+
+	LogoutPOST(mock.Ctx)
+
+	assert.Equal(t, `"cookies"`, string(mock.Ctx.Response.Header.Peek("Clear-Site-Data")))
+}
+
+func TestLogoutPOSTShouldNotClearSiteDataWhenTheSessionIsNotDestroyed(t *testing.T) {
+	mock := mocks.NewMockAutheliaCtx(t)
+	defer mock.Close()
+
+	repository := setTestClearSiteData(t, mock, []string{"cache"})
+
+	mustSaveTestUserSession(t, mock, testUsername)
+
+	repository.errDelete = errors.New("failed to delete")
+
+	LogoutPOST(mock.Ctx)
+
+	assert.Contains(t, string(mock.Ctx.Response.Body()), `"status":"KO"`)
+	assert.Empty(t, mock.Ctx.Response.Header.Peek("Clear-Site-Data"))
 }
 
 type LogoutSuite struct {
@@ -776,7 +993,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 
 		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 
@@ -807,7 +1024,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 
 		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	})
@@ -823,7 +1040,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 
 		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, uuid.Must(uuid.NewRandom())))
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	})
@@ -834,7 +1051,7 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 
 		mock.Ctx.Request.SetBodyString(`{"flowID":"not-a-uuid"}`)
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	})
@@ -868,11 +1085,11 @@ func TestLogoutPOSTClearConsentSubject(t *testing.T) {
 
 		mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flowID":"%s"}`, consent.ChallengeID))
 
-		LogoutPOST(mock.Ctx)
+		testLogoutPOST(mock)
 
 		assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 
-		AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 0), "Error occurred clearing the consent session subject during logout", "error in db")
+		AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 1), "Error occurred clearing the consent session subject during logout", "error in db")
 	})
 }
 
@@ -890,7 +1107,7 @@ func TestLogoutPOSTShouldRetainThePendingLogoutWhenTheSessionSurvives(t *testing
 
 	mock.Ctx.Request.SetBodyString(`{"flowID":"` + testLogoutFlowID + `","confirmed":true}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	mock.Assert200KO(t, messageOperationFailed)
 	assert.Empty(t, store.deleted)
@@ -905,7 +1122,7 @@ func TestLogoutPOSTShouldRetainThePendingLogoutWhenTheSessionSurvives(t *testing
 	mock.Ctx.Response.Reset()
 	mock.Ctx.Request.SetBodyString(`{"flowID":"` + testLogoutFlowID + `","confirmed":true}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false,"redirectURL":"https://app.example.com/logged-out"}}`, string(mock.Ctx.Response.Body()))
 	assert.Equal(t, []uuid.UUID{uuid.MustParse(testLogoutFlowID)}, store.deleted)
@@ -926,7 +1143,7 @@ func TestLogoutPOSTShouldConsumeThePendingLogout(t *testing.T) {
 
 	mock.Ctx.Request.SetBodyString(`{"flowID":"` + testLogoutFlowID + `","confirmed":true}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false,"redirectURL":"https://app.example.com/logged-out"}}`, string(mock.Ctx.Response.Body()))
 	assert.Equal(t, []uuid.UUID{uuid.MustParse(testLogoutFlowID)}, store.deleted)
@@ -934,7 +1151,7 @@ func TestLogoutPOSTShouldConsumeThePendingLogout(t *testing.T) {
 	mock.Ctx.Response.Reset()
 	mock.Ctx.Request.SetBodyString(`{"flowID":"` + testLogoutFlowID + `","confirmed":true}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 }
@@ -965,7 +1182,7 @@ func TestLogoutPOSTShouldNotConsumeAPendingLogoutWhichWasNotConfirmed(t *testing
 
 	mock.Ctx.Request.SetBodyString(`{"flowID":"` + testLogoutFlowID + `"}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	assert.Empty(t, store.deleted)
@@ -1019,13 +1236,14 @@ func testLogoutPendingFn(logout model.OAuth2SessionLogout, lifespan time.Duratio
 
 func TestLogoutShouldLogTheValidationErrorByCause(t *testing.T) {
 	testCases := []struct {
-		name    string
-		subject string
-		err     error
-		level   logrus.Level
+		name     string
+		subject  string
+		err      error
+		level    logrus.Level
+		expected string
 	}{
-		{"ShouldLogAHintOfAnotherEndUserAtDebug", "not-a-uuid", nil, logrus.DebugLevel},
-		{"ShouldLogAStorageErrorAtError", testLogoutSubject, errors.New("connection refused"), logrus.ErrorLevel},
+		{"ShouldLogAHintOfAnotherEndUserAtDebug", "not-a-uuid", nil, logrus.DebugLevel, `{"status":"OK","data":{"pending":false,"mismatch":true}}`},
+		{"ShouldLogAStorageErrorAtError", testLogoutSubject, errors.New("connection refused"), logrus.ErrorLevel, `{"status":"KO","code":"operation_failed","message":"Operation failed."}`},
 	}
 
 	for _, tc := range testCases {
@@ -1046,7 +1264,8 @@ func TestLogoutShouldLogTheValidationErrorByCause(t *testing.T) {
 
 				LogoutGET(mock.Ctx)
 
-				mock.Assert200KO(t, messageOperationFailed)
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
 
 				entry := findLogEntry(mock, "Error occurred validating the pending logout")
 				require.NotNil(t, entry)
@@ -1067,7 +1286,7 @@ func TestLogoutShouldLogTheValidationErrorByCause(t *testing.T) {
 
 				_, _ = setupTestOIDCLogoutPending(t, mock, testUsername, model.OAuth2SessionLogout{ClientID: "requester", Subject: tc.subject, RedirectURI: testOIDCEndSessionPostLogout})
 
-				LogoutPOST(mock.Ctx)
+				testLogoutPOST(mock)
 
 				assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 
@@ -1159,7 +1378,7 @@ func TestLogoutPOSTShouldLogoutWithoutThePendingLogoutWhenItFailsToLoad(t *testi
 
 	mock.Ctx.Request.SetBodyString(`{"flowID":"` + testLogoutFlowID + `","confirmed":true}`)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
@@ -1169,4 +1388,20 @@ func TestLogoutPOSTShouldLogoutWithoutThePendingLogoutWhenItFailsToLoad(t *testi
 	require.NotNil(t, entry)
 
 	assert.Equal(t, logrus.ErrorLevel, entry.Level)
+}
+
+func testLogoutPOST(mock *mocks.MockAutheliaCtx) {
+	mock.Ctx.Configuration.Session.Cookies = mock.Ctx.Configuration.Session.Cookies[:1]
+
+	LogoutPOST(mock.Ctx)
+}
+
+func setTestClearSiteData(t *testing.T, mock *mocks.MockAutheliaCtx, values []string) (repository *failingSessionRepository) {
+	t.Helper()
+
+	for i := range mock.Ctx.Configuration.Session.Cookies {
+		mock.Ctx.Configuration.Session.Cookies[i].ClearSiteData = values
+	}
+
+	return setupTestFailingSessionRepository(t, mock)
 }

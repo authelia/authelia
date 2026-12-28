@@ -30,6 +30,9 @@ var (
 	// ErrConsentCouldNotGenerate is sent when the Consent Session failed to be generated for some reason, usually a failed UUIDv4 generation.
 	ErrConsentCouldNotGenerate = oauthelia2.ErrServerError.WithHint("Could not generate the consent session.")
 
+	// ErrRequestFormTooLarge is sent when the parameters of a request are too large to be stored.
+	ErrRequestFormTooLarge = oauthelia2.ErrInvalidRequest.WithHint("The request parameters are too large.")
+
 	// ErrConsentCouldNotSave is sent when the Consent Session couldn't be saved to the database.
 	ErrConsentCouldNotSave = oauthelia2.ErrServerError.WithHint("Could not save the consent session.")
 

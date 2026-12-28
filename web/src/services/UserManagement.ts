@@ -7,6 +7,7 @@ import { withAdminElevation } from "@services/AdminSessionElevation";
 import {
     AdminChangePasswordRestSubPath,
     AdminSendResetPasswordEmailRestSubPath,
+    AdminSignOutRestSubPath,
     AdminUserAttributeMetadataPath,
     AdminUserRestPath,
 } from "@services/Api";
@@ -79,6 +80,14 @@ export async function postChangePasswordForUserLogoutEverywhere(username: string
         PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`, {
             logout_everywhere: true,
             password,
+        }),
+    );
+}
+
+export async function postSignOutUser(username: string, everywhere: boolean): Promise<WarningResult> {
+    return withAdminElevation(() =>
+        PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminSignOutRestSubPath}`, {
+            logout_everywhere: everywhere,
         }),
     );
 }

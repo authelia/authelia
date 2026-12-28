@@ -51,6 +51,7 @@ const secondFactorElevation: UserSessionElevation = {
     expires: 0,
     factor_knowledge: true,
     require_second_factor: true,
+    require_second_factor_sessions: false,
     skip_second_factor: false,
 };
 

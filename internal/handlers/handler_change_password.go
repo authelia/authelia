@@ -12,6 +12,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
@@ -122,26 +123,14 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		return
 	}
 
-	complete := handleChangePasswordLogout(ctx, username, userSession.PublicID, requestBody.LogoutEverywhere)
+	complete := logoutOtherSessions(ctx, username, userSession.PublicID, logoutTriggerPasswordChange, oidc.NewLogoutScope(oidc.LogoutEventPasswordChange, oidc.LogoutFacts{Everywhere: requestBody.LogoutEverywhere}))
 
 	handleChangePasswordNotify(ctx, username)
 
-	if requestBody.LogoutEverywhere && !complete {
+	if !complete {
 		ctx.SetStatusCode(http.StatusMultiStatus)
 		ctx.SetJSONWarning(messageIncompletePasswordChangeLogout)
 	}
-}
-
-func handleChangePasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string, everywhere bool) (complete bool) {
-	complete = destroyOtherSessions(ctx, username, publicID)
-
-	complete = oidcLogoutOtherSessions(ctx, username, publicID) && complete
-
-	if everywhere {
-		complete = oidcLogoutRevokeUser(ctx, username) && complete
-	}
-
-	return complete
 }
 
 func handleChangePasswordNotify(ctx *middlewares.AutheliaCtx, username string) {
@@ -192,18 +181,6 @@ func handleChangePasswordNotify(ctx *middlewares.AutheliaCtx, username string) {
 
 		return
 	}
-}
-
-func destroyOtherSessions(ctx *middlewares.AutheliaCtx, username, pid string) (ok bool) {
-	if err := ctx.Providers.Session.DestroyByUsername(ctx, username, pid); err != nil {
-		ctx.GetLogger().WithError(err).
-			WithFields(map[string]any{"username": username}).
-			Error("User has changed their password but some of their other sessions could not be destroyed")
-
-		return false
-	}
-
-	return true
 }
 
 func handleChangePasswordSession(ctx *middlewares.AutheliaCtx, provider session.Strategy, userSession *session.UserSession, username string) (ok bool) {

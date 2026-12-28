@@ -23,17 +23,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-func newTestAutheliaCtx(remoteIP string) *AutheliaCtx {
-	var (
-		reqCtx fasthttp.RequestCtx
-		req    fasthttp.Request
-	)
-
-	reqCtx.Init(&req, &net.TCPAddr{IP: net.ParseIP(remoteIP), Port: 12345}, nil)
-
-	return NewAutheliaCtx(&reqCtx, schema.Configuration{}, NewProvidersBasic())
-}
-
 func TestNewRateLimitBucketsConfig(t *testing.T) {
 	testCases := []struct {
 		name             string
@@ -1360,4 +1349,56 @@ func TestRateLimiterGarbageCollectionDoesNotResetLimits(t *testing.T) {
 	handler(ctx)
 
 	assert.Equal(t, fasthttp.StatusTooManyRequests, ctx.Response.StatusCode())
+}
+
+func TestRateLimiterMiddlewareDeferred(t *testing.T) {
+	limiter := NewRateLimiter(WithRateLimitBuckets(RateLimitBucketConfig{Period: time.Minute, Requests: 1}))
+
+	run := func(limiter *RateLimiter, ip string, reserve bool) (called bool, retryAfter time.Duration) {
+		limiter.MiddlewareDeferred()(func(ctx *AutheliaCtx) {
+			called = true
+
+			if reserve {
+				retryAfter = ctx.RateLimitReserve()
+			}
+		})(newTestAutheliaCtx(ip))
+
+		return called, retryAfter
+	}
+
+	for _, reserve := range []bool{false, false, true} {
+		called, retryAfter := run(limiter, "192.168.1.1", reserve)
+
+		assert.True(t, called)
+		assert.Zero(t, retryAfter)
+	}
+
+	called, retryAfter := run(limiter, "192.168.1.1", true)
+
+	assert.True(t, called)
+	assert.Greater(t, retryAfter, time.Duration(0))
+
+	_, retryAfter = run(limiter, "192.168.1.2", true)
+
+	assert.Zero(t, retryAfter)
+
+	disabled := NewRateLimiter(WithRateLimitConfig(schema.ServerEndpointRateLimit{Enable: false}))
+
+	for range 3 {
+		called, retryAfter = run(disabled, "192.168.1.1", true)
+
+		assert.True(t, called)
+		assert.Zero(t, retryAfter)
+	}
+}
+
+func newTestAutheliaCtx(remoteIP string) *AutheliaCtx {
+	var (
+		reqCtx fasthttp.RequestCtx
+		req    fasthttp.Request
+	)
+
+	reqCtx.Init(&req, &net.TCPAddr{IP: net.ParseIP(remoteIP), Port: 12345}, nil)
+
+	return NewAutheliaCtx(&reqCtx, schema.Configuration{}, NewProvidersBasic())
 }

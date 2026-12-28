@@ -215,6 +215,11 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 		return
 	}
 
+	// DEFAULT MISS ASVS v5.0.0-10.4.6: a confidential client is only warned about unless 'enforce_pkce' is 'always'.
+	if !oidc.RequesterMitigatesCodeInjection(requester) {
+		ctx.GetLogger().Warnf(logFmtWarnAuthorizationCodeInjection, requester.GetID(), clientID)
+	}
+
 	if err = oidcSessionIDConfirm(ctx, sid, &userSession); err != nil {
 		oidcSessionIDAuthorizeError(ctx, rw, requester, err, fmt.Sprintf("Authorization Response for Request with id '%s' on client with id '%s' using policy '%s' could not be returned", requester.GetID(), clientID, policy.Name), "confirming the user session", "Could not confirm the user session.")
 
@@ -278,7 +283,7 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 		return
 	}
 
-	r.Body = http.MaxBytesReader(rw, r.Body, 10<<20)
+	r.Body = http.MaxBytesReader(rw, r.Body, oauth2RequestBodyMaxBytes)
 
 	if requester, err = ctx.Providers.OpenIDConnect.NewAuthorizeRequest(ctx, r); requester == nil {
 		requester = oauthelia2.NewAuthorizeRequest()
@@ -326,10 +331,14 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 		}
 	}
 
+	if handleOAuth2AuthorizationRateLimit(ctx, client, rw, requester) {
+		return
+	}
+
 	if consent, err = handleOAuth2NewUnboundConsentSession(ctx, uuid.Nil, requester, prefixPAR); err != nil {
 		ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), clientID, client.GetConsentPolicy(), "generating", err)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotGenerate)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, handleOAuth2ConsentGenerateError(err))
 
 		return
 	}
