@@ -11,14 +11,14 @@ import (
 	"crypto/x509"
 	"hash"
 	"html/template"
+	"log/slog"
 	"net"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/hashicorp/go-retryablehttp"
+	"github.com/go-resilient/resilient"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 	"authelia.com/provider/oauth2/clock"
@@ -232,7 +232,7 @@ type Config struct {
 	AllowedPrompts      []string
 	RefreshTokenScopes  []string
 
-	HTTPClient     *retryablehttp.Client
+	HTTPClient     *resilient.Client
 	MessageCatalog i18n.MessageCatalog
 
 	Templates *templates.Provider
@@ -538,6 +538,7 @@ func (c *Config) LoadHandlers(store *Store) {
 				IDTokenStrategy: c.Strategy.OpenID,
 			},
 			OpenIDConnectRequestValidator: validator,
+			AuthorizeCodeStrategy:         c.Strategy.Core,
 			OpenIDConnectRequestStorage:   store,
 			Config:                        c,
 		},
@@ -970,42 +971,55 @@ func (c *Config) GetTokenEntropy(ctx context.Context) (entropy int) {
 	return c.TokenEntropy
 }
 
-// GetGlobalSecret returns the global secret.
-func (c *Config) GetGlobalSecret(ctx context.Context) (secret []byte, err error) {
-	return c.GlobalSecret, nil
+// GetGlobalSecretKey returns the global secret as a key without an identifier or an algorithm, as the strategy which
+// signs the opaque tokens uses neither. There is no key for a specific algorithm.
+func (c *Config) GetGlobalSecretKey(ctx context.Context, algorithm string) (key *oauthelia2.HMACKey, err error) {
+	if algorithm != "" || len(c.GlobalSecret) == 0 {
+		return nil, nil
+	}
+
+	return &oauthelia2.HMACKey{Secret: c.GlobalSecret}, nil
 }
 
-// GetRotatedGlobalSecrets returns the rotated global secrets.
-func (c *Config) GetRotatedGlobalSecrets(ctx context.Context) (secrets [][]byte, err error) {
-	return c.RotatedGlobalSecrets, nil
+// GetGlobalSecretKeyByID returns no key as the global secrets have no identifiers.
+func (c *Config) GetGlobalSecretKeyByID(ctx context.Context, id string) (key *oauthelia2.HMACKey, err error) {
+	return nil, nil
+}
+
+// GetRotatedGlobalSecretKeys returns the rotated global secrets as keys, which are only used to verify.
+func (c *Config) GetRotatedGlobalSecretKeys(ctx context.Context) (keys []oauthelia2.HMACKey, err error) {
+	for _, secret := range c.RotatedGlobalSecrets {
+		keys = append(keys, oauthelia2.HMACKey{Secret: secret})
+	}
+
+	return keys, nil
+}
+
+// GetHMACAlgorithm returns an empty string as the opaque tokens are signed with the hash function of GetHMACHasher.
+func (c *Config) GetHMACAlgorithm(ctx context.Context) (algorithm string) {
+	return ""
 }
 
 // NewHTTPClient returns the client used for the requests this provider makes to other parties, such as delivering
 // Logout Tokens to a client's 'backchannel_logout_uri', which trusts the given certificate pool. A nil pool trusts the
 // system certificate pool. Requests are logged to the Authelia logger, and are retried a bounded number of times with a
 // short backoff so a retried request completes within the timeouts of the requests the provider makes.
-func NewHTTPClient(pool *x509.CertPool) (client *retryablehttp.Client) {
-	client = retryablehttp.NewClient()
-
-	client.Logger = logging.NewLeveledLogger()
-	client.RetryMax = httpClientRetryMax
-	client.RetryWaitMin = httpClientRetryWaitMin
-	client.RetryWaitMax = httpClientRetryWaitMax
-
-	if transport, ok := client.HTTPClient.Transport.(*http.Transport); ok {
-		transport.TLSClientConfig = &tls.Config{
+func NewHTTPClient(pool *x509.CertPool) (client *resilient.Client) {
+	return resilient.New(
+		resilient.WithLogger(slog.New(logging.NewLeveledHandler())),
+		resilient.WithRetryMax(httpClientRetryMax),
+		resilient.WithRetryWait(httpClientRetryWaitMin, httpClientRetryWaitMax),
+		resilient.WithTLSClientConfig(&tls.Config{
 			RootCAs:    pool,
 			MinVersion: tls.VersionTLS12,
-		}
-	}
-
-	return client
+		}),
+	)
 }
 
 // GetHTTPClient returns the HTTP client provider.
-func (c *Config) GetHTTPClient(ctx context.Context) (client *retryablehttp.Client) {
+func (c *Config) GetHTTPClient(ctx context.Context) (client *resilient.Client) {
 	if c.HTTPClient == nil {
-		c.HTTPClient = retryablehttp.NewClient()
+		c.HTTPClient = resilient.New(resilient.WithAttemptTimeout(oauthelia2.DefaultFetchAttemptTimeout))
 	}
 
 	return c.HTTPClient
@@ -1698,13 +1712,18 @@ func (c *Config) GetRFC7591ClientRegistrationEndpointURL(ctx context.Context) (e
 	return ""
 }
 
-// GetRFC7591ClientRegistrationGlobalSecret returns no secret as no RFC 7591 registration endpoint is served.
-func (c *Config) GetRFC7591ClientRegistrationGlobalSecret(ctx context.Context) (secret []byte, err error) {
+// GetRFC7591ClientRegistrationGlobalSecretKey returns no key as no RFC 7591 registration endpoint is served.
+func (c *Config) GetRFC7591ClientRegistrationGlobalSecretKey(ctx context.Context, algorithm string) (key *oauthelia2.HMACKey, err error) {
 	return nil, nil
 }
 
-// GetRFC7591ClientRegistrationRotatedGlobalSecrets returns no secrets as no RFC 7591 registration endpoint is served.
-func (c *Config) GetRFC7591ClientRegistrationRotatedGlobalSecrets(ctx context.Context) (secrets [][]byte, err error) {
+// GetRFC7591ClientRegistrationGlobalSecretKeyByID returns no key as no RFC 7591 registration endpoint is served.
+func (c *Config) GetRFC7591ClientRegistrationGlobalSecretKeyByID(ctx context.Context, id string) (key *oauthelia2.HMACKey, err error) {
+	return nil, nil
+}
+
+// GetRFC7591ClientRegistrationRotatedGlobalSecretKeys returns no keys as no RFC 7591 registration endpoint is served.
+func (c *Config) GetRFC7591ClientRegistrationRotatedGlobalSecretKeys(ctx context.Context) (keys []oauthelia2.HMACKey, err error) {
 	return nil, nil
 }
 
@@ -1910,6 +1929,17 @@ func (c *Config) GetBackChannelAuthenticationEndpointBindingHandlers(ctx context
 // supported.
 func (c *Config) GetBackChannelAuthenticationDecisionHandlers(ctx context.Context) (handlers oauthelia2.BackChannelAuthenticationDecisionHandlers) {
 	return nil
+}
+
+// GetPreserveIDTokenNullClaims returns false so that a claim without a value is omitted from an ID Token.
+func (c *Config) GetPreserveIDTokenNullClaims(ctx context.Context) (preserve bool) {
+	return false
+}
+
+// GetPreserveUserinfoNullClaims returns false so that a claim without a value is omitted from a UserInfo Response, as
+// OpenID Connect Core 1.0 Section 5.3.2 describes.
+func (c *Config) GetPreserveUserinfoNullClaims(ctx context.Context) (preserve bool) {
+	return false
 }
 
 // GetContext returns the OpenID Connect 1.0 Context from the given context.

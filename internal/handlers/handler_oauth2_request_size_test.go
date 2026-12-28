@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"net/http"
@@ -38,11 +39,12 @@ func TestOAuth2StoredRequestSize(t *testing.T) {
 		uri     string
 		handler middlewares.AutheliaHandlerFunc
 		values  url.Values
+		limit   int
 		success int
 	}{
-		{"Authorization", testOIDCAuthorizationEndpoint, OAuth2AuthorizationPOST, authorization, http.StatusSeeOther},
-		{"PushedAuthorization", testOIDCPAREndpoint, OAuth2PushedAuthorizationRequest, par, http.StatusCreated},
-		{"DeviceAuthorization", testOIDCDeviceAuthorizationEndpoint, OAuth2DeviceAuthorizationPOST, device, http.StatusOK},
+		{"Authorization", testOIDCAuthorizationEndpoint, OAuth2AuthorizationPOST, authorization, 10 << 10, http.StatusSeeOther},
+		{"PushedAuthorization", testOIDCPAREndpoint, OAuth2PushedAuthorizationRequest, par, oauth2RequestFormMaxBytes, http.StatusCreated},
+		{"DeviceAuthorization", testOIDCDeviceAuthorizationEndpoint, OAuth2DeviceAuthorizationPOST, device, 32 << 10, http.StatusOK},
 	}
 
 	testCases := []struct {
@@ -51,7 +53,7 @@ func TestOAuth2StoredRequestSize(t *testing.T) {
 		size     int
 		expected bool
 	}{
-		{"ShouldStoreLargeForm", "a", oauth2RequestFormMaxBytes, true},
+		{"ShouldStoreLargeForm", "a", 0, true},
 		{"ShouldRefuseLargeBody", "a", oauth2RequestBodyMaxBytes + 1, false},
 		{"ShouldRefuseBodyWithLargeEncodedForm", "<", oauth2RequestBodyMaxBytes / 2, false},
 	}
@@ -89,7 +91,7 @@ func TestOAuth2StoredRequestSize(t *testing.T) {
 				}
 
 				body := endpoint.values.Encode() + "&extra="
-				body += strings.Repeat(tc.have, tc.size-len(body))
+				body += strings.Repeat(tc.have, cmp.Or(tc.size, endpoint.limit)-len(body))
 
 				r := httptest.NewRequest(fasthttp.MethodPost, endpoint.uri, strings.NewReader(body))
 				r.Header.Set(fasthttp.HeaderContentType, "application/x-www-form-urlencoded")

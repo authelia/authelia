@@ -6,13 +6,14 @@ package identity
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/x509"
-	"encoding/json"
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
-	"net/http/httptest"
-	"strconv"
+	"net/url"
 	"testing"
 	"time"
 
@@ -20,186 +21,392 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"authelia.com/client/oauth2"
 	"authelia.com/provider/jose"
 
+	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/session"
 )
 
-func TestProviderResolveShouldSelectTheIDTokenSigningAlg(t *testing.T) {
+func TestOpenIDConnectProviderAuthorizationRequest(t *testing.T) {
 	testCases := []struct {
-		Name       string
-		Configured string
-		Advertised string
-		Disable    bool
-		Expected   string
-		Requests   int
-		Error      string
+		name     string
+		config   func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2)
+		language string
+		expected map[string]string
+		absent   []string
 	}{
-		{Name: "ShouldDefaultToRS256WhenNothingIsAdvertised", Expected: "RS256", Requests: 1},
-		{Name: "ShouldPreferRS256WhenAdvertised", Advertised: `["ES256","RS256"]`, Expected: "RS256", Requests: 1},
-		{Name: "ShouldSelectTheFirstSupportedAdvertisedAlg", Advertised: `["HS256","ES384","PS256"]`, Expected: "ES384", Requests: 1},
-		{Name: "ShouldUseTheConfiguredAlg", Configured: "PS512", Advertised: `["RS256","PS512"]`, Expected: "PS512", Requests: 1},
-		{Name: "ShouldDefaultToRS256WithDiscoveryDisabled", Disable: true, Expected: "RS256"},
 		{
-			Name:       "ShouldRaiseErrorWhenNoAdvertisedAlgIsSupported",
-			Advertised: `["HS256","EdDSA"]`,
-			Requests:   1,
-			Error:      "error resolving provider 'example': error validating the discovery document: the discovery document does not advertise an id token signing algorithm which is supported: the 'id_token_signing_alg_values_supported' values are 'HS256', 'EdDSA'",
+			name:     "ShouldRequestTheConfiguredScopes",
+			expected: map[string]string{"scope": "openid email"},
+			absent:   []string{"response_mode", "ui_locales", "prompt"},
+		},
+		{
+			name:     "ShouldRequestTheChosenLanguage",
+			language: "fr-CA",
+			expected: map[string]string{"ui_locales": "fr-CA"},
+		},
+		{
+			name: "ShouldRequestTheFormPostResponseMode",
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.ResponseMode = ResponseModeFormPost
+			},
+			expected: map[string]string{"response_mode": "form_post"},
+		},
+		{
+			name: "ShouldOmitTheQueryResponseMode",
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.ResponseMode = ResponseModeQuery
+			},
+			absent: []string{"response_mode"},
+		},
+		{
+			name: "ShouldIncludeEachParameterWithAValue",
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.AuthorizationParameters = map[string]string{"prompt": "login select_account", "max_age": "0", "domain_hint": "example.com", "hd": ""}
+			},
+			expected: map[string]string{"prompt": "login select_account", "max_age": "0", "domain_hint": "example.com"},
+			absent:   []string{"hd"},
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			var (
-				server   *httptest.Server
-				requests int
-			)
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+			config := server.config()
 
-			server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/.well-known/openid-configuration" {
-					requests++
-				}
-
-				metadata := ""
-
-				if tc.Advertised != "" {
-					metadata = `,"id_token_signing_alg_values_supported":` + tc.Advertised
-				}
-
-				rw.Header().Set(headerContentType, mimeApplicationJSON)
-
-				_, _ = rw.Write([]byte(`{"issuer":"` + server.URL + `","authorization_endpoint":"` + server.URL + `/authorize","token_endpoint":"` + server.URL + `/token","jwks_uri":"` + server.URL + `/jwks.json"` + metadata + `}`))
-			}))
-
-			defer server.Close()
-
-			config := schema.AuthenticationBackendExternalIdentityProvider{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				IDTokenSignedResponseAlg: tc.Configured,
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-				Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: tc.Disable},
+			if tc.config != nil {
+				tc.config(&config)
 			}
 
-			if tc.Disable {
-				config.Endpoints = schema.AuthenticationBackendExternalIdentityProviderEndpoints{
-					Authorization: server.URL + "/authorize",
-					Token:         server.URL + "/token",
-					JSONWebKeys:   server.URL + "/jwks.json",
-				}
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			request, err := provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI, Language: tc.language})
+			require.NoError(t, err)
+
+			uri, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			query, state := uri.Query(), testRequestState(t, request)
+
+			assert.Equal(t, "/authorize", uri.Path)
+			assert.Len(t, state.State, 43)
+			assert.Len(t, state.Nonce, 43)
+
+			challenge := sha256.Sum256([]byte(state.CodeVerifier))
+
+			for name, value := range map[string]string{
+				"response_type": "code", "client_id": "client", "redirect_uri": testRedirectURI, "state": state.State, "nonce": state.Nonce,
+				"code_challenge_method": "S256", "code_challenge": base64.RawURLEncoding.EncodeToString(challenge[:]),
+			} {
+				assert.Equal(t, value, query.Get(name), name)
 			}
 
-			provider, ok := getOpenIDConnectProvider(NewProviders(&schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{config},
-			}, newTestCertPool(server)))
+			for name, value := range tc.expected {
+				assert.Equal(t, value, query.Get(name), name)
+			}
 
-			require.True(t, ok)
+			for _, name := range tc.absent {
+				assert.False(t, query.Has(name), name)
+			}
+		})
+	}
+}
 
-			err := provider.Resolve(context.Background())
+func TestOpenIDConnectProviderAuthorizationRequestClaims(t *testing.T) {
+	const authTime = `{"id_token":{"auth_time":null}}`
 
-			assert.Equal(t, tc.Requests, requests)
+	testCases := []struct {
+		name           string
+		supported      any
+		parameters     map[string]string
+		reauthenticate bool
+		expected       string
+	}{
+		{name: "ShouldRequestTheTimeWhenSupported", supported: true, expected: authTime},
+		{name: "ShouldRequestTheTimeWithAPrompt", supported: true, parameters: map[string]string{"prompt": "login"}, expected: authTime},
+		{name: "ShouldRequestTheTimeWhenReauthenticating", supported: true, reauthenticate: true, expected: authTime},
+		{name: "ShouldNotRequestTheTimeWhenNotAdvertised"},
+		{name: "ShouldNotRequestTheTimeWhenNotSupported", supported: false},
+		{name: "ShouldUseTheConfiguredClaims", supported: true, parameters: map[string]string{"claims": `{"userinfo":{"email":null}}`}, expected: `{"userinfo":{"email":null}}`},
+		{name: "ShouldNotRequestTheTimeWhenConfiguredEmpty", supported: true, parameters: map[string]string{"claims": ""}},
+		{name: "ShouldRequestTheTimeWithTheAuthenticationContext", supported: true, parameters: map[string]string{"acr_values": "gold"}, expected: authTime},
+	}
 
-			if tc.Error != "" {
-				require.EqualError(t, err, tc.Error)
-				assert.ErrorIs(t, err, ErrDiscoveryNoSupportedAlg)
-				assert.Empty(t, provider.algIDToken, "a provider which failed to resolve must not have an algorithm selected")
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			if tc.supported != nil {
+				server.metadata = map[string]any{"claims_parameter_supported": tc.supported}
+			}
+
+			config := server.config()
+
+			config.AuthorizationParameters = tc.parameters
+
+			request, err := newTestOpenIDConnectProvider(t, server.Server, config).AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI, Reauthenticate: tc.reauthenticate})
+			require.NoError(t, err)
+
+			uri, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			if tc.expected == "" {
+				assert.False(t, uri.Query().Has("claims"))
+			} else {
+				assert.JSONEq(t, tc.expected, uri.Query().Get("claims"))
+			}
+
+			assert.Equal(t, tc.parameters["acr_values"], uri.Query().Get("acr_values"))
+			assert.Equal(t, 1, server.count("/.well-known/openid-configuration"))
+		})
+	}
+}
+
+func TestOpenIDConnectProviderCompleteShouldNotRequireTheRequestedTime(t *testing.T) {
+	old := time.Now().Add(-time.Hour).Unix()
+
+	testCases := []struct {
+		name         string
+		prompt       string
+		ignoresLogin bool
+		have         any
+		expected     time.Time
+		err          error
+	}{
+		{name: "ShouldAcceptWithoutTheTime", prompt: "login"},
+		{name: "ShouldUseTheTime", have: old, expected: time.Unix(old, 0)},
+		{name: "ShouldRejectAProviderWhichShowsItIgnoredThePrompt", prompt: "login", have: old, err: oauth2.ErrAuthenticationTooOld},
+		{name: "ShouldAcceptAProviderWhichMayIgnoreThePrompt", prompt: "login", ignoresLogin: true, have: old, expected: time.Unix(old, 0)},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			server.metadata = map[string]any{"claims_parameter_supported": true}
+			server.claims = map[string]any{"auth_time": tc.have}
+
+			config := server.config()
+
+			config.AuthorizationParameters = map[string]string{"prompt": tc.prompt}
+			config.AllowIgnoredLoginPrompt = tc.ignoresLogin
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			_, completion := server.authorize(t, provider)
+
+			claims, err := provider.Complete(t.Context(), completion)
+
+			if tc.err != nil {
+				assert.Nil(t, claims)
+				require.ErrorIs(t, err, tc.err)
 
 				return
 			}
 
 			require.NoError(t, err)
-			assert.Equal(t, tc.Expected, provider.algIDToken)
+			assert.True(t, tc.expected.Equal(claims.AuthenticatedAt))
 		})
 	}
 }
 
-func TestProviderResolveShouldValidateDiscoveryCapabilities(t *testing.T) {
+func TestOpenIDConnectProviderAuthorizationRequestPushed(t *testing.T) {
 	testCases := []struct {
-		Name         string
-		Metadata     string
-		Alg          string
-		AuthMethod   string
-		ResponseMode string
-		Error        string
+		name        string
+		configured  bool
+		metadata    map[string]any
+		endpoint    bool
+		expected    bool
+		expectedErr error
 	}{
+		{name: "ShouldNotPushWhenItIsOnlySupported", metadata: map[string]any{"pushed_authorization_request_endpoint": "/par"}},
+		{name: "ShouldPushWhenConfigured", configured: true, metadata: map[string]any{"pushed_authorization_request_endpoint": "/par"}, expected: true},
+		{name: "ShouldPushWhenTheProviderRequiresIt", metadata: map[string]any{"pushed_authorization_request_endpoint": "/par", "require_pushed_authorization_requests": true}, expected: true},
+		{name: "ShouldPreferTheConfiguredEndpoint", configured: true, endpoint: true, metadata: map[string]any{"pushed_authorization_request_endpoint": "/other"}, expected: true},
+		{name: "ShouldRaiseErrorWithoutAnEndpoint", configured: true, expectedErr: oauth2.ErrEndpointMissing},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			server.metadata = tc.metadata
+
+			if path, ok := tc.metadata["pushed_authorization_request_endpoint"].(string); ok {
+				server.metadata["pushed_authorization_request_endpoint"] = server.URL + path
+			}
+
+			config := server.config()
+
+			config.RequirePushedAuthorizationRequests = tc.configured
+
+			if tc.endpoint {
+				config.Endpoints.PushedAuthorizationRequest = server.URL + "/par"
+			}
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			request, err := provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI})
+
+			if tc.expectedErr != nil {
+				assert.Nil(t, request)
+				require.ErrorIs(t, err, tc.expectedErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			uri, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			if !tc.expected {
+				assert.Zero(t, server.count("/par"))
+				assert.False(t, uri.Query().Has("request_uri"))
+
+				return
+			}
+
+			assert.Equal(t, url.Values{"client_id": {"client"}, "request_uri": {"urn:ietf:params:oauth:request_uri:abc"}}, uri.Query())
+			assert.Equal(t, 1, server.count("/par"))
+			assert.Equal(t, testRequestState(t, request).State, server.form("/par").Get("state"))
+			assert.NotEmpty(t, server.header("/par").Get(headerAuthorization))
+		})
+	}
+}
+
+func TestOpenIDConnectProviderAuthorizationRequestPushedShouldRaiseErrors(t *testing.T) {
+	testCases := []struct {
+		name     string
+		status   int
+		body     string
+		expected []string
+	}{
+		{"ShouldDescribeAnErrorResponse", http.StatusBadRequest, `{"error":"invalid_request","error_description":"missing\na parameter"}`, []string{"400", "invalid_request", "missinga parameter"}},
+		{"ShouldDescribeAnotherResponse", http.StatusForbidden, `<html>forbidden</html>`, []string{"403"}},
+		{"ShouldRejectAnAbsentRequestURI", http.StatusCreated, `{"expires_in":60}`, []string{"request_uri"}},
+		{"ShouldRejectADuplicateRequestURI", http.StatusCreated, `{"request_uri":"urn:a","request_uri":"urn:b"}`, []string{"response is invalid"}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			server.metadata = map[string]any{"pushed_authorization_request_endpoint": server.URL + "/par", "require_pushed_authorization_requests": true}
+			server.par = respond(tc.status, mimeApplicationJSON, tc.body)
+
+			request, err := newTestOpenIDConnectProvider(t, server.Server, server.config()).AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI})
+
+			assert.Nil(t, request)
+			require.ErrorContains(t, err, "error constructing the authorization request for provider 'example': ")
+
+			for _, expected := range tc.expected {
+				assert.ErrorContains(t, err, expected)
+			}
+
+			assert.NotContains(t, err.Error(), "html")
+			assert.Equal(t, 1, server.count("/par"))
+		})
+	}
+}
+
+func TestOpenIDConnectProviderDiscovery(t *testing.T) {
+	testCases := []struct {
+		name     string
+		metadata map[string]any
+		config   func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2)
+		expected error
+	}{
+		{name: "ShouldAcceptOmittedCapabilities"},
+		{name: "ShouldRejectUndeclaredChallengeMethods", metadata: map[string]any{"code_challenge_methods_supported": nil}, expected: oauth2.ErrMetadataUnsupported},
 		{
-			Name:       "ShouldAcceptOmittedCapabilities",
-			Alg:        "ES256",
-			AuthMethod: "client_secret_post",
+			name:     "ShouldAcceptUndeclaredChallengeMethodsWhenAllowed",
+			metadata: map[string]any{"code_challenge_methods_supported": nil},
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.AllowUndeclaredPKCE = true
+			},
 		},
 		{
-			Name:         "ShouldAcceptAdvertisedCapabilities",
-			Metadata:     `,"id_token_signing_alg_values_supported":["RS256","ES256"],"code_challenge_methods_supported":["plain","S256"],"token_endpoint_auth_methods_supported":["client_secret_basic","client_secret_post"],"response_modes_supported":["query","form_post"]`,
-			Alg:          "ES256",
-			AuthMethod:   "client_secret_post",
-			ResponseMode: "form_post",
+			name:     "ShouldRejectAnUnadvertisedChallengeMethodWhenUndeclaredAllowed",
+			metadata: map[string]any{"code_challenge_methods_supported": []string{"plain"}},
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.AllowUndeclaredPKCE = true
+			},
+			expected: oauth2.ErrMetadataUnsupported,
 		},
 		{
-			Name:     "ShouldRaiseErrorOnUnadvertisedAlg",
-			Metadata: `,"id_token_signing_alg_values_supported":["RS256"]`,
-			Alg:      "ES256",
-			Error:    "error resolving provider 'example': error validating the discovery document: the discovery document does not advertise support for the configured value: the value 'ES256' is not included in the 'id_token_signing_alg_values_supported' values 'RS256'",
+			name: "ShouldAcceptAdvertisedCapabilities",
+			metadata: map[string]any{
+				"id_token_signing_alg_values_supported": []string{"RS256", "ES256"}, "code_challenge_methods_supported": []string{"plain", "S256"},
+				"token_endpoint_auth_methods_supported": []string{"client_secret_basic"}, "response_modes_supported": []string{"query", "form_post"},
+				"userinfo_signing_alg_values_supported": []string{"ES256"},
+			},
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.IDTokenSignedResponseAlg, config.UserInfoSignedResponseAlg, config.ResponseMode = "ES256", "ES256", ResponseModeFormPost
+			},
+		},
+		{name: "ShouldRejectAnotherIssuer", metadata: map[string]any{"issuer": "https://elsewhere.example.com"}, expected: oauth2.ErrIssuerMismatch},
+		{name: "ShouldRejectAnAbsentAuthorizationEndpoint", metadata: map[string]any{"authorization_endpoint": nil}, expected: oauth2.ErrEndpointMissing},
+		{name: "ShouldRejectAnAbsentTokenEndpoint", metadata: map[string]any{"token_endpoint": nil}, expected: oauth2.ErrEndpointMissing},
+		{name: "ShouldRejectAnInsecureAuthorizationEndpoint", metadata: map[string]any{"authorization_endpoint": "http://op.example.com/authorize"}, expected: oauth2.ErrURLInsecure},
+		{name: "ShouldRejectAnInsecureTokenEndpoint", metadata: map[string]any{"token_endpoint": "http://op.example.com/token"}, expected: oauth2.ErrURLInsecure}, //nolint:gosec // This is a URL, not a credential.
+		{name: "ShouldRejectAnInsecureUserInfoEndpoint", metadata: map[string]any{"userinfo_endpoint": "http://op.example.com/userinfo"}, expected: oauth2.ErrURLInsecure},
+		{name: "ShouldRejectAnInsecureJWKSURI", metadata: map[string]any{"jwks_uri": "http://op.example.com/jwks.json"}, expected: oauth2.ErrURLInsecure},
+		{name: "ShouldRejectAnUnadvertisedChallengeMethod", metadata: map[string]any{"code_challenge_methods_supported": []string{"plain"}}, expected: oauth2.ErrMetadataUnsupported},
+		{name: "ShouldRejectAnUnadvertisedAuthMethod", metadata: map[string]any{"token_endpoint_auth_methods_supported": []string{"private_key_jwt"}}, expected: oauth2.ErrMetadataUnsupported},
+		{name: "ShouldRejectUnsupportedAlgs", metadata: map[string]any{"id_token_signing_alg_values_supported": []string{"HS256", "EdDSA"}}, expected: oauth2.ErrMetadataUnsupported},
+		{
+			name:     "ShouldRejectAnUnadvertisedAlg",
+			metadata: map[string]any{"id_token_signing_alg_values_supported": []string{"RS256"}},
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.IDTokenSignedResponseAlg = "ES256"
+			},
+			expected: oauth2.ErrMetadataUnsupported,
 		},
 		{
-			Name:     "ShouldRaiseErrorOnUnadvertisedCodeChallengeMethod",
-			Metadata: `,"code_challenge_methods_supported":["plain"]`,
-			Alg:      "RS256",
-			Error:    "error resolving provider 'example': error validating the discovery document: the discovery document does not advertise support for the configured value: the value 'S256' is not included in the 'code_challenge_methods_supported' values 'plain'",
+			name:     "ShouldRejectAnUnadvertisedUserInfoAlg",
+			metadata: map[string]any{"userinfo_signing_alg_values_supported": []string{"RS256"}},
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.UserInfoSignedResponseAlg = "ES256"
+			},
+			expected: oauth2.ErrMetadataUnsupported,
 		},
 		{
-			Name:       "ShouldRaiseErrorOnUnadvertisedTokenEndpointAuthMethod",
-			Metadata:   `,"token_endpoint_auth_methods_supported":["client_secret_basic","private_key_jwt"]`,
-			Alg:        "RS256",
-			AuthMethod: "client_secret_post",
-			Error:      "error resolving provider 'example': error validating the discovery document: the discovery document does not advertise support for the configured value: the value 'client_secret_post' is not included in the 'token_endpoint_auth_methods_supported' values 'client_secret_basic', 'private_key_jwt'",
+			name:     "ShouldRejectAnUnadvertisedResponseMode",
+			metadata: map[string]any{"response_modes_supported": []string{"query"}},
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.ResponseMode = ResponseModeFormPost
+			},
+			expected: oauth2.ErrMetadataUnsupported,
 		},
 		{
-			Name:         "ShouldRaiseErrorOnUnadvertisedFormPostResponseMode",
-			Metadata:     `,"response_modes_supported":["query","fragment"]`,
-			Alg:          "RS256",
-			ResponseMode: "form_post",
-			Error:        "error resolving provider 'example': error validating the discovery document: the discovery document does not advertise support for the configured value: the value 'form_post' is not included in the 'response_modes_supported' values 'query', 'fragment'",
-		},
-		{
-			Name:         "ShouldNotRequireTheQueryResponseModeToBeAdvertised",
-			Metadata:     `,"response_modes_supported":["form_post"]`,
-			Alg:          "RS256",
-			ResponseMode: "query",
+			name:     "ShouldRejectAnUnadvertisedPrompt",
+			metadata: map[string]any{"prompt_values_supported": []string{"none"}},
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.AuthorizationParameters = map[string]string{"prompt": "login"}
+			},
+			expected: oauth2.ErrMetadataUnsupported,
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			var server *httptest.Server
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
 
-			server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-				rw.Header().Set(headerContentType, mimeApplicationJSON)
+			server.metadata = tc.metadata
 
-				_, _ = rw.Write([]byte(`{"issuer":"` + server.URL + `","authorization_endpoint":"` + server.URL + `/authorize","token_endpoint":"` + server.URL + `/token","jwks_uri":"` + server.URL + `/jwks.json"` + tc.Metadata + `}`))
-			}))
+			config := server.config()
 
-			defer server.Close()
+			if tc.config != nil {
+				tc.config(&config)
+			}
 
-			provider, ok := getOpenIDConnectProvider(NewProviders(&schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-					{
-						ID: "example", Name: "Example", Issuer: server.URL,
-						ClientID: "client", ClientSecret: "secret",
-						IDTokenSignedResponseAlg: tc.Alg,
-						TokenEndpointAuthMethod:  tc.AuthMethod,
-						ResponseMode:             tc.ResponseMode,
-						PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-					},
-				},
-			}, newTestCertPool(server)))
+			_, err := newTestOpenIDConnectProvider(t, server.Server, config).AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI})
 
-			require.True(t, ok)
-
-			err := provider.Resolve(context.Background())
-
-			if tc.Error != "" {
-				require.EqualError(t, err, tc.Error)
-				assert.ErrorIs(t, err, ErrDiscoveryUnsupported)
+			if tc.expected != nil {
+				require.ErrorIs(t, err, tc.expected)
 
 				return
 			}
@@ -209,483 +416,856 @@ func TestProviderResolveShouldValidateDiscoveryCapabilities(t *testing.T) {
 	}
 }
 
-func TestProviderAuthorizationResponseIssuerRequired(t *testing.T) {
+func TestOpenIDConnectProviderShouldDiscoverOnFirstUseOnly(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
+
+	const path = "/.well-known/openid-configuration"
+
+	provider := newTestOpenIDConnectProvider(t, server.Server, server.config())
+
+	assert.Zero(t, server.count(path), "a provider which is unavailable must not prevent Authelia from starting")
+
+	server.metadata = map[string]any{"issuer": "https://elsewhere.example.com"}
+
+	_, err := provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI})
+	require.ErrorIs(t, err, oauth2.ErrDiscoveryFailed)
+
+	server.metadata = nil
+
+	for range 3 {
+		_, completion := server.authorize(t, provider)
+
+		_, err = provider.Complete(t.Context(), completion)
+		require.NoError(t, err)
+	}
+
+	assert.Equal(t, 2, server.count(path))
+	assert.Equal(t, 1, server.count("/jwks.json"))
+}
+
+func TestOpenIDConnectProviderShouldUseTheTrustedCertificatePool(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
+	config := server.config()
+
+	provider, err := newOpenIDConnectProvider("example", &config, providerOptions{})
+	require.NoError(t, err)
+
+	_, err = provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI})
+
+	require.ErrorContains(t, err, "certificate")
+}
+
+func TestOpenIDConnectProviderShouldNotDiscoverWhenDisabled(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
+	config := server.config()
+
+	config.Discovery.Disable = true
+	config.AllowUndeclaredPKCE = true
+	config.Endpoints.Authorization = server.URL + "/authorize"
+	config.Endpoints.Token = server.URL + "/token"
+	config.JSONWebKeys = []schema.JWK{{KeyID: "kid1", Use: "sig", Algorithm: "RS256", Key: server.key.Public()}}
+
+	provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+	_, completion := server.authorize(t, provider)
+
+	claims, err := provider.Complete(t.Context(), completion)
+	require.NoError(t, err)
+
+	assert.Equal(t, "abc123", claims.Subject)
+	assert.Zero(t, server.count("/.well-known/openid-configuration"))
+	assert.Zero(t, server.count("/jwks.json"), "the configured keys must be used")
+}
+
+func TestOpenIDConnectProviderCompleteShouldRequireTheIssuer(t *testing.T) {
 	testCases := []struct {
-		Name       string
-		Configured bool
-		Advertised bool
-		Disable    bool
-		Status     int
-		Expected   bool
-		Requests   int
-		Error      string
+		name       string
+		allowed    bool
+		configured bool
+		shared     bool
+		advertised any
+		required   bool
 	}{
-		{Name: "ShouldNotRequireWhenNeitherConfiguredNorAdvertised", Status: http.StatusOK, Requests: 1},
-		{Name: "ShouldRequireWhenAdvertised", Advertised: true, Status: http.StatusOK, Expected: true, Requests: 1},
-		{Name: "ShouldRequireWhenConfigured", Configured: true, Status: http.StatusOK, Expected: true, Requests: 1},
-		{Name: "ShouldRequireWhenConfiguredAndAdvertised", Configured: true, Advertised: true, Status: http.StatusOK, Expected: true, Requests: 1},
-		{Name: "ShouldRequireWhenConfiguredWithDiscoveryDisabled", Configured: true, Disable: true, Status: http.StatusOK, Expected: true},
-		{Name: "ShouldNotRequireWithDiscoveryDisabled", Disable: true, Status: http.StatusOK},
-		{Name: "ShouldRaiseErrorWhenDiscoveryFails", Configured: true, Status: http.StatusNotFound, Requests: 1, Error: "error resolving provider 'example': error discovering the provider: the discovery endpoint returned status code 404"},
+		{name: "ShouldRequireItByDefault", required: true},
+		{name: "ShouldNotRequireItWhenAllowed", allowed: true},
+		{name: "ShouldNotRequireItWhenAllowedAndNotAdvertised", allowed: true, advertised: false},
+		{name: "ShouldRequireItWhenAllowedButConfigured", allowed: true, configured: true, required: true},
+		{name: "ShouldRequireItWhenAllowedButAdvertised", allowed: true, advertised: true, required: true},
+		{name: "ShouldRequireItForTheSharedRedirectURI", shared: true, required: true},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			var (
-				server   *httptest.Server
-				requests int
-			)
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
 
-			server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/.well-known/openid-configuration" {
-					requests++
-				}
+			server.metadata = map[string]any{"authorization_response_iss_parameter_supported": tc.advertised}
 
-				rw.Header().Set(headerContentType, mimeApplicationJSON)
-				rw.WriteHeader(tc.Status)
+			config := server.config()
 
-				_, _ = rw.Write([]byte(`{"issuer":"` + server.URL + `","authorization_endpoint":"` + server.URL + `/authorize","token_endpoint":"` + server.URL + `/token","jwks_uri":"` + server.URL + `/jwks.json","authorization_response_iss_parameter_supported":` + strconv.FormatBool(tc.Advertised) + `}`))
-			}))
+			config.AllowMissingIssuerParameter, config.AuthorizationResponseIssParameterSupported, config.SharedRedirectURI = tc.allowed, tc.configured, tc.shared
 
-			defer server.Close()
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
 
-			config := schema.AuthenticationBackendExternalIdentityProvider{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-				Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: tc.Disable},
+			_, completion := server.authorize(t, provider)
 
-				AuthorizationResponseIssParameterSupported: tc.Configured,
-			}
+			completion.Parameters.Del("iss")
 
-			if tc.Disable {
-				config.Endpoints = schema.AuthenticationBackendExternalIdentityProviderEndpoints{
-					Authorization: server.URL + "/authorize",
-					Token:         server.URL + "/token",
-					JSONWebKeys:   server.URL + "/jwks.json",
-				}
-			}
+			_, err := provider.Complete(t.Context(), completion)
 
-			provider, ok := getOpenIDConnectProvider(NewProviders(&schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{config},
-			}, newTestCertPool(server)))
-
-			require.True(t, ok)
-
-			required, err := provider.AuthorizationResponseIssuerRequired(context.Background())
-
-			if tc.Error != "" {
-				require.EqualError(t, err, tc.Error)
+			if tc.required {
+				require.ErrorIs(t, err, oauth2.ErrIssuerMissing)
+				assert.Zero(t, server.count("/token"))
 			} else {
 				require.NoError(t, err)
 			}
 
-			assert.Equal(t, tc.Expected, required)
-			assert.Equal(t, tc.Requests, requests)
+			_, completion = server.authorize(t, provider)
+
+			completion.Parameters.Set("iss", server.URL)
+
+			_, err = provider.Complete(t.Context(), completion)
+			require.NoError(t, err)
 		})
 	}
 }
 
-//nolint:gosec // Test Credentials.
-func TestNewProviders(t *testing.T) {
-	testCases := []struct {
-		Name   string
-		Have   *schema.AuthenticationBackendExternalIdentity
-		Assert func(t *testing.T, providers *Providers)
-	}{
-		{
-			Name: "ShouldBuildProviderWithDiscoveryDisabled",
-			Have: &schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-					{
-						ID: "example", Name: "Example", Issuer: "https://op.example.com",
-						ClientID: "client", ClientSecret: "secret",
-						Scopes:                   []string{"openid", "email"},
-						TokenEndpointAuthMethod:  "client_secret_basic",
-						IDTokenSignedResponseAlg: "RS256",
-						PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-						Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: true},
-						Endpoints: schema.AuthenticationBackendExternalIdentityProviderEndpoints{
-							Authorization: "https://op.example.com/authorize",
-							Token:         "https://op.example.com/token",
-							JSONWebKeys:   "https://op.example.com/jwks.json",
-						},
-					},
-				},
-			},
-			Assert: func(t *testing.T, providers *Providers) {
-				provider, ok := getOpenIDConnectProvider(providers)
+func TestOpenIDConnectProviderCompleteShouldAuthenticateTheClient(t *testing.T) {
+	for _, method := range []string{"client_secret_basic", "client_secret_post", "none"} {
+		t.Run(method, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+			config := server.config()
 
-				require.True(t, ok)
-				assert.Equal(t, "Example", provider.Name())
-				assert.Equal(t, "https://op.example.com/authorize", provider.AuthorizationEndpoint())
-				assert.Len(t, providers.All(), 1)
+			config.TokenEndpointAuthMethod = method
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			request, completion := server.authorize(t, provider)
+
+			_, err := provider.Complete(t.Context(), completion)
+			require.NoError(t, err)
+
+			form := server.form("/token")
+
+			username, password, basic := (&http.Request{Header: server.header("/token")}).BasicAuth()
+
+			assert.Equal(t, method == "client_secret_basic", basic)
+
+			if basic {
+				assert.Equal(t, []string{"client", "secret"}, []string{username, password})
+			} else {
+				assert.Equal(t, "client", form.Get("client_id"))
+			}
+
+			assert.Equal(t, method == "client_secret_post", form.Get("client_secret") == "secret")
+			assert.Equal(t, "authorization_code", form.Get("grant_type"))
+			assert.Equal(t, "the-code", form.Get("code"))
+			assert.Equal(t, testRedirectURI, form.Get("redirect_uri"))
+			assert.Equal(t, testRequestState(t, request).CodeVerifier, form.Get("code_verifier"))
+		})
+	}
+}
+
+func TestOpenIDConnectProviderCompleteShouldAuthenticateTheClientWithAPrivateKey(t *testing.T) {
+	keyRSA, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	keyECDSA, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name string
+		have schema.AuthenticationBackendIdentityProvidersClientOAuth2SigningKey
+	}{
+		{"ShouldUseAnRSAKey", schema.AuthenticationBackendIdentityProvidersClientOAuth2SigningKey{KeyID: "abc", Algorithm: "PS256", Key: keyRSA}},
+		{"ShouldUseAnECDSAKey", schema.AuthenticationBackendIdentityProvidersClientOAuth2SigningKey{KeyID: "def", Algorithm: "ES256", Key: keyECDSA}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+			config := server.config()
+
+			config.ClientSecret = ""
+			config.TokenEndpointAuthMethod = "private_key_jwt"
+			config.TokenEndpointAuthSigningKey = tc.have
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			_, completion := server.authorize(t, provider)
+
+			_, err := provider.Complete(t.Context(), completion)
+			require.NoError(t, err)
+
+			form := server.form("/token")
+
+			assert.Empty(t, server.header("/token").Get("Authorization"))
+			assert.Empty(t, form.Get("client_secret"))
+			assert.Equal(t, "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", form.Get("client_assertion_type"))
+
+			claims := jwt.MapClaims{}
+
+			token, err := jwt.ParseWithClaims(form.Get("client_assertion"), claims, func(_ *jwt.Token) (any, error) {
+				return tc.have.Key.Public(), nil
+			}, jwt.WithValidMethods([]string{tc.have.Algorithm}), jwt.WithIssuer("client"), jwt.WithSubject("client"), jwt.WithAudience(server.URL), jwt.WithExpirationRequired())
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.have.KeyID, token.Header["kid"])
+			assert.NotEmpty(t, claims["jti"])
+		})
+	}
+}
+
+func TestOpenIDConnectProviderShouldRejectAPrivateKeyWhichCanNotBeUsed(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+
+	config := newTestOpenIDConnectServer(t).config()
+
+	config.TokenEndpointAuthMethod = "private_key_jwt"
+	config.TokenEndpointAuthSigningKey = schema.AuthenticationBackendIdentityProvidersClientOAuth2SigningKey{Algorithm: "ES256", Key: key}
+
+	provider, err := newOpenIDConnectProvider("example", &config, providerOptions{})
+	require.ErrorIs(t, err, oauth2.ErrConfigInvalid)
+	assert.ErrorContains(t, err, "error configuring provider 'example'")
+	assert.Nil(t, provider)
+}
+
+func TestOpenIDConnectProviderCompleteShouldRequireTheAuthenticationContext(t *testing.T) {
+	testCases := []struct {
+		name string
+		have string
+		acr  any
+		err  error
+	}{
+		{"ShouldNotRequireAnyByDefault", "", nil, nil},
+		{"ShouldNotRequireAnyWhenNoneAreRequested", "", "urn:example:bronze", nil},
+		{"ShouldAcceptTheRequestedValue", "urn:example:gold", "urn:example:gold", nil},
+		{"ShouldAcceptAnyOfTheRequestedValues", "urn:example:gold urn:example:silver", "urn:example:silver", nil},
+		{"ShouldRejectAnotherValue", "urn:example:gold", "urn:example:bronze", oauth2.ErrACRUnmet},
+		{"ShouldRejectAnAbsentValue", "urn:example:gold", nil, oauth2.ErrACRUnmet},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			server.claims = map[string]any{"acr": tc.acr}
+
+			config := server.config()
+
+			config.AuthorizationParameters = map[string]string{"acr_values": tc.have}
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			request, completion := server.authorize(t, provider)
+
+			uri, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.have, uri.Query().Get("acr_values"))
+
+			claims, err := provider.Complete(t.Context(), completion)
+
+			if tc.err != nil {
+				assert.Nil(t, claims)
+				require.ErrorIs(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, "abc123", claims.Subject)
+		})
+	}
+}
+
+func TestOpenIDConnectProviderCompleteIDToken(t *testing.T) {
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	hash := sha256.Sum256([]byte("at"))
+
+	now := time.Now()
+
+	testCases := []struct {
+		name   string
+		claims map[string]any
+		sign   func(t *testing.T, server *testOpenIDConnectServer) func(claims jwt.MapClaims) string
+		err    error
+	}{
+		{name: "ShouldAcceptAValidToken"},
+		{name: "ShouldAcceptATokenWithinTheLeeway", claims: map[string]any{"exp": now.Add(-time.Second * 30).Unix(), "iat": now.Add(time.Second * 30).Unix()}},
+		{name: "ShouldAcceptAMatchingAccessTokenHash", claims: map[string]any{"at_hash": base64.RawURLEncoding.EncodeToString(hash[:16])}},
+		{name: "ShouldRejectAnotherAccessTokenHash", claims: map[string]any{"at_hash": "other"}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnotherIssuer", claims: map[string]any{"iss": "https://evil.example.org"}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnAbsentIssuer", claims: map[string]any{"iss": nil}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnotherAudience", claims: map[string]any{"aud": "other"}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnAbsentAudience", claims: map[string]any{"aud": nil}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnUntrustedAudience", claims: map[string]any{"aud": []string{"client", "other"}, "azp": "client"}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnotherNonce", claims: map[string]any{"nonce": "other"}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnAbsentNonce", claims: map[string]any{"nonce": nil}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnExpiredToken", claims: map[string]any{"exp": now.Add(-time.Minute * 5).Unix()}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnAbsentExpiration", claims: map[string]any{"exp": nil}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAFutureIssuedAt", claims: map[string]any{"iat": now.Add(time.Minute * 5).Unix()}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnAbsentSubject", claims: map[string]any{"sub": nil}, err: oauth2.ErrClaimInvalid},
+		{
+			name: "ShouldRejectASignatureByAnotherKey",
+			sign: func(t *testing.T, _ *testOpenIDConnectServer) func(claims jwt.MapClaims) string {
+				return func(claims jwt.MapClaims) string {
+					return signTestToken(t, jwt.SigningMethodRS256, other, "kid1", claims)
+				}
+			},
+			err: oauth2.ErrSignatureInvalid,
+		},
+		{
+			name: "ShouldRejectAnUnknownKey",
+			sign: func(t *testing.T, server *testOpenIDConnectServer) func(claims jwt.MapClaims) string {
+				return func(claims jwt.MapClaims) string {
+					return signTestToken(t, jwt.SigningMethodRS256, server.key, "kid-absent", claims)
+				}
+			},
+			err: oauth2.ErrKeyNotFound,
+		},
+		{
+			name: "ShouldAcceptATokenWithoutAKeyID",
+			sign: func(t *testing.T, server *testOpenIDConnectServer) func(claims jwt.MapClaims) string {
+				return func(claims jwt.MapClaims) string {
+					return signTestToken(t, jwt.SigningMethodRS256, server.key, "", claims)
+				}
 			},
 		},
 		{
-			Name: "ShouldReturnNotOkForUnknownProvider",
-			Have: &schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-					{
-						ID: "example", Name: "Example", Issuer: "https://op.example.com",
-						ClientID: "client", ClientSecret: "secret",
-						IDTokenSignedResponseAlg: "RS256",
-						PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-						Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: true},
-						Endpoints: schema.AuthenticationBackendExternalIdentityProviderEndpoints{
-							Authorization: "https://op.example.com/authorize",
-							Token:         "https://op.example.com/token",
-							JSONWebKeys:   "https://op.example.com/jwks.json",
-						},
-					},
-				},
+			name: "ShouldRejectAnUnsecuredToken",
+			sign: func(t *testing.T, _ *testOpenIDConnectServer) func(claims jwt.MapClaims) string {
+				return func(claims jwt.MapClaims) string {
+					return signTestToken(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, "kid1", claims)
+				}
 			},
-			Assert: func(t *testing.T, providers *Providers) {
-				provider, ok := providers.Get("missing")
-
-				assert.False(t, ok)
-				assert.Nil(t, provider)
+			err: oauth2.ErrSignatureInvalid,
+		},
+		{
+			name: "ShouldRejectATokenSignedWithTheClientSecret",
+			sign: func(t *testing.T, _ *testOpenIDConnectServer) func(claims jwt.MapClaims) string {
+				return func(claims jwt.MapClaims) string {
+					return signTestToken(t, jwt.SigningMethodHS256, []byte("secret"), "kid1", claims)
+				}
 			},
+			err: oauth2.ErrSignatureInvalid,
+		},
+		{
+			name: "ShouldRejectAnAbsentToken",
+			sign: func(_ *testing.T, _ *testOpenIDConnectServer) func(claims jwt.MapClaims) string {
+				return func(_ jwt.MapClaims) string { return "" }
+			},
+			err: oauth2.ErrIDTokenMissing,
 		},
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			providers := NewProviders(tc.Have, nil)
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
 
-			if tc.Assert != nil {
-				tc.Assert(t, providers)
+			server.claims = tc.claims
+
+			if tc.sign != nil {
+				server.sign = tc.sign(t, server)
 			}
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, server.config())
+
+			_, completion := server.authorize(t, provider)
+
+			claims, err := provider.Complete(t.Context(), completion)
+
+			if tc.err != nil {
+				assert.Nil(t, claims)
+				require.ErrorIs(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, server.URL, claims.Issuer)
+			assert.Equal(t, "abc123", claims.Subject)
 		})
 	}
 }
 
-func TestNewProvidersShouldNotPerformDiscoveryDuringConstruction(t *testing.T) {
-	var requests int
+func TestOpenIDConnectProviderCompleteShouldFollowKeyRotation(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
+	provider := newTestOpenIDConnectProvider(t, server.Server, server.config())
 
-	server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		requests++
+	for _, kid := range []string{"a", "b", "c"} {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
 
-		rw.WriteHeader(http.StatusNotFound)
-	}))
-
-	defer server.Close()
-
-	pool := x509.NewCertPool()
-	pool.AddCert(server.Certificate())
-
-	providers := NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-			},
-		},
-	}, pool)
-
-	require.NotNil(t, providers)
-	assert.Equal(t, 0, requests)
-
-	provider, ok := getOpenIDConnectProvider(providers)
-
-	require.True(t, ok)
-	require.EqualError(t, provider.Resolve(context.Background()), "error resolving provider 'example': error discovering the provider: the discovery endpoint returned status code 404")
-
-	assert.NotEqual(t, 0, requests)
-}
-
-func TestProviderResolveShouldCacheTheDiscoveryDocument(t *testing.T) {
-	requests := map[string]int{}
-
-	var server *httptest.Server
-
-	server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		requests[r.URL.Path]++
-
-		rw.Header().Set(headerContentType, mimeApplicationJSON)
-
-		if r.URL.Path == "/jwks.json" {
-			_, _ = rw.Write([]byte(`{"keys":[]}`))
-
-			return
+		server.jwk = jose.JSONWebKey{KeyID: kid, Key: key.Public(), Algorithm: "RS256", Use: "sig"}
+		server.sign = func(claims jwt.MapClaims) string {
+			return signTestToken(t, jwt.SigningMethodRS256, key, kid, claims)
 		}
 
-		_, _ = rw.Write([]byte(`{"issuer":"` + server.URL + `","authorization_endpoint":"` + server.URL + `/authorize","token_endpoint":"` + server.URL + `/token","jwks_uri":"` + server.URL + `/jwks.json"}`))
-	}))
+		_, completion := server.authorize(t, provider)
 
-	defer server.Close()
-
-	providers := NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-			},
-		},
-	}, newTestCertPool(server))
-
-	provider, ok := getOpenIDConnectProvider(providers)
-
-	require.True(t, ok)
-	require.NoError(t, provider.Resolve(context.Background()))
-	require.NoError(t, provider.Resolve(context.Background()))
-
-	assert.Equal(t, 1, requests["/.well-known/openid-configuration"])
-	assert.Equal(t, 1, requests["/jwks.json"], "the keys must be retrieved once discovery has resolved")
-	assert.Equal(t, server.URL+"/authorize", provider.AuthorizationEndpoint())
-	assert.Equal(t, server.URL+"/token", provider.TokenEndpoint())
+		_, err = provider.Complete(t.Context(), completion)
+		require.NoError(t, err)
+	}
 }
 
-func TestNewProvidersShouldUseTheTrustedCertificatePool(t *testing.T) {
-	var server *httptest.Server
-
-	server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		rw.Header().Set(headerContentType, mimeApplicationJSON)
-
-		_, _ = rw.Write([]byte(`{"issuer":"` + server.URL + `","authorization_endpoint":"` + server.URL + `/authorize","token_endpoint":"` + server.URL + `/token","jwks_uri":"` + server.URL + `/jwks.json"}`))
-	}))
-
-	defer server.Close()
-
-	config := &schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-			},
-		},
+func TestOpenIDConnectProviderCompleteAuthenticationMethodsReference(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     any
+		expected []string
+	}{
+		{"ShouldReturnTheValues", []string{"pwd", "otp"}, []string{"pwd", "otp"}},
+		{"ShouldAcceptAString", "pwd", []string{"pwd"}},
+		{"ShouldReturnNothingWhenAbsent", nil, nil},
 	}
 
-	untrusted, ok := getOpenIDConnectProvider(NewProviders(config, nil))
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
 
-	require.True(t, ok)
-	require.ErrorContains(t, untrusted.Resolve(context.Background()), "certificate signed by unknown authority")
+			server.claims = map[string]any{"amr": tc.have}
 
-	pool := x509.NewCertPool()
+			provider := newTestOpenIDConnectProvider(t, server.Server, server.config())
 
-	pool.AddCert(server.Certificate())
+			_, completion := server.authorize(t, provider)
 
-	trusted, ok := getOpenIDConnectProvider(NewProviders(config, pool))
+			claims, err := provider.Complete(t.Context(), completion)
+			require.NoError(t, err)
 
-	require.True(t, ok)
-	require.NoError(t, trusted.Resolve(context.Background()))
-
-	assert.Equal(t, server.URL+"/token", trusted.TokenEndpoint())
+			assert.Equal(t, tc.expected, claims.AuthenticationMethodsReference)
+		})
+	}
 }
 
-func TestProviderShouldFetchTheJSONWebKeySetWithTheTrustedCertificatePool(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
+func TestOpenIDConnectProviderCompleteUserInfo(t *testing.T) {
+	idToken := map[string]any{"preferred_username": "john", "name": "John Smith", "email": "john@example.com", "custom": "id_token"}
 
-	jwks, err := json.Marshal(&jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{KeyID: "kid1", Key: key.Public(), Algorithm: "RS256", Use: "sig"}}})
-	require.NoError(t, err)
-
-	var server *httptest.Server
-
-	server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		rw.Header().Set(headerContentType, mimeApplicationJSON)
-
-		if r.URL.Path == "/jwks.json" {
-			_, _ = rw.Write(jwks)
-
-			return
-		}
-
-		_, _ = rw.Write([]byte(`{"issuer":"` + server.URL + `","authorization_endpoint":"` + server.URL + `/authorize","token_endpoint":"` + server.URL + `/token","jwks_uri":"` + server.URL + `/jwks.json"}`))
-	}))
-
-	defer server.Close()
-
-	now := time.Now()
-
-	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-		"iss": server.URL, "sub": "abc123", "aud": []string{"client"},
-		"exp": now.Add(time.Hour).Unix(), "iat": now.Unix(), "nonce": "the-nonce",
-	})
-
-	token.Header["kid"] = "kid1"
-
-	raw, err := token.SignedString(key)
-	require.NoError(t, err)
-
-	config := &schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-			},
-		},
+	testCases := []struct {
+		name        string
+		status      int
+		contentType string
+		body        string
+		expected    []string
+		err         error
+	}{
+		{name: "ShouldPreferTheUserInfo", status: http.StatusOK, contentType: "application/json; charset=utf-8", body: `{"sub":"abc123","preferred_username":"other","name":"Other","email":"other@example.com","custom":"userinfo"}`, expected: []string{"other", "Other", "other@example.com"}},
+		{name: "ShouldKeepTheIDTokenClaimsItOmitsOrLeavesEmpty", status: http.StatusOK, contentType: mimeApplicationJSON, body: `{"sub":"abc123","name":"Other","email":"","custom":"userinfo"}`, expected: []string{"john", "Other", "john@example.com"}},
+		{name: "ShouldIgnoreClaimsWhichAreNotStrings", status: http.StatusOK, contentType: mimeApplicationJSON, body: `{"sub":"abc123","name":12345,"custom":"userinfo"}`, expected: []string{"john", "John Smith", "john@example.com"}},
+		{name: "ShouldRejectAnotherSubject", status: http.StatusOK, contentType: mimeApplicationJSON, body: `{"sub":"other","name":"Mallory"}`, err: oauth2.ErrUserInfoSubjectMismatch},
+		{name: "ShouldRejectAnAbsentSubject", status: http.StatusOK, contentType: mimeApplicationJSON, body: `{"name":"Mallory"}`, err: oauth2.ErrResponseInvalid},
+		{name: "ShouldRejectADuplicateSubject", status: http.StatusOK, contentType: mimeApplicationJSON, body: `{"sub":"other","sub":"abc123"}`, err: oauth2.ErrResponseInvalid},
+		{name: "ShouldRejectAJWT", status: http.StatusOK, contentType: "application/jwt", body: `eyJhbGciOiJub25lIn0.eyJzdWIiOiJhYmMxMjMifQ.`, err: oauth2.ErrResponseInvalid},
 	}
 
-	untrusted, ok := getOpenIDConnectProvider(NewProviders(config, nil))
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
 
-	require.True(t, ok)
+			server.claims = idToken
+			server.metadata = map[string]any{"userinfo_endpoint": server.URL + "/userinfo"}
+			server.userinfo = respond(tc.status, tc.contentType, tc.body)
 
-	_, err = untrusted.ValidateIDToken(context.Background(), raw, "the-nonce", now)
+			provider := newTestOpenIDConnectProvider(t, server.Server, server.config())
 
-	require.ErrorContains(t, err, "certificate signed by unknown authority")
+			_, completion := server.authorize(t, provider)
 
-	pool := x509.NewCertPool()
+			claims, err := provider.Complete(t.Context(), completion)
 
-	pool.AddCert(server.Certificate())
+			assert.Equal(t, "Bearer at", server.header("/userinfo").Get(headerAuthorization))
 
-	trusted, ok := getOpenIDConnectProvider(NewProviders(config, pool))
+			if tc.err != nil {
+				assert.Nil(t, claims)
+				require.ErrorIs(t, err, tc.err)
 
-	require.True(t, ok)
+				return
+			}
 
-	claims, err := trusted.ValidateIDToken(context.Background(), raw, "the-nonce", now)
-
-	require.NoError(t, err)
-	assert.Equal(t, "abc123", claims.Subject)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, []string{claims.PreferredUsername, claims.Name, claims.Email})
+			assert.Equal(t, "id_token", claims.RawIDToken["custom"])
+			assert.Equal(t, "userinfo", claims.RawUserInfo["custom"])
+		})
+	}
 }
 
-func TestProviderShouldExchangeAndRequestUserInfoWithTheTrustedCertificatePool(t *testing.T) {
-	mux := http.NewServeMux()
+func TestOpenIDConnectProviderCompleteShouldNotRequireAUserInfoEndpoint(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
 
-	mux.HandleFunc("/token", func(rw http.ResponseWriter, r *http.Request) {
-		rw.Header().Set(headerContentType, mimeApplicationJSON)
+	server.claims = map[string]any{"name": "John Smith"}
 
-		_, _ = rw.Write([]byte(`{"access_token":"at","token_type":"Bearer","id_token":"the-id-token"}`))
-	})
+	provider := newTestOpenIDConnectProvider(t, server.Server, server.config())
 
-	mux.HandleFunc("/userinfo", func(rw http.ResponseWriter, r *http.Request) {
-		rw.Header().Set(headerContentType, mimeApplicationJSON)
+	_, completion := server.authorize(t, provider)
 
-		_, _ = rw.Write([]byte(`{"sub":"abc123","name":"John Smith"}`))
-	})
-
-	server := httptest.NewTLSServer(mux)
-
-	defer server.Close()
-
-	config := &schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				TokenEndpointAuthMethod:  "client_secret_basic",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-				Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: true},
-				Endpoints: schema.AuthenticationBackendExternalIdentityProviderEndpoints{
-					Authorization: server.URL + "/authorize",
-					Token:         server.URL + "/token",
-					UserInfo:      server.URL + "/userinfo",
-					JSONWebKeys:   server.URL + "/jwks.json",
-				},
-			},
-		},
-	}
-
-	untrusted, ok := getOpenIDConnectProvider(NewProviders(config, nil))
-
-	require.True(t, ok)
-
-	token, err := untrusted.Exchange(context.Background(), "the-code", "the-verifier", "https://auth.example.com/cb")
-
-	assert.Nil(t, token)
-	require.ErrorContains(t, err, "certificate signed by unknown authority")
-
-	claims := &IdentityClaims{Subject: "abc123", RawIDToken: map[string]any{"name": "ID Token"}}
-
-	require.ErrorContains(t, untrusted.UserInfo(context.Background(), "at", claims), "certificate signed by unknown authority")
-
-	pool := x509.NewCertPool()
-
-	pool.AddCert(server.Certificate())
-
-	trusted, ok := getOpenIDConnectProvider(NewProviders(config, pool))
-
-	require.True(t, ok)
-
-	token, err = trusted.Exchange(context.Background(), "the-code", "the-verifier", "https://auth.example.com/cb")
-
+	claims, err := provider.Complete(t.Context(), completion)
 	require.NoError(t, err)
-	assert.Equal(t, &Token{IDToken: "the-id-token", AccessToken: "at"}, token)
 
-	require.NoError(t, trusted.UserInfo(context.Background(), token.AccessToken, claims))
 	assert.Equal(t, "John Smith", claims.Name)
-	assert.Equal(t, "John Smith", claims.RawUserInfo["name"])
-	assert.Equal(t, "ID Token", claims.RawIDToken["name"])
+	assert.Empty(t, claims.RawUserInfo)
 }
 
-func TestProviderShouldResolveEachRotatedKey(t *testing.T) {
-	keys := make([]*rsa.PrivateKey, 3)
-
-	for i := range keys {
-		var err error
-
-		keys[i], err = rsa.GenerateKey(rand.Reader, 2048)
-		require.NoError(t, err)
+func TestOpenIDConnectProviderCompleteSignedUserInfo(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     jwt.MapClaims
+		allow    bool
+		expected error
+	}{
+		{"ShouldAcceptTheIssuerAndAudience", jwt.MapClaims{"iss": "", "aud": "client", "sub": "abc123"}, false, nil},
+		{"ShouldRejectAnAbsentIssuerAndAudience", jwt.MapClaims{"sub": "abc123"}, false, oauth2.ErrResponseInvalid},
+		{"ShouldRejectAnAbsentAudience", jwt.MapClaims{"iss": "", "sub": "abc123"}, false, oauth2.ErrResponseInvalid},
+		{"ShouldAcceptAnAbsentIssuerAndAudienceWhenAllowed", jwt.MapClaims{"sub": "abc123"}, true, nil},
+		{"ShouldRejectAnotherIssuer", jwt.MapClaims{"iss": "https://evil.example.org", "sub": "abc123"}, true, oauth2.ErrResponseInvalid},
+		{"ShouldRejectAnotherAudience", jwt.MapClaims{"aud": "other", "sub": "abc123"}, true, oauth2.ErrResponseInvalid},
+		{"ShouldRejectAnotherSubject", jwt.MapClaims{"iss": "", "aud": "client", "sub": "other"}, false, oauth2.ErrUserInfoSubjectMismatch},
+		{"ShouldRejectAnExpiredResponse", jwt.MapClaims{"iss": "", "aud": "client", "sub": "abc123", "exp": 1}, false, oauth2.ErrResponseInvalid},
+		{"ShouldRejectAnUnsignedResponse", nil, false, oauth2.ErrResponseInvalid},
 	}
 
-	var (
-		server  *httptest.Server
-		current int
-	)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
 
-	server = httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		rw.Header().Set(headerContentType, mimeApplicationJSON)
+			if value, ok := tc.have["iss"]; ok && value == "" {
+				tc.have["iss"] = server.URL
+			}
 
-		if r.URL.Path == "/jwks.json" {
-			_ = json.NewEncoder(rw).Encode(&jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{KeyID: "kid" + strconv.Itoa(current), Key: keys[current].Public(), Algorithm: "RS256", Use: "sig"}}})
+			server.metadata = map[string]any{"userinfo_endpoint": server.URL + "/userinfo"}
 
-			return
-		}
+			if tc.have == nil {
+				server.userinfo = respond(http.StatusOK, mimeApplicationJSON, `{"sub":"abc123"}`)
+			} else {
+				server.userinfo = respond(http.StatusOK, "application/jwt", signTestToken(t, jwt.SigningMethodRS256, server.key, "kid1", tc.have))
+			}
 
-		_, _ = rw.Write([]byte(`{"issuer":"` + server.URL + `","authorization_endpoint":"` + server.URL + `/authorize","token_endpoint":"` + server.URL + `/token","jwks_uri":"` + server.URL + `/jwks.json"}`))
-	}))
+			config := server.config()
 
-	defer server.Close()
+			config.UserInfoSignedResponseAlg, config.AllowIncompleteUserInfo = "RS256", tc.allow
 
-	provider, ok := getOpenIDConnectProvider(NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: server.URL,
-				ClientID: "client", ClientSecret: "secret",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-			},
-		},
-	}, newTestCertPool(server)))
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
 
-	require.True(t, ok)
+			_, completion := server.authorize(t, provider)
 
+			_, err := provider.Complete(t.Context(), completion)
+
+			if tc.expected != nil {
+				require.ErrorIs(t, err, tc.expected)
+
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestOpenIDConnectProviderShouldUseTheClock(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
+	config := server.config()
 	now := time.Now()
 
-	for current = range keys {
-		token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-			"iss": server.URL, "sub": "abc123", "aud": []string{"client"},
-			"exp": now.Add(time.Hour).Unix(), "iat": now.Unix(), "nonce": "the-nonce",
+	at := func(now time.Time) Provider {
+		provider, err := newOpenIDConnectProvider("example", &config, providerOptions{caCertPool: newTestCertPool(server.Server), clock: clock.NewFixed(now)})
+		require.NoError(t, err)
+
+		return provider
+	}
+
+	_, completion := server.authorize(t, at(now))
+
+	_, err := at(now.Add(time.Hour)).Complete(t.Context(), completion)
+	require.ErrorIs(t, err, oauth2.ErrStateExpired)
+
+	_, err = at(now).Complete(t.Context(), completion)
+	require.NoError(t, err)
+}
+
+func TestOpenIDConnectProviderHandleShouldSurviveStorage(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
+
+	_, completion := server.authorize(t, newTestOpenIDConnectProvider(t, server.Server, server.config()))
+
+	stored, err := (&session.ExternalIdentityFlow{Handle: completion.Handle}).MarshalMsg(nil)
+	require.NoError(t, err)
+
+	flow := session.ExternalIdentityFlow{}
+
+	_, err = flow.UnmarshalMsg(stored)
+	require.NoError(t, err)
+
+	completion.Handle = flow.Handle
+
+	_, err = newTestOpenIDConnectProvider(t, server.Server, server.config()).Complete(t.Context(), completion)
+	require.NoError(t, err)
+}
+
+func TestOpenIDConnectProviderShouldPreloadTheKeys(t *testing.T) {
+	server := newTestOpenIDConnectServer(t)
+	provider := newTestOpenIDConnectProvider(t, server.Server, server.config())
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	_, err := provider.AuthorizationRequest(ctx, AuthorizationRequestOptions{RedirectURI: testRedirectURI})
+	require.NoError(t, err)
+
+	cancel()
+
+	require.Eventually(t, func() bool { return server.count("/jwks.json") == 1 }, time.Second*5, time.Millisecond*5)
+
+	_, completion := server.authorize(t, provider)
+
+	_, err = provider.Complete(t.Context(), completion)
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, server.count("/jwks.json"))
+}
+
+func TestOpenIDConnectProviderAuthorizationRequestReauthenticate(t *testing.T) {
+	testCases := []struct {
+		name           string
+		prompt         string
+		maxAge         string
+		ignoresLogin   bool
+		reauthenticate bool
+		expected       string
+		expectedMaxAge string
+	}{
+		{"ShouldNotAddAPrompt", "", "", false, false, "", ""},
+		{"ShouldUseTheConfiguredPrompt", "select_account", "", false, false, "select_account", ""},
+		{"ShouldUseTheConfiguredMaximumAge", "", "300", false, false, "", "300"},
+		{"ShouldAddLogin", "", "", false, true, "login", "0"},
+		{"ShouldReplaceAPromptWhichDoesNotAuthenticate", "select_account", "", false, true, "login", "0"},
+		{"ShouldReplaceNone", "none", "", false, true, "login", "0"},
+		{"ShouldRetainAPromptWhichDoes", "login consent", "", false, true, "login consent", "0"},
+		{"ShouldReplaceTheConfiguredMaximumAge", "login", "300", false, true, "login", "0"},
+		{"ShouldNotLimitTheAgeWhenThePromptMayBeIgnored", "login", "", true, true, "login", ""},
+		{"ShouldRetainTheConfiguredMaximumAgeWhenThePromptMayBeIgnored", "login", "300", true, true, "login", "300"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+			config := server.config()
+
+			config.AuthorizationParameters = map[string]string{"prompt": tc.prompt, "max_age": tc.maxAge}
+			config.AllowIgnoredLoginPrompt = tc.ignoresLogin
+
+			request, err := newTestOpenIDConnectProvider(t, server.Server, config).AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI, Reauthenticate: tc.reauthenticate})
+			require.NoError(t, err)
+
+			uri, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.expected, uri.Query().Get("prompt"))
+			assert.Equal(t, tc.expectedMaxAge, uri.Query().Get("max_age"))
 		})
-
-		token.Header["kid"] = "kid" + strconv.Itoa(current)
-
-		raw, err := token.SignedString(keys[current])
-		require.NoError(t, err)
-
-		claims, err := provider.ValidateIDToken(context.Background(), raw, "the-nonce", now)
-
-		require.NoError(t, err)
-		assert.Equal(t, "abc123", claims.Subject)
-
-		provider.keys.(interface{ WaitForCache() }).WaitForCache()
 	}
 }
 
-func newTestCertPool(server *httptest.Server) *x509.CertPool {
-	pool := x509.NewCertPool()
+func TestOpenIDConnectProviderCompleteShouldProveTheReauthentication(t *testing.T) {
+	now := time.Now().Unix()
 
-	pool.AddCert(server.Certificate())
+	testCases := []struct {
+		name         string
+		ignoresLogin bool
+		have         any
+		expected     bool
+		err          error
+	}{
+		{"ShouldAcceptANewAuthentication", false, now + 5, true, nil},
+		{"ShouldRejectAnEarlierAuthentication", false, now - 3600, false, oauth2.ErrAuthenticationTooOld},
+		{"ShouldRejectWithoutTheTime", false, nil, false, oauth2.ErrClaimInvalid},
+		{"ShouldAcceptAnEarlierAuthenticationWhenThePromptMayBeIgnored", true, now - 3600, true, nil},
+		{"ShouldAcceptWithoutTheTimeWhenThePromptMayBeIgnored", true, nil, false, nil},
+	}
 
-	return pool
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			server.claims = map[string]any{"auth_time": tc.have}
+
+			config := server.config()
+
+			config.AllowIgnoredLoginPrompt = tc.ignoresLogin
+
+			_, completion := server.authorize(t, newTestOpenIDConnectProvider(t, server.Server, config), func(options *AuthorizationRequestOptions) { options.Reauthenticate = true })
+
+			claims, err := newTestOpenIDConnectProvider(t, server.Server, config).Complete(t.Context(), completion)
+
+			if tc.err != nil {
+				assert.Nil(t, claims)
+				require.ErrorIs(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, !claims.AuthenticatedAt.IsZero())
+		})
+	}
+}
+
+func TestAuthenticatedAt(t *testing.T) {
+	requested := time.Unix(1_000_000, 500_000_000)
+
+	at := func(offset time.Duration) *int64 { return new(requested.Add(offset).Unix()) }
+
+	testCases := []struct {
+		name     string
+		login    bool
+		claim    *int64
+		expected time.Time
+	}{
+		{name: "ShouldBeUnknownWithoutTheClaim"},
+		{name: "ShouldBeUnknownWithoutTheClaimWhenAsked", login: true},
+		{name: "ShouldUseAnEarlierTime", claim: at(-time.Hour), expected: time.Unix(996_400, 0)},
+		{name: "ShouldUseALaterTime", login: true, claim: at(time.Second * 10), expected: time.Unix(1_000_010, 0)},
+		{name: "ShouldUseTheSameSecond", login: true, claim: at(0), expected: time.Unix(1_000_000, 0)},
+		{name: "ShouldUseTheTimeOfAnIgnoredRequest", login: true, claim: at(-time.Hour), expected: time.Unix(996_400, 0)},
+		{name: "ShouldUseTheRequestWhenTheClockOfTheProviderIsBehind", login: true, claim: at(-time.Second * 30), expected: time.Unix(1_000_000, 0)},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := authenticatedAt(oauth2.State{CreatedAt: requested, LoginRequested: tc.login}, tc.claim)
+
+			assert.True(t, tc.expected.Equal(actual), "expected %s but got %s", tc.expected, actual)
+		})
+	}
+}
+
+func TestOpenIDConnectProviderShouldRequireTheIssuerForASharedRedirectURI(t *testing.T) {
+	config := newTestOpenIDConnectServer(t).config()
+
+	config.SharedRedirectURI = true
+	config.AllowMissingIssuerParameter = true
+
+	_, err := newOpenIDConnectProvider("example", &config, providerOptions{})
+	require.ErrorIs(t, err, oauth2.ErrConfigInvalid)
+}
+
+func TestOpenIDConnectProviderCompleteAuthenticatedAt(t *testing.T) {
+	old := time.Now().Add(-time.Hour).Unix()
+
+	testCases := []struct {
+		name     string
+		prompt   string
+		config   func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2)
+		claims   map[string]any
+		expected time.Time
+		err      error
+	}{
+		{name: "ShouldBeUnknownWithoutTheClaim", prompt: "login"},
+		{name: "ShouldReturnTheTimeOfTheProvider", claims: map[string]any{"auth_time": old}, expected: time.Unix(old, 0)},
+		{name: "ShouldReturnTheTimeOfTheProviderWithAnotherPrompt", prompt: "select_account", claims: map[string]any{"auth_time": old}, expected: time.Unix(old, 0)},
+		{
+			name:   "ShouldReturnTheTimeOfTheProviderWhenItMayIgnoreThePrompt",
+			prompt: "login",
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.AllowIgnoredLoginPrompt = true
+			},
+			claims:   map[string]any{"auth_time": old},
+			expected: time.Unix(old, 0),
+		},
+		{
+			name: "ShouldReturnATimeInTheFutureWhenAllowed",
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.AllowInvalidAuthTime = true
+			},
+			claims:   map[string]any{"auth_time": old + 7200},
+			expected: time.Unix(old+7200, 0),
+		},
+		{
+			name: "ShouldBeUnknownWhenTheTimeIsNotANumberWhenAllowed",
+			config: func(config *schema.AuthenticationBackendIdentityProvidersClientOAuth2) {
+				config.AllowInvalidAuthTime = true
+			},
+			claims: map[string]any{"auth_time": "yesterday"},
+		},
+		{name: "ShouldRejectATimeInTheFuture", claims: map[string]any{"auth_time": old + 7200}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectATimeWhichIsNotANumber", claims: map[string]any{"auth_time": "yesterday"}, err: oauth2.ErrClaimInvalid},
+		{name: "ShouldRejectAnOldTimeWhenAskedForANewOne", prompt: "login", claims: map[string]any{"auth_time": old}, err: oauth2.ErrAuthenticationTooOld},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			server.claims = tc.claims
+
+			config := server.config()
+
+			config.AuthorizationParameters = map[string]string{"prompt": tc.prompt}
+
+			if tc.config != nil {
+				tc.config(&config)
+			}
+
+			provider := newClaimsMappedProvider(newTestOpenIDConnectProvider(t, server.Server, config), map[string]string{"name": `"mapped"`})
+
+			_, completion := server.authorize(t, provider)
+
+			claims, err := provider.Complete(t.Context(), completion)
+
+			if tc.err != nil {
+				assert.Nil(t, claims)
+				require.ErrorIs(t, err, tc.err)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, "mapped", claims.Name)
+			assert.True(t, tc.expected.Equal(claims.AuthenticatedAt))
+		})
+	}
+}
+
+func TestOpenIDConnectProviderShouldDisableTheNonce(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     any
+		expected error
+	}{
+		{"ShouldAcceptATokenWithoutANonce", nil, nil},
+		{"ShouldRejectATokenWithANonce", "other", oauth2.ErrClaimInvalid},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+
+			server.claims = map[string]any{"nonce": tc.have}
+
+			config := server.config()
+
+			config.DisableNonce = true
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			request, completion := server.authorize(t, provider)
+
+			uri, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			assert.False(t, uri.Query().Has("nonce"))
+			assert.NotEmpty(t, uri.Query().Get("code_challenge"))
+
+			_, err = provider.Complete(t.Context(), completion)
+			require.ErrorIs(t, err, tc.expected)
+		})
+	}
+}
+
+func respond(status int, contentType, body string) http.HandlerFunc {
+	return func(rw http.ResponseWriter, _ *http.Request) {
+		rw.Header().Set(headerContentType, contentType)
+		rw.WriteHeader(status)
+
+		_, _ = rw.Write([]byte(body))
+	}
 }

@@ -112,7 +112,7 @@ func TestUserExternalIdentityLinksGET(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders()
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders(t)
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -229,7 +229,7 @@ func TestUserExternalIdentityLinkPUT(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders()
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders(t)
 
 			userSession, err := mock.Ctx.GetSession()
 			require.NoError(t, err)
@@ -306,7 +306,7 @@ func TestUserExternalIdentityLinkPUTRequiresElevatedSession(t *testing.T) {
 			defer mock.Close()
 
 			mock.Ctx.Providers.Clock = &mock.Clock
-			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders()
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders(t)
 			mock.Ctx.Request.Header.Set(fasthttp.HeaderXForwardedFor, "127.0.0.1")
 
 			userSession, err := mock.Ctx.GetSession()

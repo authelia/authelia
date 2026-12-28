@@ -20,6 +20,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/handlers"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -31,9 +32,13 @@ import (
 func TestNewRequestLogger(t *testing.T) {
 	ctx := &fasthttp.RequestCtx{}
 
-	ctx.SetUserValue(middlewares.UserValueKeyRawURI, "abc")
+	ctx.Request.SetRequestURI("/api/callback?code=secret")
+	ctx.SetUserValue(middlewares.UserValueKeyRawURI, "/auth/api/callback?code=secret")
 
-	_ = middlewares.NewRequestLogger(ctx)
+	entry := middlewares.NewRequestLogger(ctx)
+
+	assert.Equal(t, "/api/callback", entry.Data[logging.FieldPath])
+	assert.Equal(t, "/auth/api/callback", entry.Data[logging.FieldPathRaw])
 }
 
 func TestAutheliaCtx_RemoteIP(t *testing.T) {

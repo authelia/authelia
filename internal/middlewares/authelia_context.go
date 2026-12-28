@@ -43,7 +43,8 @@ func NewRequestLogger(ctx *fasthttp.RequestCtx) (entry *logrus.Entry) {
 	}
 
 	if uri, ok := ctx.UserValue(UserValueKeyRawURI).(string); ok {
-		fields[logging.FieldPathRaw] = uri
+		// The query is not included as it may have secrets or personal information, such as an authorization code.
+		fields[logging.FieldPathRaw], _, _ = strings.Cut(uri, "?")
 	}
 
 	return logging.Logger().WithFields(fields)
@@ -972,6 +973,13 @@ func (ctx *AutheliaCtx) IsFirstPartyRequest() bool {
 	return true
 }
 
+// IsSameOriginRequest returns true when the Sec-Fetch-Site request header, or the Origin request header without it,
+// indicates the request was initiated by the user or by a document with the same origin. A request with neither returns
+// true, as a user agent which sends neither can't be told apart.
+func (ctx *AutheliaCtx) IsSameOriginRequest() bool {
+	return isSameOriginRequest(ctx.RequestCtx)
+}
+
 // SetCookie sets the given cookie on the response.
 func (ctx *AutheliaCtx) SetCookie(cookie *http.Cookie) {
 	setCookie := fasthttp.AcquireCookie()
@@ -1042,11 +1050,6 @@ func (ctx *AutheliaCtx) CacheSession(domain string, userSession *session.UserSes
 	ctx.sessions[domain] = userSession
 }
 
-var (
-	_ session.CachingContext = (*AutheliaCtx)(nil)
-	_ session.LoggingContext = (*AutheliaCtx)(nil)
-)
-
 // PathParam returns the percent-decoded value of the named route path parameter. The router matches against the original
 // encoded path, so values such as an email address arrive encoded. An empty string is returned when the parameter is
 // not present, and an error when the value is not correctly encoded.
@@ -1058,3 +1061,8 @@ func PathParam(ctx *AutheliaCtx, name string) (value string, err error) {
 
 	return url.PathUnescape(raw)
 }
+
+var (
+	_ session.CachingContext = (*AutheliaCtx)(nil)
+	_ session.LoggingContext = (*AutheliaCtx)(nil)
+)

@@ -83,13 +83,14 @@ func TestUserSession_SetFactors(t *testing.T) {
 			"ShouldSetOneFactorExternalIdentityWithOnlyTheFederatedIdentityReference",
 			func(session *UserSession) {
 				*session = NewUserSession("john")
-				session.SetOneFactorExternalIdentity(time.Unix(10000, 0), true)
+				session.SetOneFactorExternalIdentity(time.Unix(10000, 0), time.Time{}, true)
 			},
 			&UserSession{
-				Username:                  "john",
-				KeepMeLoggedIn:            true,
-				LastActivity:              10000,
-				FirstFactorAuthnTimestamp: 10000,
+				Username:                   "john",
+				KeepMeLoggedIn:             true,
+				LastActivity:               10000,
+				FirstFactorAuthnTimestamp:  10000,
+				FirstFactorAuthnUnverified: true,
 				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
 					FederatedIdentity: true,
 				},
@@ -99,14 +100,15 @@ func TestUserSession_SetFactors(t *testing.T) {
 			"ShouldSetOneFactorExternalIdentityAndMergeTrustedAuthenticationMethodReferences",
 			func(session *UserSession) {
 				*session = NewUserSession("john")
-				session.SetOneFactorExternalIdentity(time.Unix(10000, 0), true)
+				session.SetOneFactorExternalIdentity(time.Unix(10000, 0), time.Time{}, true)
 				session.AuthenticationMethodRefs = session.AuthenticationMethodRefs.Merge(authorization.NewAuthenticationMethodsReferencesFromClaim([]string{"pwd", "otp"}))
 			},
 			&UserSession{
-				Username:                  "john",
-				KeepMeLoggedIn:            true,
-				LastActivity:              10000,
-				FirstFactorAuthnTimestamp: 10000,
+				Username:                   "john",
+				KeepMeLoggedIn:             true,
+				LastActivity:               10000,
+				FirstFactorAuthnTimestamp:  10000,
+				FirstFactorAuthnUnverified: true,
 				AuthenticationMethodRefs: authorization.AuthenticationMethodsReferences{
 					FederatedIdentity:   true,
 					UsernameAndPassword: true,
@@ -324,6 +326,99 @@ func TestUserSession_SetFactors(t *testing.T) {
 	}
 }
 
+func TestUserSession_SetOneFactorExternalIdentityAuthenticatedTime(t *testing.T) {
+	now := time.Unix(10000, 0)
+
+	testCases := []struct {
+		name          string
+		authenticated time.Time
+		expected      int64
+	}{
+		{"ShouldUseNowWhenUnknown", time.Time{}, 10000},
+		{"ShouldUseAnEarlierTime", now.Add(-time.Hour), 6400},
+		{"ShouldNotUseALaterTime", now.Add(time.Hour), 10000},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := new(NewUserSession("john"))
+
+			s.SetOneFactorExternalIdentity(now, tc.authenticated, false)
+
+			assert.Equal(t, tc.expected, s.FirstFactorAuthnTimestamp)
+			assert.Equal(t, tc.expected, s.LastAuthenticatedTime().Unix())
+			assert.Equal(t, int64(10000), s.LastActivity, "the user is active now whenever they authenticated")
+		})
+	}
+}
+
+func TestUserSession_LastVerifiedAuthenticatedTime(t *testing.T) {
+	now := time.Unix(10000, 0)
+
+	testCases := []struct {
+		name     string
+		have     func(session *UserSession)
+		expected int64
+		reported int64
+	}{
+		{
+			"ShouldUseThePassword",
+			func(session *UserSession) { session.SetOneFactorPassword(now, false) },
+			10000, 10000,
+		},
+		{
+			"ShouldUseTheTimeOfTheExternalProvider",
+			func(session *UserSession) { session.SetOneFactorExternalIdentity(now, now.Add(-time.Hour), false) },
+			6400, 6400,
+		},
+		{
+			"ShouldNotUseAnUnknownTime",
+			func(session *UserSession) { session.SetOneFactorExternalIdentity(now, time.Time{}, false) },
+			time.Time{}.Unix(), 10000,
+		},
+		{
+			"ShouldNotUseATimeWithoutAnAuthentication",
+			func(session *UserSession) {},
+			time.Time{}.Unix(), 0,
+		},
+		{
+			"ShouldUseTheSecondFactorAfterAnUnknownTime",
+			func(session *UserSession) {
+				session.SetOneFactorExternalIdentity(now, time.Time{}, false)
+				session.SetTwoFactorTOTP(now.Add(time.Minute))
+			},
+			10060, 10060,
+		},
+		{
+			"ShouldUseThePasswordAfterAnUnknownTime",
+			func(session *UserSession) {
+				session.SetOneFactorExternalIdentity(now, time.Time{}, false)
+				session.SetOneFactorReauthenticate(now.Add(time.Minute))
+			},
+			10060, 10060,
+		},
+		{
+			"ShouldUseTheReauthenticationAtTheExternalProvider",
+			func(session *UserSession) {
+				session.SetOneFactorExternalIdentity(now, time.Time{}, false)
+				session.SetOneFactorExternalIdentityReauthenticate(now.Add(time.Minute), now.Add(time.Second*50))
+			},
+			10050, 10050,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := new(NewUserSession("john"))
+
+			tc.have(s)
+
+			assert.Equal(t, tc.expected, s.LastVerifiedAuthenticatedTime().Unix())
+			assert.Equal(t, tc.reported, s.LastAuthenticatedTime().Unix())
+		})
+	}
+}
+
 func TestUserSession_SetOneFactorExternalIdentityAuthenticationLevel(t *testing.T) {
 	testCases := []struct {
 		Name     string
@@ -361,7 +456,7 @@ func TestUserSession_SetOneFactorExternalIdentityAuthenticationLevel(t *testing.
 		t.Run(tc.Name, func(t *testing.T) {
 			s := new(NewUserSession("john"))
 
-			s.SetOneFactorExternalIdentity(time.Unix(10000, 0), false)
+			s.SetOneFactorExternalIdentity(time.Unix(10000, 0), time.Time{}, false)
 
 			if tc.Trust {
 				s.AuthenticationMethodRefs = s.AuthenticationMethodRefs.Merge(authorization.NewAuthenticationMethodsReferencesFromClaim(tc.Claim))
@@ -434,7 +529,7 @@ func TestUserSession_FederatedIdentitySecondFactor(t *testing.T) {
 			if tc.Setup != nil {
 				tc.Setup(s)
 			} else {
-				s.SetOneFactorExternalIdentity(time.Unix(10000, 0), false)
+				s.SetOneFactorExternalIdentity(time.Unix(10000, 0), time.Time{}, false)
 			}
 
 			if tc.Second != nil {
@@ -450,7 +545,7 @@ func TestUserSession_FederatedIdentitySecondFactor(t *testing.T) {
 func TestUserSession_FederatedIdentityIsNotAFactor(t *testing.T) {
 	s := new(NewUserSession("john"))
 
-	s.SetOneFactorExternalIdentity(time.Unix(10000, 0), false)
+	s.SetOneFactorExternalIdentity(time.Unix(10000, 0), time.Time{}, false)
 
 	assert.True(t, s.AuthenticationMethodRefs.FederatedIdentity)
 	assert.False(t, s.AuthenticationMethodRefs.FactorKnowledge())

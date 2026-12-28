@@ -18,8 +18,8 @@ RUN wget -qO /tmp/pnpm-install.sh https://raw.githubusercontent.com/pnpm/get.pnp
     if getent passwd ${USER_ID} >/dev/null; then deluser "$(getent passwd ${USER_ID} | cut -d: -f1)"; fi && \
     addgroup --gid ${GROUP_ID} dev && \
     adduser --uid ${USER_ID} -G dev -D dev && \
-    mkdir -p /app/node_modules && \
-    chown ${USER_ID}:${GROUP_ID} /app/node_modules
+    mkdir -p /app/node_modules /internal/server/public_html && \
+    chown ${USER_ID}:${GROUP_ID} /app/node_modules /internal/server/public_html
 
 USER dev
 

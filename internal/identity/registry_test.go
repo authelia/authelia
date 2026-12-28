@@ -10,22 +10,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"authelia.com/client/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
 func TestNewProvidersShouldBuildEachType(t *testing.T) {
-	providers := NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{ID: "example", Type: ProviderTypeOpenIDConnect, Name: "Example", Issuer: "https://op.example.com", ClientID: "client", ResponseMode: ResponseModeFormPost, AuthenticationMethodsReference: schema.AuthenticationBackendExternalIdentityProviderAMR{Trust: true}},
-			{ID: "discord", Type: ProviderTypeDiscord, Name: "Discord", ClientID: "123", ClientSecret: "secret"},
-			{ID: "untyped", Name: "Untyped", Issuer: "https://untyped.example.com", ClientID: "client"},
+	providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{
+		Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+			"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: ProviderTypeOpenIDConnect, Name: "Example", Issuer: "https://op.example.com", ClientID: "client", ResponseMode: ResponseModeFormPost, AuthenticationMethodsReference: schema.AuthenticationBackendIdentityProvidersClientOAuth2AMR{Trust: true}}},
+			"discord": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: ProviderTypeDiscord, Name: "Discord", ClientID: "123", ClientSecret: "secret"}},
+			"untyped": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Untyped", Issuer: "https://untyped.example.com", ClientID: "client"}},
 		},
-	}, nil)
+	}, nil, nil, nil)
 
+	require.NoError(t, err)
 	require.NotNil(t, providers)
 	require.Len(t, providers.All(), 3)
 
-	assert.Equal(t, []string{"example", "discord", "untyped"}, []string{providers.All()[0].ID(), providers.All()[1].ID(), providers.All()[2].ID()})
+	assert.Equal(t, []string{"discord", "example", "untyped"}, []string{providers.All()[0].ID(), providers.All()[1].ID(), providers.All()[2].ID()})
 
 	example, ok := providers.Get("example")
 	require.True(t, ok)
@@ -60,8 +63,13 @@ func TestNewProvidersShouldBuildEachType(t *testing.T) {
 func TestProvidersShouldHandleNil(t *testing.T) {
 	var providers *Providers
 
-	assert.Nil(t, NewProviders(nil, nil))
-	assert.Nil(t, NewProviders(&schema.AuthenticationBackendExternalIdentity{}, nil))
+	for _, config := range []*schema.AuthenticationBackendIdentityProviders{nil, {}} {
+		built, err := NewProviders(config, nil, nil, nil)
+
+		assert.NoError(t, err)
+		assert.Nil(t, built)
+	}
+
 	assert.Nil(t, providers.All())
 
 	provider, ok := providers.Get("example")
@@ -86,11 +94,12 @@ func TestProvidersLogoURI(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			providers := NewProviders(&schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-					{ID: "provider", Type: tc.Type, Name: "Provider", Issuer: tc.Issuer, ClientID: "abc", ClientSecret: "secret", LogoURI: tc.LogoURI},
-				},
-			}, nil)
+			client := schema.AuthenticationBackendIdentityProvidersClient{
+				OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: tc.Type, Name: "Provider", Issuer: tc.Issuer, ClientID: "abc", ClientSecret: "secret", LogoURI: tc.LogoURI},
+			}
+
+			providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"provider": client}}, nil, nil, nil)
+			require.NoError(t, err)
 
 			provider, ok := providers.Get("provider")
 
@@ -100,13 +109,21 @@ func TestProvidersLogoURI(t *testing.T) {
 	}
 }
 
-func getOpenIDConnectProvider(providers *Providers) (*OpenIDConnectProvider, bool) {
-	provider, ok := providers.Get("example")
-	if !ok {
-		return nil, false
-	}
+func TestNewProvidersShouldRaiseErrorOnAnUnusableProvider(t *testing.T) {
+	providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{
+		Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+			"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: ProviderTypeOpenIDConnect, Issuer: "http://op.example.com", ClientID: "client"}},
+		},
+	}, nil, nil, nil)
 
-	oidc, ok := provider.(*OpenIDConnectProvider)
+	assert.Nil(t, providers)
+	require.ErrorIs(t, err, oauth2.ErrConfigInvalid)
+	assert.ErrorContains(t, err, "error configuring provider 'example': ")
+}
 
-	return oidc, ok
+func TestNewProvidersShouldRaiseErrorWithoutProviderOptions(t *testing.T) {
+	providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"example": {}}}, nil, nil, nil)
+
+	assert.Nil(t, providers)
+	assert.EqualError(t, err, "error configuring provider 'example': no provider options are configured")
 }

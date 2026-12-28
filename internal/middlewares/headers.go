@@ -76,11 +76,14 @@ func SecurityHeadersCSPNone(next fasthttp.RequestHandler) fasthttp.RequestHandle
 func SecurityHeadersCSPNoneOpenIDConnect(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 	return func(ctx *fasthttp.RequestCtx) {
 		ctx.SetUserValue(UserValueKeyOpenIDConnectResponseModeFormPost, false)
+		ctx.SetUserValue(UserValueKeyExternalIdentityResponseModeFragment, false)
 
 		next(ctx)
 
 		if modeFormPost, ok := ctx.UserValue(UserValueKeyOpenIDConnectResponseModeFormPost).(bool); ok && modeFormPost {
 			ctx.Response.Header.SetBytesKV(headerContentSecurityPolicy, headerValueCSPNoneFormPost)
+		} else if modeFragment, ok := ctx.UserValue(UserValueKeyExternalIdentityResponseModeFragment).(bool); ok && modeFragment {
+			ctx.Response.Header.SetBytesKV(headerContentSecurityPolicy, headerValueCSPNoneFragment)
 		} else {
 			ctx.Response.Header.SetBytesKV(headerContentSecurityPolicy, headerValueCSPNone)
 		}

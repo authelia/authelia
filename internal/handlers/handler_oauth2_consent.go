@@ -104,7 +104,7 @@ func handleOAuth2ConsentFlowIDGET(ctx *middlewares.AutheliaCtx, raw []byte, devi
 		return
 	}
 
-	body := client.GetConsentResponseBody(consent, form, userSession.LastAuthenticatedTime(), ctx.GetClock().Now(), deviceAuthorization)
+	body := client.GetConsentResponseBody(consent, form, userSession.LastVerifiedAuthenticatedTime(), ctx.GetClock().Now(), deviceAuthorization)
 
 	if body.PreConfiguration {
 		body.PreConfigurationLifespan = int64(client.GetConsentPolicy().Duration.Seconds())
@@ -326,7 +326,7 @@ func handleOAuth2ConsentFlowIDPOST(ctx *middlewares.AutheliaCtx, bodyJSON oidc.C
 		return
 	}
 
-	if oidc.RequestFormRequiresLogin(form, consent.RequestedAt, userSession.LastAuthenticatedTime(), ctx.GetClock().Now()) {
+	if oidc.RequestFormRequiresLogin(form, consent.RequestedAt, userSession.LastVerifiedAuthenticatedTime(), ctx.GetClock().Now()) {
 		ctx.GetLogger().
 			WithFields(map[string]any{logging.FieldFlowID: consent.ChallengeID.String(), logging.FieldUsername: userSession.Username, logging.FieldClientID: consent.ClientID, logging.FieldSessionID: consent.ID}).
 			Error("The authorization request requires the user performs a login even prior to providing consent")

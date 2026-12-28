@@ -4,30 +4,57 @@
 
 package identity
 
-import "errors"
+import (
+	"crypto/tls"
+	"errors"
+	"time"
 
-var supportedIDTokenSigningAlgs = []string{"ES256", "ES384", "ES512", "PS256", "PS384", "PS512", "RS256", "RS384", "RS512"}
+	"authelia.com/client/oauth2"
+)
+
+const leewayClock = time.Minute
+
+var supportedIDTokenSigningAlgs = []oauth2.SigningAlg{
+	oauth2.SigningAlgES256, oauth2.SigningAlgES384, oauth2.SigningAlgES512,
+	oauth2.SigningAlgPS256, oauth2.SigningAlgPS384, oauth2.SigningAlgPS512,
+	oauth2.SigningAlgRS256, oauth2.SigningAlgRS384, oauth2.SigningAlgRS512,
+}
+
+// FAPI 1.0 Part 2: Advanced Section 8.6, FAPI 2.0 Security Profile Section 5.4.1.
+var supportedFAPISigningAlgs = []oauth2.SigningAlg{oauth2.SigningAlgES256, oauth2.SigningAlgPS256}
+
+// FAPI 1.0 Part 2: Advanced Section 8.5: only these are permitted for TLS 1.2. The others it permits aren't implemented.
+var cipherSuitesFAPI1Advanced = []uint16{
+	tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+}
+
+// FAPI 1.0 Part 1: Baseline Section 7.1, FAPI 2.0 Security Profile Section 5.2.2: only those BCP195 recommends are permitted for TLS 1.2.
+var cipherSuitesFAPI = []uint16{
+	tls.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, tls.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
+	tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+}
+
+const timeoutPreloadKeys = time.Second * 30
 
 const (
-	defaultIDTokenSigningAlg = "RS256"
-
-	pathWellKnownOpenIDConfiguration = "/.well-known/openid-configuration"
-
 	headerAccept      = "Accept"
 	headerContentType = "Content-Type"
 
 	mimeApplicationJSON = "application/json"
 
-	claimIssuer            = "iss"
-	claimSubject           = "sub"
-	claimAudience          = "aud"
-	claimAuthorizedParty   = "azp"
-	claimNonce             = "nonce"
-	claimAccessTokenHash   = "at_hash"
 	claimPreferredUsername = "preferred_username"
 	claimName              = "name"
 	claimEmail             = "email"
 	claimAuthnMethodRefs   = "amr"
+	claimAuthTime          = "auth_time"
+
+	parameterPrompt    = "prompt"
+	parameterMaxAge    = "max_age"
+	parameterACRValues = "acr_values"
+	parameterClaims    = "claims"
+	parameterIssuer    = "iss"
+	parameterState     = "state"
+	parameterResponse  = "response"
 )
 
 const (
@@ -47,23 +74,38 @@ const (
 	// ResponseModeFormPost is the response mode which delivers the authorization response in the form body of a POST
 	// request to the redirect URI.
 	ResponseModeFormPost = "form_post"
-)
 
-const providerErrorValueLimit = 256
+	// ResponseModeFragment is the response mode which delivers the authorization response in the fragment of the redirect
+	// URI, which the browser never sends.
+	ResponseModeFragment = "fragment"
+
+	responseModeJWT         = "jwt"
+	responseModeQueryJWT    = "query.jwt"
+	responseModeFormPostJWT = "form_post.jwt"
+
+	// ResponseTypeCode is the response type of the Authorization Code Flow.
+	ResponseTypeCode = "code"
+
+	// ResponseTypeIDToken is the response type of the Implicit Flow which only has an ID Token.
+	ResponseTypeIDToken = "id_token"
+
+	// ResponseTypeIDTokenToken is the response type of the Implicit Flow which has an ID Token and an access token.
+	ResponseTypeIDTokenToken = "id_token token"
+
+	// ResponseTypeCodeIDToken is the response type of the Hybrid Flow which has a code and an ID Token.
+	ResponseTypeCodeIDToken = "code id_token"
+
+	// ResponseTypeCodeToken is the response type of the Hybrid Flow which has a code and an access token.
+	ResponseTypeCodeToken = "code token"
+
+	// ResponseTypeCodeIDTokenToken is the response type of the Hybrid Flow which has a code, an ID Token, and an access
+	// token.
+	ResponseTypeCodeIDTokenToken = "code id_token token"
+)
 
 const (
 	claimsMappingSourceIDToken  = "id_token"
 	claimsMappingSourceUserInfo = "userinfo"
-)
-
-const (
-	parameterClientID     = "client_id"
-	parameterClientSecret = "client_secret"
-	parameterRequestURI   = "request_uri"
-
-	mimeApplicationXWWWFormURLEncoded = "application/x-www-form-urlencoded"
-
-	pushedAuthorizationResponseLimit = 1024 * 64
 )
 
 const (
@@ -104,8 +146,6 @@ const (
 const (
 	headerAuthorization = "Authorization"
 
-	mimeApplicationJWT = "application/jwt"
-
 	userinfoResponseLimit = 1024 * 512
 )
 
@@ -113,58 +153,9 @@ var (
 	// ErrIdentityDisabled is returned when the claims mapping of a provider refused the sign in.
 	ErrIdentityDisabled = errors.New("the claims mapping disabled the sign in")
 
-	// ErrDiscoveryIssuerMismatch is returned when the discovery document issuer does not match the configured issuer.
-	ErrDiscoveryIssuerMismatch = errors.New("the discovery document issuer does not match the configured issuer")
-
-	// ErrDiscoveryEndpointMissing is returned when the discovery document omits a required endpoint.
-	ErrDiscoveryEndpointMissing = errors.New("the discovery document is missing a required endpoint")
-
-	// ErrDiscoveryURLInsecure is returned when a URL in the discovery document does not use the https scheme.
-	ErrDiscoveryURLInsecure = errors.New("the discovery document includes a url which does not use the https scheme")
-
 	// ErrRedirectInsecure is returned when a provider responds with a redirect to a URL which does not use the https
 	// scheme.
 	ErrRedirectInsecure = errors.New("the provider redirected to a url which does not use the https scheme")
-
-	// ErrDiscoveryUnsupported is returned when the discovery document advertises capabilities which do not include a
-	// value the provider is configured to use.
-	ErrDiscoveryUnsupported = errors.New("the discovery document does not advertise support for the configured value")
-
-	// ErrDiscoveryNoSupportedAlg is returned when no ID Token signing algorithm is configured and the discovery document
-	// advertises none which Authelia supports.
-	ErrDiscoveryNoSupportedAlg = errors.New("the discovery document does not advertise an id token signing algorithm which is supported")
-
-	// ErrPushedAuthorizationRequestEndpointMissing is returned when pushed authorization requests are required but no
-	// pushed authorization request endpoint is known for the provider.
-	ErrPushedAuthorizationRequestEndpointMissing = errors.New("the pushed authorization request endpoint is not known")
-
-	// ErrPushedAuthorizationResponseInvalid is returned when a successful pushed authorization response could not be
-	// used.
-	ErrPushedAuthorizationResponseInvalid = errors.New("the pushed authorization response is invalid")
-
-	// ErrTokenSignatureInvalid is returned when the ID Token signature could not be verified.
-	ErrTokenSignatureInvalid = errors.New("the id token signature could not be verified")
-
-	// ErrTokenClaimInvalid is returned when an ID Token claim failed validation.
-	ErrTokenClaimInvalid = errors.New("the id token contains an invalid claim")
-
-	// ErrTokenNoKey is returned when no key in the JSON Web Key Set matched the ID Token.
-	ErrTokenNoKey = errors.New("no key in the json web key set matched the id token")
-
-	// ErrValidationOptionsInvalid is returned when the ID Token validation options themselves are unusable, which
-	// indicates a caller error rather than a defective ID Token.
-	ErrValidationOptionsInvalid = errors.New("the id token validation options are invalid")
-
-	// ErrUserInfoAccessTokenMissing is returned when the UserInfo Endpoint must be requested but the token response
-	// did not contain an access token to request it with.
-	ErrUserInfoAccessTokenMissing = errors.New("the token response did not contain an access token")
-
-	// ErrUserInfoResponseInvalid is returned when the UserInfo Response could not be used.
-	ErrUserInfoResponseInvalid = errors.New("the userinfo response is invalid")
-
-	// ErrUserInfoSubjectMismatch is returned when the 'sub' claim of the UserInfo Response is not the 'sub' claim of
-	// the ID Token.
-	ErrUserInfoSubjectMismatch = errors.New("the userinfo response 'sub' claim does not match the id token 'sub' claim")
 
 	// ErrDiscordUserInvalid is returned when the Discord current user response could not be used.
 	ErrDiscordUserInvalid = errors.New("the discord user response is invalid")

@@ -96,27 +96,32 @@ func (b *RelyingPartyBuilder) Build() Suite {
 
 	issuer := b.SuiteURL.JoinPath("test", "a", alias).String() + "/" //nolint:gosec // Test URLs.
 
-	suite.Providers = []schema.AuthenticationBackendExternalIdentityProvider{
-		{
-			ID:                      id,
-			Name:                    b.Friendly,
-			Issuer:                  issuer,
-			ClientID:                suite.Plan.Client.ID,
-			ClientSecret:            secret,
-			Scopes:                  []string{"openid", "profile", "email"},
-			ResponseMode:            mode,
-			TokenEndpointAuthMethod: "client_secret_basic",
-		},
+	client := func(name string) schema.AuthenticationBackendIdentityProvidersClient {
+		return schema.AuthenticationBackendIdentityProvidersClient{
+			OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+				Name:                    name,
+				Issuer:                  issuer,
+				ClientID:                suite.Plan.Client.ID,
+				ClientSecret:            secret,
+				Scopes:                  []string{"openid", "profile", "email"},
+				ResponseMode:            mode,
+				TokenEndpointAuthMethod: "client_secret_basic",
+
+				// The conformance suite doesn't support or declare any of these.
+				AllowMissingIssuerParameter: true,
+				AllowUndeclaredPKCE:         true,
+
+				// It declares support for the claims parameter but fails every test which has one, as it expects an object
+				// rather than the JSON a query parameter must be.
+				AuthorizationParameters: map[string]string{"claims": ""},
+			},
+		}
 	}
 
+	suite.Providers = map[string]schema.AuthenticationBackendIdentityProvidersClient{id: client(b.Friendly)}
+
 	for _, module := range b.Modules {
-		provider := suite.Providers[0]
-
-		provider.ID = b.moduleProviderID(module)
-		provider.Name = fmt.Sprintf("%s (%s)", b.Friendly, module.Suffix)
-		provider.Scopes = append([]string(nil), provider.Scopes...)
-
-		suite.Providers = append(suite.Providers, provider)
+		suite.Providers[b.moduleProviderID(module)] = client(fmt.Sprintf("%s (%s)", b.Friendly, module.Suffix))
 	}
 
 	return suite

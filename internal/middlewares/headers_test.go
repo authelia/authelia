@@ -5,9 +5,14 @@
 package middlewares
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 )
 
@@ -85,7 +90,28 @@ func TestHeaders(t *testing.T) {
 				ctx.SetUserValue(UserValueKeyOpenIDConnectResponseModeFormPost, true)
 			},
 			func(t *testing.T, ctx *fasthttp.RequestCtx) {
-				assert.Equal(t, "default-src 'none'; script-src 'sha256-skflBqA90WuHvoczvimLdj49ExKdizFjX2Itd6xKZdU='", string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+				assert.Equal(t, "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'sha256-skflBqA90WuHvoczvimLdj49ExKdizFjX2Itd6xKZdU='", string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+			},
+		},
+		{
+			"ShouldHandleSecurityHeadersCSPNoneOpenIDConnectFragment",
+			SecurityHeadersCSPNoneOpenIDConnect,
+			func(ctx *fasthttp.RequestCtx) {
+				ctx.SetUserValue(UserValueKeyExternalIdentityResponseModeFragment, true)
+			},
+			func(t *testing.T, ctx *fasthttp.RequestCtx) {
+				page, err := os.ReadFile("../templates/embed/oidc/AuthorizeResponseFragment.html")
+				require.NoError(t, err)
+
+				_, script, ok := strings.Cut(string(page), `<script type="text/javascript">`)
+				require.True(t, ok)
+
+				script, _, ok = strings.Cut(script, "</script>")
+				require.True(t, ok)
+
+				sum := sha256.Sum256([]byte(script))
+
+				assert.Equal(t, "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'", string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
 			},
 		},
 		{

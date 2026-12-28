@@ -24,8 +24,10 @@ const (
 	serviceTypeGC        = "gc"
 	serviceTypeCollector = "collector"
 	serviceTypeWatchdog  = "watchdog"
+	serviceTypePreloader = "preloader"
 
-	serviceNameSystemd = "systemd"
+	serviceNameSystemd          = "systemd"
+	serviceNameExternalIdentity = "external_identity"
 )
 
 const (

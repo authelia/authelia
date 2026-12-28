@@ -106,6 +106,26 @@ server:
             requests: 60
           - period: '1 minute'
             requests: 200
+      external_identity_start:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 10
+          - period: '10 minutes'
+            requests: 30
+          - period: '1 hour'
+            requests: 60
+      external_identity_callback:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 20
+          - period: '10 minutes'
+            requests: 60
+          - period: '1 hour'
+            requests: 120
       openid_connect_token:
         enable: true
         ipv6_mask: 64
@@ -309,6 +329,20 @@ Only requests which store a new consent session for a user who isn't authenticat
 are already authenticated or who are returning to an existing flow are not affected. As browsers don't send the session
 cookie with a cross-site `POST`, every authorization request made using the `POST` method is considered to be from a user
 who isn't authenticated.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### external_identity_start
+
+Configures the rate limiter which applies to the endpoint which starts a sign in with an
+[external provider](../first-factor/external-identity.md).
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### external_identity_callback
+
+Configures the rate limiter which applies to the [Redirect URI](../first-factor/external-identity.md#redirect-uri) an
+external provider returns the user to. Each sign in uses two of the permitted requests, as Authelia relays the first.
 
 See [Common Options](#common-options) for the individual options for this section.
 

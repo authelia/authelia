@@ -5,7 +5,6 @@
 package identity
 
 import (
-	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"net/http"
@@ -14,27 +13,28 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
-	"github.com/authelia/authelia/v4/internal/random"
 )
 
 func TestGitHubProviderAuthorizationRequest(t *testing.T) {
-	provider := newGitHubProvider(&schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "github", Name: "GitHub", ClientID: "Iv1.abc", ClientSecret: "secret",
+	provider, err := newGitHubProvider("github", &schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+		Name: "GitHub", ClientID: "Iv1.abc", ClientSecret: "secret",
 		Scopes: []string{"read:user", "user:email"}, TokenEndpointAuthMethod: "client_secret_basic",
-	}, newProviderClient(nil))
-
-	request, err := provider.AuthorizationRequest(context.Background(), &random.Cryptographical{}, AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/api/identity/github/callback"})
+	}, providerOptions{})
 	require.NoError(t, err)
 
-	assert.Len(t, request.State, 43)
-	assert.Empty(t, request.Nonce, "GitHub issues no ID Token, so there is no nonce to bind it to")
-	assert.Len(t, request.CodeVerifier, 43)
+	request, err := provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/api/identity/github/callback"})
+	require.NoError(t, err)
+
+	state := testRequestState(t, request)
+
+	assert.Len(t, state.State, 43)
+	assert.Empty(t, state.Nonce, "GitHub issues no ID Token, so there is no nonce to bind it to")
+	assert.Len(t, state.CodeVerifier, 43)
 
 	uri, err := url.Parse(request.URL)
 	require.NoError(t, err)
@@ -49,7 +49,7 @@ func TestGitHubProviderAuthorizationRequest(t *testing.T) {
 	assert.Equal(t, "Iv1.abc", query.Get("client_id"))
 	assert.Equal(t, "read:user user:email", query.Get("scope"))
 	assert.Equal(t, "https://auth.example.com/api/identity/github/callback", query.Get("redirect_uri"))
-	assert.Equal(t, request.State, query.Get("state"))
+	assert.Equal(t, state.State, query.Get("state"))
 	assert.Equal(t, "S256", query.Get("code_challenge_method"))
 	assert.NotEmpty(t, query.Get("code_challenge"))
 	assert.False(t, query.Has("nonce"))
@@ -184,11 +184,11 @@ func TestGitHubProviderComplete(t *testing.T) {
 				_ = json.NewEncoder(rw).Encode(tc.Emails)
 			})
 
-			server := httptest.NewServer(mux)
+			server := httptest.NewTLSServer(mux)
 
 			defer server.Close()
 
-			claims, err := newTestGitHubProvider(server.URL, tc.Method).Complete(context.Background(), CompletionRequest{Code: "the-code", CodeVerifier: "the-verifier", RedirectURI: "https://auth.example.com/cb", Now: time.Now()})
+			claims, err := newTestGitHubProvider(t, server, tc.Method).Complete(t.Context(), newTestCompletionRequest(t, githubIssuer, "Iv1.abc"))
 
 			if tc.Error != "" {
 				assert.Nil(t, claims)
@@ -207,10 +207,13 @@ func TestGitHubProviderComplete(t *testing.T) {
 }
 
 func TestGitHubProviderMetadata(t *testing.T) {
-	provider := newGitHubProvider(&schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "github", Name: "GitHub", ClientID: "Iv1.abc", ClientSecret: "secret",
-		AuthenticationMethodsReference: schema.AuthenticationBackendExternalIdentityProviderAMR{Default: []string{"pwd"}},
-	}, newProviderClient(nil))
+	config := &schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+		Name: "GitHub", ClientID: "Iv1.abc", ClientSecret: "secret",
+		AuthenticationMethodsReference: schema.AuthenticationBackendIdentityProvidersClientOAuth2AMR{Default: []string{"pwd"}},
+	}
+
+	provider, err := newGitHubProvider("github", config, providerOptions{})
+	require.NoError(t, err)
 
 	assert.Equal(t, "github", provider.ID())
 	assert.Equal(t, "GitHub", provider.Name())
@@ -219,7 +222,7 @@ func TestGitHubProviderMetadata(t *testing.T) {
 	assert.Equal(t, "https://github.com/login/oauth", provider.Issuer())
 	assert.Equal(t, ResponseModeQuery, provider.ResponseMode())
 	assert.Equal(t, []string{"pwd"}, provider.AuthenticationMethodsReference(nil))
-	assert.Equal(t, []string{"pwd", "kba"}, newTestGitHubProvider("https://github.com", "client_secret_basic").AuthenticationMethodsReference(nil))
+	assert.Equal(t, []string{"pwd", "kba"}, newTestGitHubProvider(t, httptest.NewTLSServer(http.NotFoundHandler()), "client_secret_basic").AuthenticationMethodsReference(nil))
 }
 
 func TestGitHubProviderCompleteContentType(t *testing.T) {
@@ -256,11 +259,11 @@ func TestGitHubProviderCompleteContentType(t *testing.T) {
 				_ = json.NewEncoder(rw).Encode([]map[string]any{{"email": "john@example.com", "primary": true, "verified": true}})
 			})
 
-			server := httptest.NewServer(mux)
+			server := httptest.NewTLSServer(mux)
 
 			defer server.Close()
 
-			claims, err := newTestGitHubProvider(server.URL, "client_secret_basic").Complete(context.Background(), CompletionRequest{Code: "the-code", CodeVerifier: "the-verifier", RedirectURI: "https://auth.example.com/cb", Now: time.Now()})
+			claims, err := newTestGitHubProvider(t, server, "client_secret_basic").Complete(t.Context(), newTestCompletionRequest(t, githubIssuer, "Iv1.abc"))
 
 			if tc.Error != "" {
 				assert.Nil(t, claims)
@@ -296,7 +299,7 @@ func TestGitHubProviderCompleteShouldRetrieveEveryPageOfEmails(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 				rw.Header().Set(headerContentType, mimeApplicationJSON)
 
 				switch r.URL.Path {
@@ -319,7 +322,7 @@ func TestGitHubProviderCompleteShouldRetrieveEveryPageOfEmails(t *testing.T) {
 
 			defer server.Close()
 
-			claims, err := testGitHubComplete(newTestGitHubProvider(server.URL, "client_secret_basic"))
+			claims, err := testGitHubComplete(t, newTestGitHubProvider(t, server, "client_secret_basic"))
 
 			if tc.err != "" {
 				assert.Nil(t, claims)
@@ -337,7 +340,7 @@ func TestGitHubProviderCompleteShouldRetrieveEveryPageOfEmails(t *testing.T) {
 }
 
 func TestGitHubProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "application/json")
 
 		switch r.URL.Path {
@@ -352,9 +355,9 @@ func TestGitHubProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testin
 
 	defer server.Close()
 
-	provider := newClaimsMappedProvider(newTestGitHubProvider(server.URL, "client_secret_basic"), map[string]string{"name": "claims.github.company"})
+	provider := newClaimsMappedProvider(newTestGitHubProvider(t, server, "client_secret_basic"), map[string]string{"name": "claims.github.company"})
 
-	claims, err := provider.Complete(context.Background(), CompletionRequest{Code: "the-code", CodeVerifier: "the-verifier", RedirectURI: "https://auth.example.com/cb", Now: time.Now()})
+	claims, err := provider.Complete(t.Context(), newTestCompletionRequest(t, githubIssuer, "Iv1.abc"))
 	require.NoError(t, err)
 
 	assert.Equal(t, "GitHub", claims.Name)
@@ -475,7 +478,7 @@ func TestGitHubProviderCompleteShouldExposeEmailsToTheClaimsMapping(t *testing.T
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 				rw.Header().Set(headerContentType, mimeApplicationJSON)
 
 				switch r.URL.Path {
@@ -500,10 +503,10 @@ func TestGitHubProviderCompleteShouldExposeEmailsToTheClaimsMapping(t *testing.T
 
 			defer server.Close()
 
-			inner := newTestGitHubProvider(server.URL, "client_secret_basic")
+			inner := newTestGitHubProvider(t, server, "client_secret_basic")
 			inner.scopes = tc.scopes
 
-			claims, err := testGitHubComplete(inner)
+			claims, err := testGitHubComplete(t, inner)
 
 			if tc.failure != "" {
 				assert.Nil(t, claims)
@@ -521,7 +524,7 @@ func TestGitHubProviderCompleteShouldExposeEmailsToTheClaimsMapping(t *testing.T
 				assert.NotContains(t, claims.RawProviders["github"], "emails")
 			}
 
-			mapped, err := testGitHubComplete(newClaimsMappedProvider(inner, map[string]string{"name": tc.mapping}))
+			mapped, err := testGitHubComplete(t, newClaimsMappedProvider(inner, map[string]string{"name": tc.mapping}))
 			require.NoError(t, err)
 
 			assert.Equal(t, tc.expected, mapped.Name)
@@ -550,7 +553,7 @@ func TestGitHubProviderCompleteShouldApplyTheDocumentedEmailsClaimsMapping(t *te
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 				rw.Header().Set(headerContentType, mimeApplicationJSON)
 
 				switch r.URL.Path {
@@ -565,10 +568,10 @@ func TestGitHubProviderCompleteShouldApplyTheDocumentedEmailsClaimsMapping(t *te
 
 			defer server.Close()
 
-			inner := newTestGitHubProvider(server.URL, "client_secret_basic")
+			inner := newTestGitHubProvider(t, server, "client_secret_basic")
 			inner.scopes = tc.scopes
 
-			_, err := testGitHubComplete(newClaimsMappedProvider(inner, map[string]string{"disabled": mapping}))
+			_, err := testGitHubComplete(t, newClaimsMappedProvider(inner, map[string]string{"disabled": mapping}))
 
 			if tc.disabled {
 				assert.ErrorIs(t, err, ErrIdentityDisabled)
@@ -609,7 +612,7 @@ func TestGitHubProviderCompleteShouldRetrieveOrganizationsAndTeamsWithReadOrg(t 
 
 	defer server.Close()
 
-	inner := newTestGitHubProvider(server.URL, "client_secret_basic")
+	inner := newTestGitHubProvider(t, server, "client_secret_basic")
 	inner.scopes = []string{"read:user", "read:org"}
 
 	testCases := []struct {
@@ -626,7 +629,7 @@ func TestGitHubProviderCompleteShouldRetrieveOrganizationsAndTeamsWithReadOrg(t 
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := testGitHubComplete(newClaimsMappedProvider(inner, map[string]string{"disabled": tc.mapping}))
+			_, err := testGitHubComplete(t, newClaimsMappedProvider(inner, map[string]string{"disabled": tc.mapping}))
 
 			if tc.expected {
 				assert.ErrorIs(t, err, ErrIdentityDisabled)
@@ -649,7 +652,7 @@ func TestGitHubProviderCompleteShouldNotRetrieveOrganizationsWithoutReadOrg(t *t
 
 	defer server.Close()
 
-	claims, err := testGitHubComplete(newTestGitHubProvider(server.URL, "client_secret_basic"))
+	claims, err := testGitHubComplete(t, newTestGitHubProvider(t, server, "client_secret_basic"))
 	require.NoError(t, err)
 
 	assert.Equal(t, "octocat", claims.RawProviders["github"]["login"])
@@ -713,10 +716,10 @@ func TestGitHubProviderCompleteShouldFailClosedRetrievingOrganizations(t *testin
 
 			defer server.Close()
 
-			provider := newTestGitHubProvider(server.URL, "client_secret_basic")
+			provider := newTestGitHubProvider(t, server, "client_secret_basic")
 			provider.scopes = []string{"read:user", "read:org"}
 
-			claims, err := testGitHubComplete(provider)
+			claims, err := testGitHubComplete(t, provider)
 
 			assert.Nil(t, claims)
 			assert.EqualError(t, err, tc.expected)
@@ -736,14 +739,24 @@ func TestGitHubUserUnmarshalJSON(t *testing.T) {
 	assert.EqualError(t, jsonv2.Unmarshal([]byte(`{"id":1,"id":2}`), &githubUser{}), `jsontext: duplicate object member name "id"`)
 }
 
-func newTestGitHubProvider(base, method string) *GitHubProvider {
-	provider := newGitHubProvider(&schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "github", Name: "GitHub", ClientID: "Iv1.abc", ClientSecret: "secret",
+func newTestGitHubProvider(t *testing.T, server *httptest.Server, method string) *GitHubProvider {
+	t.Helper()
+
+	config := &schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+		Name: "GitHub", ClientID: "Iv1.abc", ClientSecret: "secret",
 		Scopes: []string{"read:user", "user:email"}, TokenEndpointAuthMethod: method,
-	}, newProviderClient(nil))
+	}
+
+	options, base := providerOptions{caCertPool: newTestCertPool(server)}, server.URL
+
+	provider, err := newGitHubProvider("github", config, options)
+	require.NoError(t, err)
 
 	provider.client.RetryMax = 0
-	provider.tokenEndpoint = base + "/login/oauth/access_token"
+
+	provider.rp, err = newOAuth2RelyingParty("github", config, githubIssuer, githubAuthorizationEndpoint, base+"/login/oauth/access_token", options)
+	require.NoError(t, err)
+
 	provider.userEndpoint = base + "/user"
 	provider.emailsEndpoint = base + "/user/emails"
 	provider.organizationsEndpoint = base + "/user/orgs"
@@ -755,7 +768,7 @@ func newTestGitHubProvider(base, method string) *GitHubProvider {
 func newTestGitHubOrganizationsServer(t *testing.T, requested map[string]int, handler func(rw http.ResponseWriter, r *http.Request)) *httptest.Server {
 	t.Helper()
 
-	return httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	return httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		requested[r.URL.Path]++
 
 		rw.Header().Set(headerContentType, mimeApplicationJSON)
@@ -773,6 +786,6 @@ func newTestGitHubOrganizationsServer(t *testing.T, requested map[string]int, ha
 	}))
 }
 
-func testGitHubComplete(provider Provider) (*IdentityClaims, error) {
-	return provider.Complete(context.Background(), CompletionRequest{Code: "the-code", CodeVerifier: "the-verifier", RedirectURI: "https://auth.example.com/cb", Now: time.Now()})
+func testGitHubComplete(t *testing.T, provider Provider) (*IdentityClaims, error) {
+	return provider.Complete(t.Context(), newTestCompletionRequest(t, githubIssuer, "Iv1.abc"))
 }

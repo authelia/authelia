@@ -76,6 +76,7 @@ const (
 	queryArgState                 = oidc.FormParameterState
 	queryArgCode                  = "code"
 	queryArgISS                   = "iss"
+	queryArgResponse              = "response"
 	queryArgError                 = "error"
 	queryArgErrorDescription      = "error_description"
 	queryArgErrorHint             = "error_hint"
@@ -93,7 +94,16 @@ const (
 )
 
 const (
-	formArgExternalIdentityRelay = "external_identity_relay"
+	formArgExternalIdentityRelay    = "external_identity_relay"
+	formArgExternalIdentityFragment = "external_identity_fragment"
+
+	formArgAccessToken = "access_token"
+	formArgIDToken     = "id_token"
+	formArgTokenType   = "token_type"
+	formArgExpiresIn   = "expires_in"
+	formArgScope       = "scope"
+
+	formArgSessionState = "session_state"
 )
 
 var (
@@ -367,5 +377,5 @@ const (
 )
 
 var (
-	externalIdentityCallbackRelayParameters = []string{queryArgCode, queryArgState, queryArgISS, queryArgError, queryArgErrorDescription, queryArgErrorHint}
+	externalIdentityCallbackRelayParameters = []string{queryArgResponse, queryArgCode, queryArgState, queryArgISS, queryArgError, queryArgErrorDescription, queryArgErrorHint, formArgAccessToken, formArgIDToken, formArgTokenType, formArgExpiresIn, formArgScope, formArgSessionState}
 )
