@@ -19,18 +19,18 @@ afterEach(async () => {
 });
 
 it("sends the language the user chose with the start request", async () => {
-    vi.mocked(Post).mockResolvedValue({ authorization_url: "https://app.plex.tv/auth" });
+    vi.mocked(Post).mockResolvedValue({ authorization_url: "https://discord.com/oauth2/authorize" });
 
     await i18n.changeLanguage("fr-CA");
 
-    const response = await postExternalIdentityStart("plex", {
+    const response = await postExternalIdentityStart("discord", {
         keepMeLoggedIn: true,
         targetURL: "https://app.example.com",
     });
 
-    expect(response).toEqual({ authorization_url: "https://app.plex.tv/auth" });
+    expect(response).toEqual({ authorization_url: "https://discord.com/oauth2/authorize" });
     expect(Post).toHaveBeenCalledWith(
-        expect.stringMatching(/\/api\/firstfactor\/external-identity\/plex$/),
+        expect.stringMatching(/\/api\/firstfactor\/external-identity\/discord$/),
         { keepMeLoggedIn: true, language: "fr-CA", targetURL: "https://app.example.com" },
         undefined,
     );

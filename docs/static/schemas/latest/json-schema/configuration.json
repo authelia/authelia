@@ -445,7 +445,6 @@
           "enum": [
             "openid_connect",
             "discord",
-            "plex",
             "github"
           ],
           "title": "Type",
