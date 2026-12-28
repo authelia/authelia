@@ -116,6 +116,7 @@ type ServerEndpointRateLimits struct {
 	OpenIDConnectCheckSession               ServerEndpointRateLimit `koanf:"openid_connect_check_session" yaml:"openid_connect_check_session,omitempty" toml:"openid_connect_check_session,omitempty" json:"openid_connect_check_session,omitempty" jsonschema:"title=OpenID Connect Check Session" jsonschema_description:"Configures the rate limiter which applies to the endpoint the OpenID Connect Session Management 1.0 OP iframe uses to validate the origin of a client. Only requests where the origin is not validated count towards the limit."`
 	OpenIDConnectBackChannelLogout          ServerEndpointRateLimit `koanf:"openid_connect_backchannel_logout" yaml:"openid_connect_backchannel_logout,omitempty" toml:"openid_connect_backchannel_logout,omitempty" json:"openid_connect_backchannel_logout,omitempty" jsonschema:"title=OpenID Connect Back-Channel Logout" jsonschema_description:"Configures the rate limiter which applies to the endpoint external identity providers report a logout to with OpenID Connect Back-Channel Logout 1.0."`
 	OpenIDConnectFrontChannelLogout         ServerEndpointRateLimit `koanf:"openid_connect_frontchannel_logout" yaml:"openid_connect_frontchannel_logout,omitempty" toml:"openid_connect_frontchannel_logout,omitempty" json:"openid_connect_frontchannel_logout,omitempty" jsonschema:"title=OpenID Connect Front-Channel Logout" jsonschema_description:"Configures the rate limiter which applies to the endpoint an external identity provider uses to sign users out with a Front-Channel Logout."`
+	OpenIDConnectInitiateLogin              ServerEndpointRateLimit `koanf:"openid_connect_initiate_login" yaml:"openid_connect_initiate_login,omitempty" toml:"openid_connect_initiate_login,omitempty" json:"openid_connect_initiate_login,omitempty" jsonschema:"title=OpenID Connect Initiate Login" jsonschema_description:"Configures the rate limiter which applies to the endpoint a third party uses to initiate a login with an external identity provider."`
 	ExternalIdentityStart                   ServerEndpointRateLimit `koanf:"external_identity_start" yaml:"external_identity_start,omitempty" toml:"external_identity_start,omitempty" json:"external_identity_start,omitempty" jsonschema:"title=External Identity Start" jsonschema_description:"Configures the rate limiter which applies to the endpoint that initializes an external identity login."`
 	ExternalIdentityCallback                ServerEndpointRateLimit `koanf:"external_identity_callback" yaml:"external_identity_callback,omitempty" toml:"external_identity_callback,omitempty" json:"external_identity_callback,omitempty" jsonschema:"title=External Identity Callback" jsonschema_description:"Configures the rate limiter which applies to the redirect URI endpoint for external identity logins."`
 	OpenIDConnectUserCode                   ServerEndpointRateLimit `koanf:"openid_connect_user_code" yaml:"openid_connect_user_code,omitempty" toml:"openid_connect_user_code,omitempty" json:"openid_connect_user_code,omitempty" jsonschema:"title=OpenID Connect User Code" jsonschema_description:"Configures the rate limiter which applies to the endpoint which exchanges a Device Authorization Flow user code for a consent session. Only requests which fail to exchange a user code count towards the limit."`
@@ -143,6 +144,7 @@ func (r *ServerEndpointRateLimits) Endpoints() []ServerEndpointRateLimitEndpoint
 		{Name: "openid_connect_check_session", Config: &r.OpenIDConnectCheckSession},
 		{Name: "openid_connect_backchannel_logout", Config: &r.OpenIDConnectBackChannelLogout},
 		{Name: "openid_connect_frontchannel_logout", Config: &r.OpenIDConnectFrontChannelLogout},
+		{Name: "openid_connect_initiate_login", Config: &r.OpenIDConnectInitiateLogin},
 		{Name: "external_identity_start", Config: &r.ExternalIdentityStart},
 		{Name: "external_identity_callback", Config: &r.ExternalIdentityCallback},
 		{Name: "openid_connect_user_code", Config: &r.OpenIDConnectUserCode},
@@ -453,6 +455,13 @@ var DefaultServerConfiguration = Server{
 					{Period: 1 * time.Minute, Requests: 300},
 					{Period: 10 * time.Minute, Requests: 1500},
 					{Period: time.Hour, Requests: 5000},
+				},
+			},
+			OpenIDConnectInitiateLogin: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 10},
+					{Period: 10 * time.Minute, Requests: 30},
+					{Period: time.Hour, Requests: 60},
 				},
 			},
 			OpenIDConnectUserCode: ServerEndpointRateLimit{

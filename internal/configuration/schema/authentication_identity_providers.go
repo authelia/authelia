@@ -14,6 +14,7 @@ type AuthenticationBackendIdentityProviders struct {
 
 // AuthenticationBackendIdentityProvidersOpenIDConnect represents the options which apply to every OpenID Connect 1.0 provider.
 type AuthenticationBackendIdentityProvidersOpenIDConnect struct {
+	InitiateLogin      AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin      `koanf:"initiate_login" yaml:"initiate_login,omitempty" toml:"initiate_login,omitempty" json:"initiate_login,omitempty" jsonschema:"title=Initiate Login" jsonschema_description:"Configures if a third party may initiate a login with an external provider as described by OpenID Connect Core 1.0 Section 4."`
 	FrontChannelLogout AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout `koanf:"frontchannel_logout" yaml:"frontchannel_logout,omitempty" toml:"frontchannel_logout,omitempty" json:"frontchannel_logout,omitempty" jsonschema:"title=Front-Channel Logout" jsonschema_description:"Configures if an external provider can sign users out of Authelia with OpenID Connect Front-Channel Logout 1.0."`
 }
 
@@ -21,6 +22,11 @@ type AuthenticationBackendIdentityProvidersOpenIDConnect struct {
 // Front-Channel Logout.
 type AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout struct {
 	Enable bool `koanf:"enable" yaml:"enable" toml:"enable" json:"enable" jsonschema:"default=false,title=Enable" jsonschema_description:"Enables the Front-Channel Logout endpoint for every OpenID Connect 1.0 provider."`
+}
+
+// AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin represents if a third party may initiate a login.
+type AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin struct {
+	Enable bool `koanf:"enable" yaml:"enable" toml:"enable" json:"enable" jsonschema:"default=false,title=Enable" jsonschema_description:"Enables the endpoint a third party uses to initiate a login. Each client must also enable it."`
 }
 
 // AuthenticationBackendIdentityProvidersClient represents a single external identity provider.
@@ -71,10 +77,11 @@ type AuthenticationBackendIdentityProvidersClientOAuth2 struct {
 	DPoPSigningKey              AuthenticationBackendIdentityProvidersClientOAuth2DPoPKey    `koanf:"dpop_signing_key" yaml:"dpop_signing_key,omitempty" toml:"dpop_signing_key,omitempty" json:"dpop_signing_key,omitempty" jsonschema:"title=DPoP Signing Key" jsonschema_description:"The private key the access tokens issued to Authelia are bound to with DPoP as described by RFC9449."`
 	TLS                         AuthenticationBackendIdentityProvidersClientOAuth2TLS        `koanf:"tls" yaml:"tls,omitempty" toml:"tls,omitempty" json:"tls,omitempty" jsonschema:"title=TLS" jsonschema_description:"The certificate Authelia presents to the external provider for mutual TLS as described by RFC8705."`
 
-	PKCE                           AuthenticationBackendIdentityProvidersClientOAuth2PKCE      `koanf:"pkce" yaml:"pkce,omitempty" toml:"pkce,omitempty" json:"pkce,omitempty" jsonschema:"title=PKCE" jsonschema_description:"Proof Key for Code Exchange configuration."`
-	AuthenticationMethodsReference AuthenticationBackendIdentityProvidersClientOAuth2AMR       `koanf:"authentication_methods_reference" yaml:"authentication_methods_reference,omitempty" toml:"authentication_methods_reference,omitempty" json:"authentication_methods_reference,omitempty" jsonschema:"title=Authentication Methods Reference" jsonschema_description:"Configures the handling of the amr claim from this provider."`
-	Discovery                      AuthenticationBackendIdentityProvidersClientOAuth2Discovery `koanf:"discovery" yaml:"discovery,omitempty" toml:"discovery,omitempty" json:"discovery,omitempty" jsonschema:"title=Discovery" jsonschema_description:"Configures OpenID Connect Discovery 1.0 behavior for this provider."`
-	Endpoints                      AuthenticationBackendIdentityProvidersClientOAuth2Endpoints `koanf:"endpoints" yaml:"endpoints,omitempty" toml:"endpoints,omitempty" json:"endpoints,omitempty" jsonschema:"title=Endpoints" jsonschema_description:"Explicit endpoints which override or replace discovery."`
+	PKCE                           AuthenticationBackendIdentityProvidersClientOAuth2PKCE          `koanf:"pkce" yaml:"pkce,omitempty" toml:"pkce,omitempty" json:"pkce,omitempty" jsonschema:"title=PKCE" jsonschema_description:"Proof Key for Code Exchange configuration."`
+	AuthenticationMethodsReference AuthenticationBackendIdentityProvidersClientOAuth2AMR           `koanf:"authentication_methods_reference" yaml:"authentication_methods_reference,omitempty" toml:"authentication_methods_reference,omitempty" json:"authentication_methods_reference,omitempty" jsonschema:"title=Authentication Methods Reference" jsonschema_description:"Configures the handling of the amr claim from this provider."`
+	Discovery                      AuthenticationBackendIdentityProvidersClientOAuth2Discovery     `koanf:"discovery" yaml:"discovery,omitempty" toml:"discovery,omitempty" json:"discovery,omitempty" jsonschema:"title=Discovery" jsonschema_description:"Configures OpenID Connect Discovery 1.0 behavior for this provider."`
+	InitiateLogin                  AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin `koanf:"initiate_login" yaml:"initiate_login,omitempty" toml:"initiate_login,omitempty" json:"initiate_login,omitempty" jsonschema:"title=Initiate Login" jsonschema_description:"Configures if a third party may initiate a login with this provider."`
+	Endpoints                      AuthenticationBackendIdentityProvidersClientOAuth2Endpoints     `koanf:"endpoints" yaml:"endpoints,omitempty" toml:"endpoints,omitempty" json:"endpoints,omitempty" jsonschema:"title=Endpoints" jsonschema_description:"Explicit endpoints which override or replace discovery."`
 
 	ClaimsMapping map[string]string `koanf:"claims_mapping" yaml:"claims_mapping,omitempty" toml:"claims_mapping,omitempty" json:"claims_mapping,omitempty" jsonschema:"title=Claims Mapping" jsonschema_description:"Common Expression Language expressions which remap the upstream claims to the result claims 'preferred_username', 'name', 'email', and 'amr', or which refuse the sign in with 'disabled'. Only configured claims are overridden."`
 
@@ -113,6 +120,13 @@ type AuthenticationBackendIdentityProvidersClientOAuth2AMR struct {
 	Trust    bool     `koanf:"trust" yaml:"trust" toml:"trust" json:"trust" jsonschema:"default=false,title=Trust" jsonschema_description:"Trusts the amr claim from this provider and merges it into the session authentication method references."`
 	Default  []string `koanf:"default" yaml:"default,omitempty" toml:"default,omitempty" json:"default,omitempty" jsonschema:"title=Default" jsonschema_description:"The amr values merged into the session authentication method references when this provider does not assert any, or in place of the values it asserts when override is enabled."`
 	Override bool     `koanf:"override" yaml:"override" toml:"override" json:"override" jsonschema:"default=false,title=Override" jsonschema_description:"Merges the default amr values into the session authentication method references in place of any values this provider asserts."`
+}
+
+// AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin represents if and how a third party may initiate a login
+// with an OpenID Connect 1.0 provider.
+type AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin struct {
+	Enable bool   `koanf:"enable" yaml:"enable" toml:"enable" json:"enable" jsonschema:"default=false,title=Enable" jsonschema_description:"Permits a third party to initiate a login with this provider. This has no effect unless it is also enabled for all providers."`
+	ID     string `koanf:"id" yaml:"id,omitempty" toml:"id,omitempty" json:"id,omitempty" jsonschema:"title=ID" jsonschema_description:"The last part of the path of the endpoint a third party uses to initiate a login with this provider. The default is the key of the client."`
 }
 
 // AuthenticationBackendIdentityProvidersClientOAuth2Discovery represents the discovery configuration for an OAuth 2.0 provider.

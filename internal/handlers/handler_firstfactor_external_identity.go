@@ -42,10 +42,9 @@ func FirstFactorExternalIdentityProvidersGET(ctx *middlewares.AutheliaCtx) {
 // FirstFactorExternalIdentityPOST starts an external identity login and returns the authorization URL.
 func FirstFactorExternalIdentityPOST(ctx *middlewares.AutheliaCtx) {
 	var (
-		id          string
-		ok          bool
-		redirectURI string
-		err         error
+		id  string
+		ok  bool
+		err error
 	)
 
 	if id, ok = ctx.UserValue("provider").(string); !ok {
@@ -83,64 +82,70 @@ func FirstFactorExternalIdentityPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if redirectURI, err = externalIdentityRedirectURI(ctx, provider); err != nil {
-		ctx.Logger.WithError(err).Error("Error occurred starting an external identity login")
-
+	uri, ok := startExternalIdentityFlow(ctx, provider, &session.ExternalIdentityFlow{
+		Language:       bodyJSON.Language,
+		TargetURL:      bodyJSON.TargetURL,
+		RequestMethod:  bodyJSON.RequestMethod,
+		KeepMeLoggedIn: bodyJSON.KeepMeLoggedIn,
+		FlowID:         bodyJSON.FlowID,
+		Flow:           bodyJSON.Flow,
+		SubFlow:        bodyJSON.SubFlow,
+		UserCode:       bodyJSON.UserCode,
+	}, identity.AuthorizationRequestOptions{Reauthenticate: isExternalIdentityReauthenticationRequired(ctx, &bodyJSON)})
+	if !ok {
 		ctx.SetJSONError(messageExternalIdentityLoginFailed)
 
 		return
 	}
 
-	language := bodyJSON.Language
+	if err = ctx.SetJSONBody(bodyPOSTExternalIdentityStartResponse{AuthorizationURL: uri}); err != nil {
+		ctx.Logger.WithError(err).Errorf("Error occurred starting an external identity login: %s", errStrRespBody)
+	}
+}
 
-	// The language is only ever sent to the external provider as a hint, and it is discarded unless it is a language tag.
-	if !reExternalIdentityLanguage.MatchString(language) {
-		language = ""
+func startExternalIdentityFlow(ctx *middlewares.AutheliaCtx, provider identity.Provider, flow *session.ExternalIdentityFlow, options identity.AuthorizationRequestOptions) (uri string, ok bool) {
+	var err error
+
+	if options.RedirectURI, err = externalIdentityRedirectURI(ctx, provider); err != nil {
+		ctx.Logger.WithError(err).Error("Error occurred starting an external identity login")
+
+		return "", false
 	}
 
-	request, err := provider.AuthorizationRequest(ctx, identity.AuthorizationRequestOptions{RedirectURI: redirectURI, Language: language, Reauthenticate: isExternalIdentityReauthenticationRequired(ctx, &bodyJSON)})
+	// The language is only ever sent to the external provider as a hint, and it is discarded unless it is a language tag.
+	if !reExternalIdentityLanguage.MatchString(flow.Language) {
+		flow.Language = ""
+	}
+
+	options.Language = flow.Language
+
+	request, err := provider.AuthorizationRequest(ctx, options)
 	if err != nil {
 		ctx.Logger.WithError(err).Error("Error occurred starting an external identity login")
 
-		ctx.SetJSONError(messageExternalIdentityLoginFailed)
-
-		return
+		return "", false
 	}
 
 	userSession, err := ctx.GetSession()
 	if err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred starting an external identity login: %s", errStrUserSessionData)
 
-		ctx.SetJSONError(messageExternalIdentityLoginFailed)
-
-		return
+		return "", false
 	}
 
-	userSession.ExternalIdentity = &session.ExternalIdentityFlow{
-		Provider:       provider.ID(),
-		Handle:         request.Handle,
-		Language:       language,
-		TargetURL:      bodyJSON.TargetURL,
-		RequestMethod:  bodyJSON.RequestMethod,
-		KeepMeLoggedIn: bodyJSON.KeepMeLoggedIn,
-		Expires:        ctx.GetClock().Now().Add(timeoutExternalIdentityFlow),
-		FlowID:         bodyJSON.FlowID,
-		Flow:           bodyJSON.Flow,
-		SubFlow:        bodyJSON.SubFlow,
-		UserCode:       bodyJSON.UserCode,
-	}
+	flow.Provider = provider.ID()
+	flow.Handle = request.Handle
+	flow.Expires = ctx.GetClock().Now().Add(timeoutExternalIdentityFlow)
+
+	userSession.ExternalIdentity = flow
 
 	if err = ctx.SaveSession(&userSession); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred starting an external identity login: %s", errStrUserSessionDataSave)
 
-		ctx.SetJSONError(messageExternalIdentityLoginFailed)
-
-		return
+		return "", false
 	}
 
-	if err = ctx.SetJSONBody(bodyPOSTExternalIdentityStartResponse{AuthorizationURL: request.URL}); err != nil {
-		ctx.Logger.WithError(err).Errorf("Error occurred starting an external identity login: %s", errStrRespBody)
-	}
+	return request.URL, true
 }
 
 // isExternalIdentityReauthenticationRequired returns true if the application the user is signing in to requires a recent

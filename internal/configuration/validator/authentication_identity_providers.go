@@ -32,6 +32,43 @@ func ValidateAuthenticationBackendIdentityProviders(config *schema.Authenticatio
 	}
 
 	validateAuthenticationBackendIdentityProvidersClientsUnique(config, validator)
+	validateAuthenticationBackendIdentityProvidersInitiateLogin(config, validator)
+}
+
+func validateAuthenticationBackendIdentityProvidersInitiateLogin(config *schema.AuthenticationBackendIdentityProviders, validator *schema.StructValidator) {
+	ids := map[string][]string{}
+
+	for _, key := range slices.Sorted(maps.Keys(config.Clients)) {
+		client := config.Clients[key].OAuth2
+
+		if client == nil || client.Type != externalIdentityTypeOpenIDConnect {
+			continue
+		}
+
+		if client.InitiateLogin.ID != "" && !reExternalIdentityInitiateLoginID.MatchString(client.InitiateLogin.ID) {
+			validator.Push(fmt.Errorf(errFmtIdentityProvidersClientInitiateLoginID, key, reExternalIdentityInitiateLoginID.String()))
+		}
+
+		if !client.InitiateLogin.Enable {
+			continue
+		}
+
+		if !config.OpenIDConnect.InitiateLogin.Enable {
+			validator.Push(fmt.Errorf(errFmtIdentityProvidersClientInitiateLoginDisabled, key))
+		}
+
+		if client.InitiateLogin.ID == "" {
+			client.InitiateLogin.ID = key
+		}
+
+		ids[client.InitiateLogin.ID] = append(ids[client.InitiateLogin.ID], key)
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
+		if len(ids[id]) > 1 {
+			validator.Push(fmt.Errorf(errFmtIdentityProvidersClientInitiateLoginDuplicate, utils.StringJoinAnd(ids[id])))
+		}
+	}
 }
 
 func validateAuthenticationBackendIdentityProvidersClientsUnique(config *schema.AuthenticationBackendIdentityProviders, validator *schema.StructValidator) {
@@ -298,6 +335,7 @@ func externalIdentityOpenIDConnectOnlyOptions(config *schema.AuthenticationBacke
 		{"userinfo_signed_response_alg", config.UserInfoSignedResponseAlg != ""},
 		{"endpoints", config.Endpoints != schema.AuthenticationBackendIdentityProvidersClientOAuth2Endpoints{}},
 		{"jwks", len(config.JSONWebKeys) != 0},
+		{"initiate_login", config.InitiateLogin != schema.AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin{}},
 	}
 }
 

@@ -185,6 +185,11 @@
     "env": "AUTHELIA_AUTHENTICATION_BACKEND_IDENTITY_PROVIDERS_OPENID_CONNECT_FRONTCHANNEL_LOGOUT_ENABLE"
   },
   {
+    "path": "authentication_backend.identity_providers.openid_connect.initiate_login.enable",
+    "secret": false,
+    "env": "AUTHELIA_AUTHENTICATION_BACKEND_IDENTITY_PROVIDERS_OPENID_CONNECT_INITIATE_LOGIN_ENABLE"
+  },
+  {
     "path": "authentication_backend.ldap.additional_groups_dn",
     "secret": false,
     "env": "AUTHELIA_AUTHENTICATION_BACKEND_LDAP_ADDITIONAL_GROUPS_DN"
@@ -1803,6 +1808,16 @@
     "path": "server.endpoints.rate_limits.openid_connect_frontchannel_logout.ipv6_mask",
     "secret": false,
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_FRONTCHANNEL_LOGOUT_IPV6_MASK"
+  },
+  {
+    "path": "server.endpoints.rate_limits.openid_connect_initiate_login.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_INITIATE_LOGIN_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.openid_connect_initiate_login.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_INITIATE_LOGIN_IPV6_MASK"
   },
   {
     "path": "server.endpoints.rate_limits.openid_connect_introspection.enable",

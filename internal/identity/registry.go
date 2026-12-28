@@ -5,6 +5,7 @@
 package identity
 
 import (
+	"cmp"
 	"crypto/x509"
 	"fmt"
 	"maps"
@@ -21,6 +22,8 @@ import (
 type Providers struct {
 	ordered []Provider
 	byID    map[string]Provider
+
+	byInitiateLoginID map[string]Provider
 }
 
 // NewProviders returns a new *Providers built from the configuration, ordered by the id of each provider. No request is
@@ -46,7 +49,19 @@ func NewProviders(config *schema.AuthenticationBackendIdentityProviders, caCertP
 		all = append(all, provider)
 	}
 
-	return NewProvidersWith(all...), nil
+	providers = NewProvidersWith(all...)
+
+	if !config.OpenIDConnect.InitiateLogin.Enable {
+		return providers, nil
+	}
+
+	for id, client := range config.Clients {
+		if client.OAuth2 != nil && client.OAuth2.InitiateLogin.Enable {
+			providers.byInitiateLoginID[cmp.Or(client.OAuth2.InitiateLogin.ID, id)] = providers.byID[id]
+		}
+	}
+
+	return providers, nil
 }
 
 func newProvider(id string, config schema.AuthenticationBackendIdentityProvidersClient, options providerOptions) (provider Provider, err error) {
@@ -75,6 +90,8 @@ func NewProvidersWith(all ...Provider) (providers *Providers) {
 	providers = &Providers{
 		ordered: make([]Provider, 0, len(all)),
 		byID:    make(map[string]Provider, len(all)),
+
+		byInitiateLoginID: map[string]Provider{},
 	}
 
 	for _, provider := range all {
@@ -92,6 +109,17 @@ func (p *Providers) Get(id string) (provider Provider, ok bool) {
 	}
 
 	provider, ok = p.byID[id]
+
+	return provider, ok
+}
+
+// GetByInitiateLoginID returns the provider which permits a third party to initiate a login with the given identifier.
+func (p *Providers) GetByInitiateLoginID(id string) (provider Provider, ok bool) {
+	if p == nil {
+		return nil, false
+	}
+
+	provider, ok = p.byInitiateLoginID[id]
 
 	return provider, ok
 }

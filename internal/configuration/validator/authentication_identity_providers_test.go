@@ -593,6 +593,7 @@ func TestValidateAuthenticationBackendIdentityProvidersDiscord(t *testing.T) {
 				AllowInvalidAuthTime:           true,
 				DisableNonce:                   true,
 				AllowIncompleteUserInfo:        true,
+				InitiateLogin:                  schema.AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin{Enable: true},
 				JSONWebKeys:                    []schema.JWK{{KeyID: "kid1"}},
 			},
 			errors: []string{
@@ -608,6 +609,7 @@ func TestValidateAuthenticationBackendIdentityProvidersDiscord(t *testing.T) {
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'disable_nonce' is not supported by the 'discord' provider type but it's configured",
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'endpoints' is not supported by the 'discord' provider type but it's configured",
 				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'jwks' is not supported by the 'discord' provider type but it's configured",
+				"authentication_backend: identity_providers: clients: client 'discord': oauth2: option 'initiate_login' is not supported by the 'discord' provider type but it's configured",
 			},
 		},
 		{
@@ -1094,6 +1096,61 @@ func TestValidateIdentityProvidersClientIssuerParameter(t *testing.T) {
 			for i, expected := range tc.expected {
 				assert.EqualError(t, validator.Errors()[i], expected)
 			}
+		})
+	}
+}
+
+func TestValidateIdentityProvidersInitiateLogin(t *testing.T) {
+	type client = schema.AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin
+
+	testCases := []struct {
+		name      string
+		enable    bool
+		a, b      client
+		expectedA string
+		errors    []string
+	}{
+		{"ShouldNotEnableByDefault", false, client{}, client{}, "", nil},
+		{"ShouldNotEnableEveryClient", true, client{}, client{}, "", nil},
+		{"ShouldDefaultToTheKey", true, client{Enable: true}, client{}, "a", nil},
+		{"ShouldPermitAnotherIdentifier", true, client{Enable: true, ID: "R4nd0m_-value"}, client{Enable: true}, "R4nd0m_-value", nil},
+		{
+			"ShouldRefuseWhenOnlyTheClientIsEnabled", false, client{Enable: true}, client{}, "a",
+			[]string{"authentication_backend: identity_providers: clients: client 'a': oauth2: initiate_login: option 'enable' must be false when the 'identity_providers' option 'openid_connect.initiate_login.enable' is false"},
+		},
+		{
+			"ShouldRefuseAnInvalidIdentifier", true, client{Enable: true, ID: "a/b"}, client{}, "a/b",
+			[]string{"authentication_backend: identity_providers: clients: client 'a': oauth2: initiate_login: option 'id' must match the pattern '^[A-Za-z0-9_-]{1,128}$'"},
+		},
+		{
+			"ShouldRefuseTheDefaultOfAnotherClient", true, client{Enable: true, ID: "b"}, client{Enable: true}, "b",
+			[]string{"authentication_backend: identity_providers: clients: the 'initiate_login' option 'id' must be unique but it's the same for the clients 'a' and 'b'"},
+		},
+		{"ShouldPermitTheKeyOfAClientWhichIsNotEnabled", true, client{Enable: true, ID: "b"}, client{}, "b", nil},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.AuthenticationBackendIdentityProviders{
+				OpenIDConnect: schema.AuthenticationBackendIdentityProvidersOpenIDConnect{InitiateLogin: schema.AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin{Enable: tc.enable}},
+				Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+					"a": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "A", Issuer: "https://a.example.com", ClientID: "a", ClientSecret: "secret", InitiateLogin: tc.a}},
+					"b": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "B", Issuer: "https://b.example.com", ClientID: "b", ClientSecret: "secret", InitiateLogin: tc.b}},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			ValidateAuthenticationBackendIdentityProviders(config, validator)
+
+			require.Empty(t, validator.Warnings())
+			require.Len(t, validator.Errors(), len(tc.errors))
+
+			for i, expected := range tc.errors {
+				assert.EqualError(t, validator.Errors()[i], expected)
+			}
+
+			assert.Equal(t, tc.expectedA, config.Clients["a"].OAuth2.InitiateLogin.ID)
 		})
 	}
 }

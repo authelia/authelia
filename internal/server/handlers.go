@@ -426,6 +426,16 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 			r.GET("/api/oidc/frontchannel-logout", middlewareRateLimitFrontChannelLogout(handlers.ExternalIdentityFrontChannelLogoutGET))
 		}
 
+		if config.AuthenticationBackend.IdentityProviders.OpenIDConnect.InitiateLogin.Enable {
+			middlewareRateLimitInitiateLogin := middlewares.NewBridgeBuilder(*config, providers).
+				WithPreMiddlewares(middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore, middlewares.SecurityHeadersCSPNoneOpenIDConnect).
+				WithPostMiddlewares(middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectInitiateLogin), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()).
+				Build()
+
+			r.GET("/api/oidc/initiate-login/{id}", middlewareRateLimitInitiateLogin(handlers.ExternalIdentityInitiateLoginGET))
+			r.POST("/api/oidc/initiate-login/{id}", middlewareRateLimitInitiateLogin(handlers.ExternalIdentityInitiateLoginPOST))
+		}
+
 		r.GET("/api/firstfactor/external-identity", middlewareAPI(handlers.FirstFactorExternalIdentityProvidersGET))
 		r.POST("/api/firstfactor/external-identity/{provider}", middlewareRateLimitOpenIDConnectStart(handlers.FirstFactorExternalIdentityPOST))
 		r.GET("/api/identity/{provider}/callback", middlewareRateLimitOpenIDConnectCallback(handlers.FirstFactorExternalIdentityCallbackGET))

@@ -54,6 +54,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		},
 		AuthenticationBackend: schema.AuthenticationBackend{
 			IdentityProviders: &schema.AuthenticationBackendIdentityProviders{
+				OpenIDConnect: schema.AuthenticationBackendIdentityProvidersOpenIDConnect{InitiateLogin: schema.AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin{Enable: true}},
 				Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
 					"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Example", Issuer: "https://op.example.com"}},
 				},
@@ -97,6 +98,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		"POST /api/oidc/pushed-authorization-request": true,
 		"POST /api/oidc/revocation":                   true,
 		"POST /api/oidc/backchannel-logout":           true,
+		"POST /api/oidc/initiate-login/{id}":          true,
 		"POST /api/oidc/token":                        true,
 		"POST /api/oidc/userinfo":                     true,
 	}

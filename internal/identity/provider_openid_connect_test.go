@@ -1023,6 +1023,44 @@ func TestOpenIDConnectProviderShouldPreloadTheKeys(t *testing.T) {
 	assert.Equal(t, 1, server.count("/jwks.json"))
 }
 
+func TestOpenIDConnectProviderAuthorizationRequestInteractive(t *testing.T) {
+	testCases := []struct {
+		name        string
+		prompt      string
+		interactive bool
+		expected    string
+	}{
+		{"ShouldUseTheConfiguredPrompt", "none", false, "none"},
+		{"ShouldNotAddAPrompt", "", false, ""},
+		{"ShouldAddAPrompt", "", true, "login"},
+		{"ShouldReplaceAPromptWithoutInteraction", "none", true, "login"},
+		{"ShouldReplaceAnUnknownPrompt", "other", true, "login"},
+		{"ShouldReplaceAPartlyUnknownPrompt", "login other", true, "login"},
+		{"ShouldRetainLogin", "login", true, "login"},
+		{"ShouldRetainAnotherInteraction", "select_account", true, "select_account"},
+		{"ShouldRetainEachInteraction", "consent select_account", true, "consent select_account"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newTestOpenIDConnectServer(t)
+			config := server.config()
+
+			config.AuthorizationParameters = map[string]string{"prompt": tc.prompt}
+
+			provider := newTestOpenIDConnectProvider(t, server.Server, config)
+
+			request, err := provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: testRedirectURI, Interactive: tc.interactive})
+			require.NoError(t, err)
+
+			uri, err := url.Parse(request.URL)
+			require.NoError(t, err)
+
+			assert.Equal(t, tc.expected, uri.Query().Get("prompt"))
+		})
+	}
+}
+
 func TestOpenIDConnectProviderAuthorizationRequestReauthenticate(t *testing.T) {
 	testCases := []struct {
 		name           string

@@ -106,6 +106,12 @@ type AuthorizationRequestOptions struct {
 	// Reauthenticate requires that the provider is asked to authenticate the user again and to say when it did, whatever the
 	// configured parameters are. Only an OpenID Connect 1.0 Provider can be asked to.
 	Reauthenticate bool
+
+	// LoginHint tells the provider who is expected to sign in, which may be empty. It's never verified.
+	LoginHint string
+
+	// Interactive requires that the provider is asked to interact with the user, for a login the user may not have started.
+	Interactive bool
 }
 
 // AuthorizationRequest represents a constructed authorization request.

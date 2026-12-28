@@ -56,6 +56,8 @@ authentication_backend:
     openid_connect:
       frontchannel_logout:
         enable: false
+      initiate_login:
+        enable: false
     clients:
       example:
         oauth2:
@@ -82,6 +84,9 @@ authentication_backend:
           allow_ignored_login_prompt: false
           allow_invalid_auth_time: false
           disable_nonce: false
+          initiate_login:
+            enable: false
+            id: 'example'
           require_pushed_authorization_requests: false
           token_endpoint_auth_method: 'private_key_jwt'
           token_endpoint_auth_signing_alg: ''
@@ -174,6 +179,17 @@ Configures the options which apply to every `openid_connect` provider.
 {{< confkey type="boolean" default="false" required="no" >}}
 
 Enables the [Front-Channel Logout URI](#front-channel-logout-uri) for every `openid_connect` provider.
+
+#### initiate_login
+
+Configures if a third party may [initiate a login](#initiate-login-uri).
+
+##### enable
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enables the [Initiate Login URI](#initiate-login-uri). This alone does not permit it for any provider, as each one must
+also enable it with its own [initiate_login](#initiate_login-1) option.
 
 ### clients
 
@@ -569,6 +585,30 @@ code from being used in another sign in. An ID Token which has a `nonce` is then
 This option should only be enabled for a provider which fails when the parameter is sent, or which leaves it out of the ID
 Token. It can't be enabled with [allow_undeclared_pkce](#allow_undeclared_pkce), and therefore can't be used when
 [discovery](#disable) is disabled. It also can't be enabled unless the [response_type](#response_type) is `code`.
+
+#### initiate_login
+
+_This option only applies to `openid_connect` providers._
+
+Configures if a third party may [initiate a login](#initiate-login-uri) with this provider.
+
+##### enable
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Permits a third party to initiate a login with this provider. It is a configuration error to enable this unless the
+[initiate_login](#initiate_login) option of [openid_connect](#openid_connect) is also enabled.
+
+##### id
+
+{{< confkey type="string" required="no" >}}
+
+The last part of the [Initiate Login URI](#initiate-login-uri) of this provider. The default is the key of the provider.
+It must match the regular expression `^[A-Za-z0-9_-]{1,128}$`, and must be different for each provider which enables this.
+
+This can be configured as a random value so that the URI can't be guessed from the name of the provider. See
+[Generating a Random Alphanumeric String](../../reference/guides/generating-secure-values.md#generating-a-random-alphanumeric-string)
+for how to generate one. It's sent to the browsers of users, so it should not be treated as a secret.
 
 #### require_pushed_authorization_requests
 
@@ -1153,6 +1193,39 @@ https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="
 It's the same for every provider, and is derived the same way as the [Redirect URI](#redirect-uri) when the portal is served
 under a path or reached over more than one name. A provider which doesn't have it registered leaves the user on a page or
 error of its own.
+
+## Initiate Login URI
+
+An `openid_connect` provider, or another site, can send a user to Authelia to sign in with that provider as described by
+[OpenID Connect Core 1.0 Section 4](https://openid.net/specs/openid-connect-core-1_0.html#ThirdPartyInitiatedLogin). For
+example, a provider can do this when a user selects Authelia from a list of applications.
+
+This is disabled by default. To use it, enable both the [initiate_login](#initiate_login) option of
+[openid_connect](#openid_connect) and the [initiate_login](#initiate_login-1) option of the provider, then register the following URI as the `initiate_login_uri`
+with the external provider. The `<portal>` is the URL of the Authelia portal including any path it is served under, and
+`<id>` is the [id](#id) option, which is the key of the provider by default:
+
+```text
+<portal>/api/oidc/initiate-login/<id>
+```
+
+As anyone can send a user to this URI:
+
+- The `iss` parameter is required and must exactly match the [issuer](#issuer) of the provider.
+- The `target_link_uri` parameter, which is where the user is sent after they sign in, is ignored unless it's a secure URL
+  within a configured session [domain](../session/introduction.md#domain).
+- A user who is already signed in to Authelia is sent to the `target_link_uri`, or the portal, without another sign in.
+  Their session is not changed, and no link to an external account is proposed.
+- The request is refused if a browser reports that the page would be shown in a frame.
+- Authelia answers with a page from the portal which immediately submits the same request again, as browsers do not send the
+  session cookie with a request from another site. This page requires JavaScript.
+
+The `login_hint` parameter is sent to the external provider. It replaces a `login_hint` configured in the
+[authorization_parameters](#authorization_parameters), and does not require that the user it describes is the one who
+signs in.
+
+A user may not have asked for this sign in, so the external provider is always asked to interact with them. The configured
+`prompt` is used if it only has the values `login`, `consent`, or `select_account`, otherwise it's `login`.
 
 ## Linking
 
