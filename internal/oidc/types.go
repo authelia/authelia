@@ -91,12 +91,20 @@ type RegisteredClient struct {
 	RequirePKCEChallengeMethod bool
 	PKCEChallengeMethod        string
 
-	Audience      []string
-	Resource      []string
-	Scopes        []string
-	RedirectURIs  []string
-	GrantTypes    []string
-	ResponseTypes []string
+	Audience               []string
+	Resource               []string
+	Scopes                 []string
+	RedirectURIs           []string
+	PostLogoutRedirectURIs []string
+	GrantTypes             []string
+	ResponseTypes          []string
+
+	BackChannelLogoutURI             string
+	BackChannelLogoutSessionRequired bool
+
+	FrontChannelLogoutURI             string
+	FrontChannelLogoutSessionRequired bool
+
 	ResponseModes []oauthelia2.ResponseModeType
 
 	Lifespans      schema.IdentityProvidersOpenIDConnectLifespan
@@ -194,7 +202,8 @@ type RegisteredClient struct {
 	IDJAGRelationships    map[string]*IDJAGClientRelationship
 	IDJAGResourceOptional bool
 
-	RequestURIs    []string
+	RequestURIs []string
+
 	JSONWebKeys    *jose.JSONWebKeySet
 	JSONWebKeysURI *url.URL
 }
@@ -208,6 +217,15 @@ type Client interface {
 	GetName() (name string)
 	GetLogoURI() (logo *url.URL)
 	GetSectorIdentifierURI() (sector string)
+
+	GetRedirectURIs() (redirectURIs []string)
+	GetPostLogoutRedirectURIs() (redirectURIs []string)
+
+	GetBackChannelLogoutURI() (uri string)
+	GetBackChannelLogoutSessionRequired() (required bool)
+
+	GetFrontChannelLogoutURI() (uri string)
+	GetFrontChannelLogoutSessionRequired() (required bool)
 
 	GetClaimsStrategy() (strategy ClaimsStrategy)
 
@@ -303,6 +321,14 @@ type ClientContext interface {
 	context.Context
 }
 
+// UserAgentStateContext is a context which provides the OP User Agent state of OpenID Connect Session Management 1.0.
+type UserAgentStateContext interface {
+	// GetUserAgentState returns the state of the user agent of the request, and false when there is none.
+	GetUserAgentState() (state string, ok bool)
+
+	context.Context
+}
+
 // ClientRequesterResponder is a oauthelia2.Requster or fosite.Responder with a GetClient method.
 type ClientRequesterResponder interface {
 	GetClient() oauthelia2.Client
@@ -359,6 +385,16 @@ type ConsentGetResponseBody struct {
 	Claims            []string `json:"claims"`
 	EssentialClaims   []string `json:"essential_claims"`
 	RequireLogin      bool     `json:"require_login"`
+
+	// PreConfigurationLifespan is the number of seconds the consent is remembered for when the user chooses to.
+	PreConfigurationLifespan int64 `json:"pre_configuration_lifespan,omitzero"`
+
+	// AccessMode describes when the access of the client ends, and is one of the ConsentAccessMode values. It's empty when
+	// the client isn't requesting an access token.
+	AccessMode string `json:"access_mode,omitzero"`
+
+	// AccessLifespan is the number of seconds which applies to the access mode. It's absent when the access has no limit.
+	AccessLifespan int64 `json:"access_lifespan,omitzero"`
 }
 
 // ConsentPostRequestBody schema of the request body of the consent POST endpoint.
@@ -445,10 +481,15 @@ var (
 	_ oauthelia2.TLSClientAuthClient                                      = (*RegisteredClient)(nil)
 	_ oauthelia2.MTLSClient                                               = (*RegisteredClient)(nil)
 
-	_ rfc8693.Session             = (*Session)(nil)
-	_ rfc7523.Session             = (*Session)(nil)
-	_ idjag.RedeemSession         = (*Session)(nil)
-	_ oauthelia2.DPoPBoundSession = (*Session)(nil)
+	_ rfc8693.Session                     = (*Session)(nil)
+	_ rfc7523.Session                     = (*Session)(nil)
+	_ idjag.RedeemSession                 = (*Session)(nil)
+	_ oauthelia2.DPoPBoundSession         = (*Session)(nil)
+	_ oauthelia2.RPInitiatedLogoutClient  = (*RegisteredClient)(nil)
+	_ oauthelia2.BackChannelLogoutClient  = (*RegisteredClient)(nil)
+	_ oauthelia2.FrontChannelLogoutClient = (*RegisteredClient)(nil)
+
+	_ model.OpenIDSession = (*Session)(nil)
 
 	_ RequesterFormSession = (*model.OAuth2ConsentSession)(nil)
 	_ RequesterFormSession = (*model.OAuth2DeviceCodeSession)(nil)

@@ -7,15 +7,18 @@ package oidc
 import (
 	"context"
 	"crypto/sha512"
+	"crypto/tls"
 	"crypto/x509"
 	"hash"
 	"html/template"
+	"log/slog"
 	"net"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/hashicorp/go-retryablehttp"
+	"github.com/go-resilient/resilient"
 
 	oauthelia2 "authelia.com/provider/oauth2"
 	"authelia.com/provider/oauth2/clock"
@@ -45,6 +48,7 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 		GlobalSecret:               []byte(utils.HashSHA256FromString(config.HMACSecret)),
 		SendDebugMessagesToClients: config.EnableClientDebugMessages,
 		MinParameterEntropy:        config.MinimumParameterEntropy,
+		HTTPClient:                 NewHTTPClient(nil),
 		Lifespans: LifespansConfig{
 			IdentityProvidersOpenIDConnectLifespanToken: config.Lifespans.IdentityProvidersOpenIDConnectLifespanToken,
 			RFC8628Code:             config.Lifespans.DeviceCode,
@@ -83,7 +87,10 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 			StrictRefreshTokenBinding: config.DPoP.StrictRefreshTokenBinding,
 			SigningAlgValuesSupported: config.DPoP.AllowedAlgorithms,
 		},
-		MTLS: newMTLSConfig(config.MTLS),
+		MTLS:                         newMTLSConfig(config.MTLS),
+		BackChannelLogoutLifespan:    config.BackChannelLogout.Lifespan,
+		BackChannelLogoutConcurrency: config.BackChannelLogout.Concurrency,
+		SessionManagementEnabled:     config.SessionManagement.Enabled,
 		Strategy: StrategyConfig{
 			Audience: NewAudienceStrategy(config.AudienceStrategy),
 			Resource: NewResourceStrategy(config.ResourceStrategy),
@@ -104,10 +111,7 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 		DiscoverySignedResponseAlg:   config.DiscoverySignedResponseAlg,
 	}
 
-	c.Strategy.JWT = &jwt.DefaultStrategy{
-		Config: c,
-		Issuer: issuer,
-	}
+	c.Strategy.JWT = NewJWTStrategy(c, issuer)
 
 	if config.Discovery.JWTResponseAccessTokens {
 		c.Strategy.Core = oauth2.NewCoreStrategy(c, fmtAutheliaOpaqueOAuth2Token, c.Strategy.JWT)
@@ -115,9 +119,21 @@ func NewConfig(config *schema.IdentityProvidersOpenIDConnect, issuer *Issuer, te
 		c.Strategy.Core = oauth2.NewCoreStrategy(c, fmtAutheliaOpaqueOAuth2Token, nil)
 	}
 
-	c.Strategy.OpenID = &openid.DefaultStrategy{
+	strategyOpenID := &openid.DefaultStrategy{
 		Strategy: c.Strategy.JWT,
 		Config:   c,
+	}
+
+	// The one strategy satisfies both interfaces; they are separate fields because
+	// openid.OpenIDConnectTokenStrategy only describes ID Token generation.
+	c.Strategy.OpenID, c.Strategy.BackChannelLogout = strategyOpenID, strategyOpenID
+
+	c.Strategy.IDTokenValidation = &openid.DefaultIDTokenValidationStrategy{
+		Strategy: c.Strategy.JWT,
+	}
+
+	if c.SessionManagementEnabled {
+		c.Strategy.SessionState = &SessionStateStrategy{}
 	}
 
 	return c
@@ -170,6 +186,14 @@ type Config struct {
 	BackChannelLogoutLifespan    time.Duration
 	BackChannelLogoutConcurrency int
 
+	// SessionManagementEnabled enables OpenID Connect Session Management 1.0.
+	SessionManagementEnabled bool
+
+	backChannelLogoutSlots          chan struct{}
+	backChannelLogoutSlotsOnce      sync.Once
+	backChannelLogoutClientSlots    map[string]chan struct{}
+	backChannelLogoutClientSlotsMux sync.Mutex
+
 	JWTScopeField  jwt.JWTScopeFieldEnum
 	JWTMaxDuration time.Duration
 	JWTClockSkew   time.Duration
@@ -208,7 +232,7 @@ type Config struct {
 	AllowedPrompts      []string
 	RefreshTokenScopes  []string
 
-	HTTPClient     *retryablehttp.Client
+	HTTPClient     *resilient.Client
 	MessageCatalog i18n.MessageCatalog
 
 	Templates *templates.Provider
@@ -260,6 +284,8 @@ type StrategyConfig struct {
 	IntrospectionEndpointClientAuth oauthelia2.EndpointClientAuthStrategy
 	IDTokenValidation               oauthelia2.TokenValidationStrategy
 	DPoP                            oauthelia2.DPoPStrategy
+	BackChannelLogout               oauthelia2.BackChannelLogoutTokenStrategy
+	SessionState                    oauthelia2.SessionStateStrategy
 }
 
 // JWTAccessTokenConfig represents the JWT Access Token config.
@@ -495,18 +521,16 @@ func (c *Config) LoadHandlers(store *Store) {
 			Config:   c,
 		},
 		&rfc8628.DeviceAuthorizeTokenEndpointHandler{
-			GenericCodeTokenEndpointHandler: oauth2.GenericCodeTokenEndpointHandler{
-				CodeTokenEndpointHandler: &rfc8628.DeviceCodeTokenHandler{
-					Strategy: c.Strategy.Core,
-					Storage:  store,
-					Config:   c,
-				},
-				AccessTokenStrategy:    c.Strategy.Core,
-				RefreshTokenStrategy:   c.Strategy.Core,
-				CoreStorage:            store,
-				TokenRevocationStorage: store,
-				Config:                 c,
+			CodeTokenEndpointHandler: &rfc8628.DeviceCodeTokenHandler{
+				Strategy: c.Strategy.Core,
+				Storage:  store,
+				Config:   c,
 			},
+			AccessTokenStrategy:    c.Strategy.Core,
+			RefreshTokenStrategy:   c.Strategy.Core,
+			CoreStorage:            store,
+			TokenRevocationStorage: store,
+			Config:                 c,
 		},
 
 		&openid.OpenIDConnectExplicitHandler{
@@ -514,6 +538,7 @@ func (c *Config) LoadHandlers(store *Store) {
 				IDTokenStrategy: c.Strategy.OpenID,
 			},
 			OpenIDConnectRequestValidator: validator,
+			AuthorizeCodeStrategy:         c.Strategy.Core,
 			OpenIDConnectRequestStorage:   store,
 			Config:                        c,
 		},
@@ -641,6 +666,9 @@ func (c *Config) LoadHandlers(store *Store) {
 			Config: c,
 		},
 		&oauthelia2.RFC9207ResponseModeParameterHandler{
+			Config: c,
+		},
+		&oauthelia2.SessionStateResponseModeParameterHandler{
 			Config: c,
 		},
 
@@ -943,28 +971,64 @@ func (c *Config) GetTokenEntropy(ctx context.Context) (entropy int) {
 	return c.TokenEntropy
 }
 
-// GetGlobalSecret returns the global secret.
-func (c *Config) GetGlobalSecret(ctx context.Context) (secret []byte, err error) {
-	return c.GlobalSecret, nil
+// GetGlobalSecretKey returns the global secret as a key without an identifier or an algorithm, as the strategy which
+// signs the opaque tokens uses neither. There is no key for a specific algorithm.
+func (c *Config) GetGlobalSecretKey(ctx context.Context, algorithm string) (key *oauthelia2.HMACKey, err error) {
+	if algorithm != "" || len(c.GlobalSecret) == 0 {
+		return nil, nil
+	}
+
+	return &oauthelia2.HMACKey{Secret: c.GlobalSecret}, nil
 }
 
-// GetRotatedGlobalSecrets returns the rotated global secrets.
-func (c *Config) GetRotatedGlobalSecrets(ctx context.Context) (secrets [][]byte, err error) {
-	return c.RotatedGlobalSecrets, nil
+// GetGlobalSecretKeyByID returns no key as the global secrets have no identifiers.
+func (c *Config) GetGlobalSecretKeyByID(ctx context.Context, id string) (key *oauthelia2.HMACKey, err error) {
+	return nil, nil
+}
+
+// GetRotatedGlobalSecretKeys returns the rotated global secrets as keys, which are only used to verify.
+func (c *Config) GetRotatedGlobalSecretKeys(ctx context.Context) (keys []oauthelia2.HMACKey, err error) {
+	for _, secret := range c.RotatedGlobalSecrets {
+		keys = append(keys, oauthelia2.HMACKey{Secret: secret})
+	}
+
+	return keys, nil
+}
+
+// GetHMACAlgorithm returns an empty string as the opaque tokens are signed with the hash function of GetHMACHasher.
+func (c *Config) GetHMACAlgorithm(ctx context.Context) (algorithm string) {
+	return ""
+}
+
+// NewHTTPClient returns the client used for the requests this provider makes to other parties, such as delivering
+// Logout Tokens to a client's 'backchannel_logout_uri', which trusts the given certificate pool. A nil pool trusts the
+// system certificate pool. Requests are logged to the Authelia logger, and are retried a bounded number of times with a
+// short backoff so a retried request completes within the timeouts of the requests the provider makes.
+func NewHTTPClient(pool *x509.CertPool) (client *resilient.Client) {
+	return resilient.New(
+		resilient.WithLogger(slog.New(logging.NewLeveledHandler())),
+		resilient.WithRetryMax(httpClientRetryMax),
+		resilient.WithRetryWait(httpClientRetryWaitMin, httpClientRetryWaitMax),
+		resilient.WithTLSClientConfig(&tls.Config{
+			RootCAs:    pool,
+			MinVersion: tls.VersionTLS12,
+		}),
+	)
 }
 
 // GetHTTPClient returns the HTTP client provider.
-func (c *Config) GetHTTPClient(ctx context.Context) (client *retryablehttp.Client) {
+func (c *Config) GetHTTPClient(ctx context.Context) (client *resilient.Client) {
 	if c.HTTPClient == nil {
-		c.HTTPClient = retryablehttp.NewClient()
+		c.HTTPClient = resilient.New(resilient.WithAttemptTimeout(oauthelia2.DefaultFetchAttemptTimeout))
 	}
 
 	return c.HTTPClient
 }
 
-// GetRefreshTokenOnlineScopes returns nil as online refresh tokens are not offered by this Authorization Server.
+// GetRefreshTokenOnlineScopes returns the refresh token online scopes, which give a grant without any of the refresh
+// token scopes an online refresh token.
 func (c *Config) GetRefreshTokenOnlineScopes(ctx context.Context) (scopes []string) {
-	return nil
+	return []string{ScopeOnlineAccess}
 }
 
 // GetRefreshTokenScopes returns the refresh token scopes.
@@ -1518,16 +1582,15 @@ func (c *Config) GetRequestObjectMaximumLifetime(ctx context.Context) (lifetime 
 	}
 }
 
-// GetIDTokenValidationStrategy returns the ID Token validation strategy used by RP-Initiated Logout. It has no
-// default and may be nil.
+// GetIDTokenValidationStrategy returns the ID Token validation strategy used by RP-Initiated Logout.
 func (c *Config) GetIDTokenValidationStrategy(ctx context.Context) (strategy oauthelia2.TokenValidationStrategy) {
 	return c.Strategy.IDTokenValidation
 }
 
-// GetBackChannelLogoutTokenStrategy returns the Back-Channel Logout token strategy. It is nil as this Authorization
-// Server does not implement OpenID Connect Back-Channel Logout 1.0.
+// GetBackChannelLogoutTokenStrategy returns the Back-Channel Logout token strategy used to generate the Logout
+// Tokens delivered to Relying Parties.
 func (c *Config) GetBackChannelLogoutTokenStrategy(ctx context.Context) (strategy oauthelia2.BackChannelLogoutTokenStrategy) {
-	return nil
+	return c.Strategy.BackChannelLogout
 }
 
 // GetBackChannelLogoutLifespan returns the lifespan of a Back-Channel Logout Token.
@@ -1539,6 +1602,24 @@ func (c *Config) GetBackChannelLogoutLifespan(ctx context.Context) (lifespan tim
 	return c.BackChannelLogoutLifespan
 }
 
+// GetFrontChannelLogoutEnabled returns true as OpenID Connect Front-Channel Logout 1.0 is always advertised.
+func (c *Config) GetFrontChannelLogoutEnabled(ctx context.Context) (enabled bool) {
+	return true
+}
+
+// GetSessionStateStrategy returns the OpenID Connect Session Management 1.0 strategy, which is nil when it isn't enabled.
+func (c *Config) GetSessionStateStrategy(ctx context.Context) (strategy oauthelia2.SessionStateStrategy) {
+	if !c.SessionManagementEnabled {
+		return nil
+	}
+
+	if c.Strategy.SessionState == nil {
+		c.Strategy.SessionState = &SessionStateStrategy{}
+	}
+
+	return c.Strategy.SessionState
+}
+
 // GetBackChannelLogoutConcurrency returns the number of Back-Channel Logout requests performed concurrently.
 func (c *Config) GetBackChannelLogoutConcurrency(ctx context.Context) (n int) {
 	if c.BackChannelLogoutConcurrency <= 0 {
@@ -1546,6 +1627,57 @@ func (c *Config) GetBackChannelLogoutConcurrency(ctx context.Context) (n int) {
 	}
 
 	return c.BackChannelLogoutConcurrency
+}
+
+// AcquireBackChannelLogoutSlot blocks until a Back-Channel Logout request to the client may be performed, or the
+// context is done. The GetBackChannelLogoutConcurrency limit is shared by every Back-Channel Logout request this
+// provider performs, so it bounds the outbound requests of every logout combined, and a quarter of it, at least one, is
+// the limit for a single client, so a client which doesn't respond can't hold every slot. The client's limit is
+// acquired first, so a request waiting for it doesn't hold a slot another client could use. The returned function
+// releases the slot.
+func (c *Config) AcquireBackChannelLogoutSlot(ctx context.Context, clientID string) (release func(), err error) {
+	concurrency := c.GetBackChannelLogoutConcurrency(ctx)
+
+	c.backChannelLogoutSlotsOnce.Do(func() {
+		c.backChannelLogoutSlots = make(chan struct{}, concurrency)
+		c.backChannelLogoutClientSlots = map[string]chan struct{}{}
+	})
+
+	client := c.backChannelLogoutClientSlot(clientID, concurrency)
+
+	select {
+	case client <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+
+	select {
+	case c.backChannelLogoutSlots <- struct{}{}:
+		return func() {
+			<-c.backChannelLogoutSlots
+			<-client
+		}, nil
+	case <-ctx.Done():
+		<-client
+
+		return nil, ctx.Err()
+	}
+}
+
+func (c *Config) backChannelLogoutClientSlot(clientID string, concurrency int) (slots chan struct{}) {
+	c.backChannelLogoutClientSlotsMux.Lock()
+
+	defer c.backChannelLogoutClientSlotsMux.Unlock()
+
+	var ok bool
+
+	if slots, ok = c.backChannelLogoutClientSlots[clientID]; !ok {
+		slots = make(chan struct{}, max(1, concurrency/backChannelLogoutClientConcurrencyDivisor))
+
+		c.backChannelLogoutClientSlots[clientID] = slots
+	}
+
+	return slots
 }
 
 // GetAuthorizeEndpointBindingHandlers returns the authorization endpoint binding handlers. The RFC 9449 Section 10.1
@@ -1580,13 +1712,18 @@ func (c *Config) GetRFC7591ClientRegistrationEndpointURL(ctx context.Context) (e
 	return ""
 }
 
-// GetRFC7591ClientRegistrationGlobalSecret returns no secret as no RFC 7591 registration endpoint is served.
-func (c *Config) GetRFC7591ClientRegistrationGlobalSecret(ctx context.Context) (secret []byte, err error) {
+// GetRFC7591ClientRegistrationGlobalSecretKey returns no key as no RFC 7591 registration endpoint is served.
+func (c *Config) GetRFC7591ClientRegistrationGlobalSecretKey(ctx context.Context, algorithm string) (key *oauthelia2.HMACKey, err error) {
 	return nil, nil
 }
 
-// GetRFC7591ClientRegistrationRotatedGlobalSecrets returns no secrets as no RFC 7591 registration endpoint is served.
-func (c *Config) GetRFC7591ClientRegistrationRotatedGlobalSecrets(ctx context.Context) (secrets [][]byte, err error) {
+// GetRFC7591ClientRegistrationGlobalSecretKeyByID returns no key as no RFC 7591 registration endpoint is served.
+func (c *Config) GetRFC7591ClientRegistrationGlobalSecretKeyByID(ctx context.Context, id string) (key *oauthelia2.HMACKey, err error) {
+	return nil, nil
+}
+
+// GetRFC7591ClientRegistrationRotatedGlobalSecretKeys returns no keys as no RFC 7591 registration endpoint is served.
+func (c *Config) GetRFC7591ClientRegistrationRotatedGlobalSecretKeys(ctx context.Context) (keys []oauthelia2.HMACKey, err error) {
 	return nil, nil
 }
 
@@ -1794,6 +1931,17 @@ func (c *Config) GetBackChannelAuthenticationDecisionHandlers(ctx context.Contex
 	return nil
 }
 
+// GetPreserveIDTokenNullClaims returns false so that a claim without a value is omitted from an ID Token.
+func (c *Config) GetPreserveIDTokenNullClaims(ctx context.Context) (preserve bool) {
+	return false
+}
+
+// GetPreserveUserinfoNullClaims returns false so that a claim without a value is omitted from a UserInfo Response, as
+// OpenID Connect Core 1.0 Section 5.3.2 describes.
+func (c *Config) GetPreserveUserinfoNullClaims(ctx context.Context) (preserve bool) {
+	return false
+}
+
 // GetContext returns the OpenID Connect 1.0 Context from the given context.
 func (c *Config) GetContext(ctx context.Context) (octx Context) {
 	var ok bool
@@ -1811,6 +1959,7 @@ func (c *Config) GetContext(ctx context.Context) (octx Context) {
 
 var (
 	_ oauthelia2.Configurator                           = (*Config)(nil)
+	_ oauthelia2.FrontChannelLogoutProvider             = (*Config)(nil)
 	_ oauthelia2.RFC8628VerificationURICompleteProvider = (*Config)(nil)
 	_ oauthelia2.RFC8628UserCodeSubjectBindingProvider  = (*Config)(nil)
 	_ jwt.EnableRSA15KeyManagementProvider              = (*Config)(nil)

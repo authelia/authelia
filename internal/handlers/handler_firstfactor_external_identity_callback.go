@@ -5,7 +5,6 @@
 package handlers
 
 import (
-	"crypto/subtle"
 	"errors"
 	"net/url"
 	"time"
@@ -25,16 +24,17 @@ import (
 )
 
 // FirstFactorExternalIdentityCallbackGET is the redirect URI endpoint for external identity logins which use the
-// query response mode. It always responds with a redirect and never renders content controlled by the external
-// provider.
+// query response mode, or the fragment response mode when the request has no query. The authorization response is relayed
+// from the portal origin to FirstFactorExternalIdentityCallbackPOST, as the session cookie always has a SameSite value of
+// Strict and the browser doesn't send it when the external provider returns the user.
 func FirstFactorExternalIdentityCallbackGET(ctx *middlewares.AutheliaCtx) {
-	handleExternalIdentityCallback(ctx, ctx.QueryArgs(), identity.ResponseModeQuery, false)
+	handleExternalIdentityCallbackGET(ctx, false)
 }
 
 // FirstFactorExternalIdentityCallbackPOST is the redirect URI endpoint for external identity logins which use
-// the form post response mode. The authorization response the external provider posts is first relayed from the
-// portal origin by externalIdentityCallbackRelay, and the relayed response is then handled exactly as the query
-// response mode is: with a redirect, never rendering content controlled by the external provider.
+// the form post response mode, and is what receives the authorization response of every response mode once it's relayed.
+// The authorization response the external provider posts is first relayed from the portal origin the same way. A relayed
+// response is always answered with a redirect, never rendering content controlled by the external provider.
 func FirstFactorExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx) {
 	handleExternalIdentityCallbackPOST(ctx, false)
 }
@@ -44,7 +44,7 @@ func FirstFactorExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx) {
 // provider is the one the flow in progress was started with, and the authorization response must carry the 'iss'
 // parameter described by RFC9207 which is validated against it.
 func FirstFactorExternalIdentitySharedCallbackGET(ctx *middlewares.AutheliaCtx) {
-	handleExternalIdentityCallback(ctx, ctx.QueryArgs(), identity.ResponseModeQuery, true)
+	handleExternalIdentityCallbackGET(ctx, true)
 }
 
 // FirstFactorExternalIdentitySharedCallbackPOST is the shared redirect URI endpoint for external identity logins which
@@ -53,21 +53,65 @@ func FirstFactorExternalIdentitySharedCallbackPOST(ctx *middlewares.AutheliaCtx)
 	handleExternalIdentityCallbackPOST(ctx, true)
 }
 
-func handleExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx, shared bool) {
-	args := ctx.PostArgs()
+func handleExternalIdentityCallbackGET(ctx *middlewares.AutheliaCtx, shared bool) {
+	args := ctx.QueryArgs()
 
-	if len(args.Peek(formArgExternalIdentityRelay)) == 0 && externalIdentityCallbackRelay(ctx, args, shared) {
+	if args.Len() == 0 {
+		if externalIdentityCallbackFragmentRelay(ctx, shared) {
+			return
+		}
+	} else if externalIdentityCallbackRelay(ctx, args, identity.ResponseModeQuery, shared) {
 		return
 	}
 
-	handleExternalIdentityCallback(ctx, args, identity.ResponseModeFormPost, shared)
+	handleExternalIdentityCallback(ctx, externalIdentityCallbackParameters(args), identity.ResponseModeQuery, shared)
 }
 
-var externalIdentityCallbackRelayParameters = []string{queryArgCode, queryArgState, queryArgISS, queryArgError, queryArgErrorDescription, queryArgErrorHint}
+func handleExternalIdentityCallbackPOST(ctx *middlewares.AutheliaCtx, shared bool) {
+	args := ctx.PostArgs()
 
-func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.Args, shared bool) (relayed bool) {
-	provider, ok := externalIdentityCallbackRelayProvider(ctx, args, shared)
-	if !ok || provider.ResponseMode() != identity.ResponseModeFormPost || provider.SharedRedirectURI() != shared {
+	relay := string(args.Peek(formArgExternalIdentityRelay))
+
+	// Only the pages which relay a response mark it as relayed, and they have the origin of the portal. This is before the
+	// flow is taken from the session so that another origin can't end the flow in progress with a response it marked.
+	if relay != "" && !ctx.IsSameOriginRequest() {
+		ctx.Logger.Errorf("%s: the relayed response is from another origin", logFmtErrExternalIdentityCallback)
+
+		externalIdentityRedirect(ctx, pathExternalIdentityError)
+
+		return
+	}
+
+	switch relay {
+	case "":
+		if externalIdentityCallbackRelay(ctx, args, identity.ResponseModeFormPost, shared) {
+			return
+		}
+	case identity.ResponseModeFragment:
+		// A fragment which can't be parsed has no parameters, so it's rejected the same way as any other invalid response.
+		parameters, err := identity.ParseAuthorizationResponseFragment(string(args.Peek(formArgExternalIdentityFragment)))
+		if err != nil {
+			ctx.Logger.WithError(err).Error(logFmtErrExternalIdentityCallback)
+		}
+
+		handleExternalIdentityCallback(ctx, parameters, identity.ResponseModeFragment, shared)
+
+		return
+	case identity.ResponseModeQuery:
+		handleExternalIdentityCallback(ctx, externalIdentityCallbackParameters(args), identity.ResponseModeQuery, shared)
+
+		return
+	}
+
+	handleExternalIdentityCallback(ctx, externalIdentityCallbackParameters(args), identity.ResponseModeFormPost, shared)
+}
+
+// externalIdentityCallbackFragmentRelay responds with a page which posts the fragment of the redirect URI to the redirect
+// URI. The browser never sends the fragment, so a request for the redirect URI of a provider which uses the fragment
+// response mode never has the authorization response.
+func externalIdentityCallbackFragmentRelay(ctx *middlewares.AutheliaCtx, shared bool) (relayed bool) {
+	provider, ok := externalIdentityCallbackFragmentRelayProvider(ctx, shared)
+	if !ok {
 		return false
 	}
 
@@ -80,11 +124,61 @@ func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.
 		return true
 	}
 
-	parameters := url.Values{formArgExternalIdentityRelay: []string{"true"}}
+	ctx.SetUserValue(middlewares.UserValueKeyExternalIdentityResponseModeFragment, true)
+	ctx.SetContentType("text/html; charset=utf-8")
+	ctx.SetStatusCode(fasthttp.StatusOK)
+
+	if err = ctx.Providers.Templates.GetExternalIdentityAuthorizeResponseFragmentTemplate().Execute(ctx, struct{ RedirURL string }{redirectURI}); err != nil {
+		ctx.Logger.WithError(err).WithField("provider", provider.ID()).Error(logFmtErrExternalIdentityCallback)
+	}
+
+	return true
+}
+
+func externalIdentityCallbackFragmentRelayProvider(ctx *middlewares.AutheliaCtx, shared bool) (provider identity.Provider, ok bool) {
+	if !shared {
+		id, _ := ctx.UserValue("provider").(string)
+
+		provider, ok = ctx.Providers.ExternalIdentity.Get(id)
+
+		return provider, ok && !provider.SharedRedirectURI() && provider.ResponseMode() == identity.ResponseModeFragment
+	}
+
+	// The page is the same for every provider which uses the shared redirect URI. The provider of the response is only
+	// known, and only matters, once the page has posted it.
+	for _, provider = range ctx.Providers.ExternalIdentity.All() {
+		if provider.SharedRedirectURI() && provider.ResponseMode() == identity.ResponseModeFragment {
+			return provider, true
+		}
+	}
+
+	return nil, false
+}
+
+// externalIdentityCallbackRelay responds with a page from the origin of the portal which posts the authorization response
+// to the redirect URI again, which the browser sends the session cookie with. Nothing about the response is validated
+// until then. The relayed response is marked with the response mode it was delivered with, so that it's still rejected when
+// it isn't the one the provider is configured to use.
+func externalIdentityCallbackRelay(ctx *middlewares.AutheliaCtx, args *fasthttp.Args, mode string, shared bool) (relayed bool) {
+	provider, ok := externalIdentityCallbackRelayProvider(ctx, args, shared)
+	if !ok || provider.ResponseMode() != mode || provider.SharedRedirectURI() != shared {
+		return false
+	}
+
+	redirectURI, err := externalIdentityRedirectURI(ctx, provider)
+	if err != nil {
+		ctx.Logger.WithError(err).WithField("provider", provider.ID()).Error(logFmtErrExternalIdentityCallback)
+
+		externalIdentityRedirect(ctx, pathExternalIdentityError)
+
+		return true
+	}
+
+	parameters := url.Values{formArgExternalIdentityRelay: []string{mode}}
 
 	for _, name := range externalIdentityCallbackRelayParameters {
-		if value := args.Peek(name); len(value) != 0 {
-			parameters.Set(name, string(value))
+		for _, value := range args.PeekMulti(name) {
+			parameters.Add(name, string(value))
 		}
 	}
 
@@ -104,7 +198,7 @@ func externalIdentityCallbackRelayProvider(ctx *middlewares.AutheliaCtx, args *f
 		return ctx.Providers.ExternalIdentity.Get(id)
 	}
 
-	issuer := string(args.Peek(queryArgISS))
+	issuer := identity.AuthorizationResponseIssuer(externalIdentityCallbackParameters(args))
 
 	if issuer == "" {
 		return nil, false
@@ -119,6 +213,20 @@ func externalIdentityCallbackRelayProvider(ctx *middlewares.AutheliaCtx, args *f
 	return nil, false
 }
 
+// externalIdentityCallbackParameters returns every value of every parameter, as a response which repeats a parameter must
+// be rejected. The marker of a relayed response is not part of the response.
+func externalIdentityCallbackParameters(args *fasthttp.Args) (parameters url.Values) {
+	parameters = url.Values{}
+
+	for name, value := range args.All() {
+		parameters.Add(string(name), string(value))
+	}
+
+	parameters.Del(formArgExternalIdentityRelay)
+
+	return parameters
+}
+
 func externalIdentityRedirectURIName(shared bool) string {
 	if shared {
 		return "the shared redirect uri"
@@ -128,7 +236,7 @@ func externalIdentityRedirectURIName(shared bool) string {
 }
 
 //nolint:gocyclo // The function is a linear sequence of validations which is clearer than the sum of its parts.
-func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp.Args, mode string, shared bool) {
+func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, parameters url.Values, mode string, shared bool) {
 	userSession, err := ctx.GetSession()
 	if err != nil {
 		ctx.Logger.WithError(err).Errorf("%s: %s", logFmtErrExternalIdentityCallback, errStrUserSessionData)
@@ -138,8 +246,6 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 		return
 	}
 
-	// The flow state is single use. It is taken from the session and persisted as absent before any validation of the
-	// callback occurs so a replayed callback cannot reuse it.
 	flow := userSession.ExternalIdentity
 
 	// The shared redirect URI does not identify the provider, so the provider is the one the flow in progress was started
@@ -150,25 +256,33 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 		id = flow.Provider
 	}
 
+	log := ctx.Logger.WithField("provider", id)
+
+	provider, ok := ctx.Providers.ExternalIdentity.Get(id)
+
+	// ASVS v5.0.0-10.2.1: another site can deliver a response to the browser of the user, but it doesn't know the state. The
+	// flow is left in progress so that the response of the external provider can still complete it.
+	matches := flow != nil && flow.Provider == id && ok && provider.IsResponseTo(flow.Handle, parameters)
+
 	failure := pathExternalIdentityError
 
 	if !userSession.IsAnonymous() {
 		failure = externalIdentityLinkingErrorLocation(id)
 	}
 
-	userSession.ExternalIdentity = nil
+	// The flow state is single use. It is taken from the session and persisted as absent before anything else about the
+	// response is validated so a replayed callback cannot reuse it.
+	if matches {
+		userSession.ExternalIdentity = nil
 
-	if err = ctx.SaveSession(&userSession); err != nil {
-		ctx.Logger.WithError(err).Errorf("%s: %s", logFmtErrExternalIdentityCallback, errStrUserSessionDataSave)
+		if err = ctx.SaveSession(&userSession); err != nil {
+			log.WithError(err).Errorf("%s: %s", logFmtErrExternalIdentityCallback, errStrUserSessionDataSave)
 
-		externalIdentityRedirect(ctx, failure)
+			externalIdentityRedirect(ctx, failure)
 
-		return
+			return
+		}
 	}
-
-	log := ctx.Logger.WithField("provider", id)
-
-	provider, ok := ctx.Providers.ExternalIdentity.Get(id)
 
 	switch {
 	case flow == nil:
@@ -197,6 +311,12 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 		externalIdentityRedirect(ctx, failure)
 
 		return
+	case !matches:
+		log.Errorf("%s: the state of the authorization response is not the state of the flow in progress, which has been retained", logFmtErrExternalIdentityCallback)
+
+		externalIdentityRedirect(ctx, failure)
+
+		return
 	case provider.ResponseMode() != mode:
 		// The response must arrive the way it was requested. Accepting it any other way would let an authorization
 		// response which was never meant for this flow be replayed through the response mode the provider does not use.
@@ -205,85 +325,8 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 		externalIdentityRedirect(ctx, failure)
 
 		return
-	case flow.State == "":
-		log.Errorf("%s: the flow in progress has no state", logFmtErrExternalIdentityCallback)
-
-		externalIdentityRedirect(ctx, failure)
-
-		return
 	case ctx.GetClock().Now().After(flow.Expires):
 		log.Errorf("%s: the flow has expired", logFmtErrExternalIdentityCallback)
-
-		externalIdentityRedirect(ctx, failure)
-
-		return
-	}
-
-	if subtle.ConstantTimeCompare(args.Peek(queryArgState), []byte(flow.State)) != 1 {
-		log.Errorf("%s: the state does not match", logFmtErrExternalIdentityCallback)
-
-		externalIdentityRedirect(ctx, failure)
-
-		return
-	}
-
-	// The 'iss' parameter is checked before the 'error' parameter as RFC9207 applies to error responses as well.
-	if issuer := string(args.Peek(queryArgISS)); issuer != "" {
-		if issuer != provider.Issuer() {
-			log.Errorf("%s: the 'iss' parameter does not match the configured issuer", logFmtErrExternalIdentityCallback)
-
-			externalIdentityRedirect(ctx, failure)
-
-			return
-		}
-	} else if shared {
-		log.Errorf("%s: the 'iss' parameter is absent but it is required by %s", logFmtErrExternalIdentityCallback, externalIdentityRedirectURIName(shared))
-
-		externalIdentityRedirect(ctx, failure)
-
-		return
-	} else {
-		var required bool
-
-		if required, err = provider.AuthorizationResponseIssuerRequired(ctx); err != nil {
-			log.WithError(err).Errorf("%s: error determining if the 'iss' parameter is required", logFmtErrExternalIdentityCallback)
-
-			externalIdentityRedirect(ctx, failure)
-
-			return
-		}
-
-		if required {
-			log.Errorf("%s: the 'iss' parameter is absent but the provider is known to send it", logFmtErrExternalIdentityCallback)
-
-			externalIdentityRedirect(ctx, failure)
-
-			return
-		}
-	}
-
-	if e := string(args.Peek(queryArgError)); e != "" {
-		// Every value is supplied by the provider, or by anyone able to direct the browser to the callback, so each is
-		// sanitized before it is logged. None of them is ever rendered.
-		fields := logrus.Fields{queryArgError: identity.SanitizeProviderErrorValue(e)}
-
-		for _, name := range []string{queryArgErrorDescription, queryArgErrorHint} {
-			if value := args.Peek(name); len(value) != 0 {
-				fields[name] = identity.SanitizeProviderErrorValue(string(value))
-			}
-		}
-
-		log.WithFields(fields).Errorf("%s: the provider returned an error", logFmtErrExternalIdentityCallback)
-
-		externalIdentityRedirect(ctx, failure)
-
-		return
-	}
-
-	code := string(args.Peek(queryArgCode))
-
-	if code == "" {
-		log.Errorf("%s: the authorization code is absent", logFmtErrExternalIdentityCallback)
 
 		externalIdentityRedirect(ctx, failure)
 
@@ -302,14 +345,14 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, args *fasthttp
 
 	var claims *identity.IdentityClaims
 
+	// The provider validates every parameter of the response against the handle, including the 'state', 'iss', and 'error'
+	// parameters. The values an error includes are sanitized by the provider, and none of them is ever rendered.
 	if claims, err = provider.Complete(ctx, identity.CompletionRequest{
-		Code:         code,
-		Nonce:        flow.Nonce,
-		CodeVerifier: flow.CodeVerifier,
+		Parameters:   parameters,
+		ResponseMode: mode,
 		Handle:       flow.Handle,
 		RedirectURI:  redirectURI,
 		Language:     flow.Language,
-		Now:          ctx.GetClock().Now(),
 	}); err != nil {
 		log.WithError(err).Error(logFmtErrExternalIdentityCallback)
 
@@ -432,7 +475,7 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 
 	ctx.GetLogger().Tracef(logFmtTraceProfileDetails, details.Username, details.Groups, details.Emails)
 
-	userSession.SetOneFactorExternalIdentity(ctx.GetClock().Now(), keepMeLoggedIn)
+	userSession.SetOneFactorExternalIdentity(ctx.GetClock().Now(), claims.AuthenticatedAt, keepMeLoggedIn)
 
 	// Authelia does not observe the authentication performed at the external provider. The provider decides which
 	// Authentication Method Reference values are adopted, from what it asserted and what the administrator configured.

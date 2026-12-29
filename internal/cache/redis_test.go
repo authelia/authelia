@@ -78,9 +78,39 @@ func TestRedis_SessionGetByPublicID(t *testing.T) {
 			nil, nil, "",
 		},
 		{
-			"ShouldReturnNoRecordWhenTheSessionWasMoved",
+			"ShouldResolveThroughToTheSessionItWasMovedTo",
+			map[string]string{getSessionPublicKey("example.com", "pid"): "id"},
+			map[string]map[string]string{getSessionKey("example.com", "id"): {"moved": "new"}, getSessionKey("example.com", "new"): {"data": "data", "pid": "pid"}},
+			nil, session.NewRecord("new", []byte("data")), "",
+		},
+		{
+			"ShouldReturnRecordWithoutDataWhenTheMoveIsInProgress",
 			map[string]string{getSessionPublicKey("example.com", "pid"): "id"},
 			map[string]map[string]string{getSessionKey("example.com", "id"): {"moved": "new"}},
+			nil, session.NewRecord("new", nil), "",
+		},
+		{
+			"ShouldReturnRecordWithoutDataWhenTheSessionItWasMovedToWasMoved",
+			map[string]string{getSessionPublicKey("example.com", "pid"): "id"},
+			map[string]map[string]string{getSessionKey("example.com", "id"): {"moved": "new"}, getSessionKey("example.com", "new"): {"moved": "newer"}},
+			nil, session.NewRecord("new", nil), "",
+		},
+		{
+			"ShouldReturnNoRecordWhenTheSessionItWasMovedToWasDeleted",
+			map[string]string{getSessionPublicKey("example.com", "pid"): "id"},
+			map[string]map[string]string{getSessionKey("example.com", "id"): {"moved": "new"}, getSessionKey("example.com", "new"): {"deleted": "1"}},
+			nil, nil, "",
+		},
+		{
+			"ShouldReturnNoRecordWhenTheSessionItWasMovedToRecordsAnotherPublicID",
+			map[string]string{getSessionPublicKey("example.com", "pid"): "id"},
+			map[string]map[string]string{getSessionKey("example.com", "id"): {"moved": "new"}, getSessionKey("example.com", "new"): {"data": "data", "pid": "another"}},
+			nil, nil, "",
+		},
+		{
+			"ShouldReturnNoRecordWhenTheSessionWasDeleted",
+			map[string]string{getSessionPublicKey("example.com", "pid"): "id"},
+			map[string]map[string]string{getSessionKey("example.com", "id"): {"deleted": "1"}},
 			nil, nil, "",
 		},
 		{"ShouldReturnErrorOnFailure", nil, nil, errors.New("connection refused"), nil, "connection refused"},
@@ -149,6 +179,35 @@ func TestRedis_SessionScore(t *testing.T) {
 			} else {
 				assert.InDelta(t, float64(time.Now().Add(tc.Expiration).Unix()), score, 2)
 			}
+		})
+	}
+}
+
+func TestRedis_SessionScoreArgument(t *testing.T) {
+	testCases := []struct {
+		Name       string
+		Expiration time.Duration
+		Never      bool
+	}{
+		{"ShouldScoreByExpiryWhenPositive", time.Hour, false},
+		{"ShouldNeverExpireWhenZero", 0, true},
+		{"ShouldNeverExpireWhenNegative", -time.Hour, true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			actual := getSessionScoreArgument(tc.Expiration)
+
+			if tc.Never {
+				assert.Equal(t, "+inf", actual)
+
+				return
+			}
+
+			score, err := strconv.ParseInt(actual, 10, 64)
+
+			require.NoError(t, err)
+			assert.InDelta(t, time.Now().Add(tc.Expiration).Unix(), score, 2)
 		})
 	}
 }
@@ -538,15 +597,13 @@ func (m *mockRedisCmdable) EvalSha(ctx context.Context, sha1 string, keys []stri
 
 	cmd := redis.NewCmd(ctx, "evalsha", sha1)
 
+	if m.err == nil && len(m.evalResults) == 0 && m.evalRead(cmd, eval.script, keys[0]) {
+		return cmd
+	}
+
 	switch {
 	case m.err != nil:
 		cmd.SetErr(m.err)
-	case eval.script == redisSessionGet && len(m.evalResults) == 0:
-		if value, ok := m.values[keys[0]]; ok {
-			cmd.SetVal([]any{value, m.ttl.Milliseconds()})
-		} else {
-			cmd.SetVal([]any{})
-		}
 	case len(m.evalResults) != 0:
 		result := m.evalResults[0]
 		m.evalResults = m.evalResults[1:]
@@ -561,6 +618,37 @@ func (m *mockRedisCmdable) EvalSha(ctx context.Context, sha1 string, keys []stri
 	}
 
 	return cmd
+}
+
+func (m *mockRedisCmdable) evalRead(cmd *redis.Cmd, script *redis.Script, key string) (handled bool) {
+	value, ok := m.values[key]
+
+	switch {
+	case script == redisSessionGet && ok:
+		cmd.SetVal([]any{value, m.ttl.Milliseconds()})
+	case script == redisSessionGet:
+		cmd.SetVal([]any{})
+	case script == redisSessionGetPublicID && ok:
+		cmd.SetVal(value)
+	case script == redisSessionGetPublicID:
+		cmd.SetErr(redis.Nil)
+	case script == redisSessionGetPublicIDFields && m.hmgetErr != nil:
+		cmd.SetErr(m.hmgetErr)
+	case script == redisSessionGetPublicIDFields:
+		values := make([]any, 4)
+
+		for i, field := range []string{"data", "pid", "moved", "deleted"} {
+			if value, ok := m.hashes[key][field]; ok {
+				values[i] = value
+			}
+		}
+
+		cmd.SetVal(values)
+	default:
+		return false
+	}
+
+	return true
 }
 
 func (m *mockRedisCmdable) Pipelined(ctx context.Context, fn func(redis.Pipeliner) error) ([]redis.Cmder, error) {
@@ -583,34 +671,6 @@ func (m *mockRedisCmdable) ZRem(ctx context.Context, key string, members ...any)
 	if m.removeErr != nil {
 		cmd.SetErr(m.removeErr)
 	}
-
-	return cmd
-}
-
-func (m *mockRedisCmdable) HMGet(ctx context.Context, key string, fields ...string) *redis.SliceCmd {
-	cmd := redis.NewSliceCmd(ctx, "hmget", key)
-
-	if m.err != nil {
-		cmd.SetErr(m.err)
-
-		return cmd
-	}
-
-	if m.hmgetErr != nil {
-		cmd.SetErr(m.hmgetErr)
-
-		return cmd
-	}
-
-	values := make([]any, len(fields))
-
-	for i, field := range fields {
-		if value, ok := m.hashes[key][field]; ok {
-			values[i] = value
-		}
-	}
-
-	cmd.SetVal(values)
 
 	return cmd
 }

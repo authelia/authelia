@@ -6,8 +6,8 @@ package handlers
 
 import (
 	"context"
-	"crypto/rsa"
 	"errors"
+	"net/url"
 	"testing"
 	"time"
 
@@ -19,11 +19,9 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
-	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
-	"github.com/authelia/authelia/v4/internal/random"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 )
@@ -178,7 +176,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 			Name: "ShouldAdoptTheAuthenticationMethodsReferenceTheProviderResolves",
 			AMR:  []string{"pwd", "otp"},
 			Complete: func(request identity.CompletionRequest) (*identity.IdentityClaims, error) {
-				return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912"}, nil
+				return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912", AuthenticatedAt: time.Unix(1000, 0)}, nil
 			},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
@@ -201,6 +199,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 
 				assert.Equal(t, authorization.AuthenticationMethodsReferences{FederatedIdentity: true, UsernameAndPassword: true, TOTP: true}, userSession.AuthenticationMethodRefs)
 				assert.Equal(t, authentication.TwoFactor, userSession.AuthenticationLevel(false))
+				assert.Equal(t, int64(1000), userSession.FirstFactorAuthnTimestamp, "the time must be the one the provider reported")
 			},
 			Location: "https://app.example.com/",
 		},
@@ -255,9 +254,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 
 			userSession.ExternalIdentity = &session.ExternalIdentityFlow{
 				Provider:      "discord",
-				State:         "the-state",
-				CodeVerifier:  "the-verifier",
-				Handle:        "the-handle",
+				Handle:        []byte("the-handle"),
 				TargetURL:     "https://app.example.com",
 				RequestMethod: fasthttp.MethodGet,
 				Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
@@ -269,7 +266,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				tc.Setup(t, mock)
 			}
 
-			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+			testExternalIdentityCallbackGET(mock, false)
 
 			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
@@ -278,14 +275,10 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 
 			request := provider.requests[0]
 
-			assert.WithinDuration(t, mock.Ctx.GetClock().Now(), request.Now, time.Second)
-
-			request.Now = time.Time{}
-
 			assert.Equal(t, identity.CompletionRequest{
-				Code:         "the-code",
-				CodeVerifier: "the-verifier",
-				Handle:       "the-handle",
+				Parameters:   url.Values{"code": {"the-code"}, "state": {"the-state"}},
+				ResponseMode: identity.ResponseModeQuery,
+				Handle:       []byte("the-handle"),
 				RedirectURI:  "https://login.example.com:8080/api/identity/discord/callback",
 			}, request)
 
@@ -296,115 +289,14 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 	}
 }
 
-func TestFirstFactorExternalIdentityCallbackAuthorizationResponseIssuer(t *testing.T) {
-	testCases := []struct {
-		Name       string
-		Required   bool
-		RequireErr error
-		Query      string
-		Completed  bool
-		Location   string
-	}{
-		{
-			Name:     "ShouldRejectAbsentIssuerWhenRequired",
-			Required: true,
-			Query:    "code=the-code&state=the-state",
-			Location: "https://login.example.com:8080/?external_identity_error=true",
-		},
-		{
-			Name:     "ShouldRejectAbsentIssuerOnErrorResponseWhenRequired",
-			Required: true,
-			Query:    "error=access_denied&state=the-state",
-			Location: "https://login.example.com:8080/?external_identity_error=true",
-		},
-		{
-			Name:       "ShouldRejectWhenTheRequirementCannotBeDetermined",
-			RequireErr: errors.New("error resolving provider 'discord': error discovering the provider: the discovery endpoint returned status code 404"),
-			Query:      "code=the-code&state=the-state",
-			Location:   "https://login.example.com:8080/?external_identity_error=true",
-		},
-		{
-			Name:      "ShouldAcceptPresentIssuerWhenRequired",
-			Required:  true,
-			Query:     "code=the-code&state=the-state&iss=https%3A%2F%2Fdiscord.com",
-			Completed: true,
-			Location:  "https://login.example.com:8080/external-identity/link?link_provider=discord",
-		},
-		{
-			Name:      "ShouldAcceptAbsentIssuerWhenNotRequired",
-			Query:     "code=the-code&state=the-state",
-			Completed: true,
-			Location:  "https://login.example.com:8080/external-identity/link?link_provider=discord",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.Name, func(t *testing.T) {
-			mock := newTestOpenIDConnectCallbackMock(t)
-
-			defer mock.Close()
-
-			provider := &stubExternalIdentityProvider{
-				id: "discord", issuer: "https://discord.com",
-				issRequired: tc.Required, issErr: tc.RequireErr,
-				complete: func(request identity.CompletionRequest) (*identity.IdentityClaims, error) {
-					return &identity.IdentityClaims{Issuer: "https://discord.com", Subject: "80351110224678912"}, nil
-				},
-			}
-
-			mock.Ctx.Providers.ExternalIdentity = identity.NewProvidersWith(provider)
-			mock.Ctx.SetUserValue("provider", "discord")
-			mock.Ctx.Request.SetRequestURI("/api/identity/discord/callback?" + tc.Query)
-			mock.Ctx.Request.SetHost("login.example.com:8080")
-
-			userSession, err := mock.Ctx.GetSession()
-			require.NoError(t, err)
-
-			userSession.ExternalIdentity = &session.ExternalIdentityFlow{
-				Provider:      "discord",
-				State:         "the-state",
-				CodeVerifier:  "the-verifier",
-				TargetURL:     "https://app.example.com",
-				RequestMethod: fasthttp.MethodGet,
-				Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
-			}
-
-			require.NoError(t, mock.Ctx.SaveSession(&userSession))
-
-			if tc.Completed {
-				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
-					Return(nil, storage.ErrNoExternalIdentityLink)
-			}
-
-			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
-
-			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
-			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
-
-			if tc.Completed {
-				assert.Len(t, provider.requests, 1)
-			} else {
-				assert.Empty(t, provider.requests, "the provider must not be contacted for a response which is rejected")
-			}
-		})
-	}
-}
-
 type stubExternalIdentityProvider struct {
-	id          string
-	issuer      string
-	logoURI     string
-	amr         []string
-	issRequired bool
-	issErr      error
-	shared      bool
-	complete    func(request identity.CompletionRequest) (*identity.IdentityClaims, error)
-	requests    []identity.CompletionRequest
-}
-
-func (p *stubExternalIdentityProvider) AuthorizationResponseIssuerRequired(_ context.Context) (bool, error) {
-	return p.issRequired, p.issErr
+	id       string
+	issuer   string
+	logoURI  string
+	amr      []string
+	shared   bool
+	complete func(request identity.CompletionRequest) (*identity.IdentityClaims, error)
+	requests []identity.CompletionRequest
 }
 
 func (p *stubExternalIdentityProvider) SharedRedirectURI() bool {
@@ -439,36 +331,16 @@ func (p *stubExternalIdentityProvider) AuthenticationMethodsReference(_ []string
 	return p.amr
 }
 
-func (p *stubExternalIdentityProvider) AuthorizationRequest(_ context.Context, _ random.Provider, _ identity.AuthorizationRequestOptions) (*identity.AuthorizationRequest, error) {
-	return &identity.AuthorizationRequest{URL: "https://discord.com/oauth2/authorize", State: "the-state", CodeVerifier: "the-verifier"}, nil
+func (p *stubExternalIdentityProvider) AuthorizationRequest(_ context.Context, _ identity.AuthorizationRequestOptions) (*identity.AuthorizationRequest, error) {
+	return &identity.AuthorizationRequest{URL: "https://discord.com/oauth2/authorize", Handle: []byte("the-handle")}, nil
+}
+
+func (p *stubExternalIdentityProvider) IsResponseTo(_ []byte, parameters url.Values) bool {
+	return parameters.Get("state") == "the-state"
 }
 
 func (p *stubExternalIdentityProvider) Complete(_ context.Context, request identity.CompletionRequest) (*identity.IdentityClaims, error) {
 	p.requests = append(p.requests, request)
 
 	return p.complete(request)
-}
-
-func newTestExternalIdentityProvidersWithResponseMode(tokenEndpoint string, key *rsa.PrivateKey, mode string) *identity.Providers {
-	return identity.NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: "https://op.example.com",
-				ClientID: "client", ClientSecret: "secret",
-				Scopes:                   []string{"openid", "email"},
-				ResponseMode:             mode,
-				TokenEndpointAuthMethod:  "client_secret_basic",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-				Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: true},
-				Endpoints: schema.AuthenticationBackendExternalIdentityProviderEndpoints{
-					Authorization: "https://op.example.com/authorize",
-					Token:         tokenEndpoint,
-				},
-				JSONWebKeys: []schema.JWK{
-					{KeyID: "kid1", Use: "sig", Algorithm: "RS256", Key: key.Public()},
-				},
-			},
-		},
-	}, nil)
 }

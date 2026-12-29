@@ -228,6 +228,10 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireElevated).
 		Build()
 
+	middlewareElevatedSecondFactor := newPortalAPIBridgeBuilder(config, providers).
+		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireElevatedSecondFactor).
+		Build()
+
 	middlewarePasswordChange := newPortalAPIBridgeBuilder(config, providers).
 		WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.RequireElevatedOrPasswordChangeRequired).
 		Build()
@@ -304,7 +308,9 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 
 	r.POST("/api/firstfactor", middlewareAPI(middlewares.RequireCSRFToken(handlers.FirstFactorPasswordPOST(delayerPassword))))
 	r.POST("/api/firstfactor/reauthenticate", middleware1FA(handlers.FirstFactorReauthenticatePOST(delayerPassword)))
+	r.GET("/api/logout", middlewareAPI(handlers.LogoutGET))
 	r.POST("/api/logout", middlewareAPI(middlewares.RequireCSRFToken(handlers.LogoutPOST)))
+	r.DELETE("/api/logout", middlewareAPI(middlewares.RequireCSRFToken(handlers.LogoutDELETE)))
 
 	resetSelfService, resetAdmin := middlewares.IsPasswordResetSelfServiceEnabled(config), middlewares.IsPasswordResetAdminEnabled(config)
 
@@ -352,6 +358,8 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 	r.PUT("/api/user/session/elevation", middlewareElevatePUT(handlers.UserSessionElevationPUT))
 
 	r.DELETE("/api/user/session/elevation/{id}", middlewareAPI(middlewares.RequireCSRFToken(handlers.UserSessionElevateDELETE)))
+
+	r.POST("/api/user/sessions/logout", middlewareElevatedSecondFactor(handlers.UserSessionsLogoutPOST))
 
 	if !config.TOTP.Disable {
 		middlewareRateLimitTOTP := newPortalAPIBridgeBuilder(config, providers).
@@ -410,7 +418,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 		r.DELETE("/api/secondfactor/webauthn/credential/{credentialID}", middlewareElevated1FA(handlers.WebAuthnCredentialDELETE))
 	}
 
-	if config.AuthenticationBackend.ExternalIdentity != nil && len(config.AuthenticationBackend.ExternalIdentity.Providers) != 0 {
+	if config.AuthenticationBackend.IdentityProviders != nil && len(config.AuthenticationBackend.IdentityProviders.Clients) != 0 {
 		middlewareRateLimitOpenIDConnectStart := newPortalAPIBridgeBuilder(config, providers).
 			WithPostMiddlewares(middlewares.RequireCSRFToken, middlewares.NewRateLimiter(middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.ExternalIdentityStart), middlewares.WithRateLimitCollector(providers.GarbageCollector)).Middleware()).
 			Build()
@@ -512,6 +520,8 @@ func registerAdminRoutes(r *router.Router, config *schema.Configuration, provide
 
 	r.POST("/api/admin/users/{username}/password/change", middlewareAdminElevated(handlers.AdminChangePasswordPOST))
 
+	r.POST("/api/admin/users/{username}/sessions/logout", middlewareAdminElevated(handlers.AdminLogoutUserPOST))
+
 	r.POST("/api/admin/users/{username}/password/reset", middlewareAdminReset(handlers.AdminResetPasswordPOST))
 }
 
@@ -554,8 +564,13 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 		exposedHeadersResource = []string{oidc.HeaderDPoPNonce, fasthttp.HeaderWWWAuthenticate}
 	}
 
-	authorizationGET := middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointAuthorization), bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2AuthorizationGET)))
-	authorizationPOST := bridge(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2AuthorizationPOST))
+	rateLimitAuthorization := middlewares.NewRateLimiter(
+		middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectAuthorization),
+		middlewares.WithRateLimitCollector(providers.GarbageCollector),
+	).MiddlewareDeferred()
+
+	authorizationGET := middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointAuthorization), bridge(rateLimitAuthorization(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2AuthorizationGET))))
+	authorizationPOST := bridge(rateLimitAuthorization(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2AuthorizationPOST)))
 
 	r.GET(oidc.EndpointPathAuthorization, authorizationGET)
 	r.POST(oidc.EndpointPathAuthorization, authorizationPOST)
@@ -658,6 +673,39 @@ func RegisterOpenIDConnectRoutes(r *router.Router, config *schema.Configuration,
 
 	r.OPTIONS(oidc.EndpointPathRevocation, policyCORSRevocation.HandleOPTIONS)
 	r.POST(oidc.EndpointPathRevocation, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointRevocation), policyCORSRevocation.Middleware(bridge(rateLimitRevocation(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OAuth2RevocationPOST))))))
+
+	policyCORSEndSession := middlewares.NewCORSPolicyBuilder().
+		WithAllowCredentials(true).
+		WithAllowedMethods(fasthttp.MethodOptions, fasthttp.MethodGet, fasthttp.MethodPost).
+		WithAllowedOrigins(allowedOrigins...).
+		WithEnabled(utils.IsStringInSlice(oidc.EndpointEndSession, config.IdentityProviders.OIDC.CORS.Endpoints)).
+		Build()
+
+	rateLimitEndSession := middlewares.NewRateLimiter(
+		middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectEndSession),
+		middlewares.WithRateLimitErrorHandler(middlewares.HandlerRateLimitOpenIDConnect),
+		middlewares.WithRateLimitCollector(providers.GarbageCollector),
+	).Middleware()
+
+	r.OPTIONS(oidc.EndpointPathEndSession, policyCORSEndSession.HandleOPTIONS)
+	r.GET(oidc.EndpointPathEndSession, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointEndSession), policyCORSEndSession.Middleware(bridge(rateLimitEndSession(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectEndSession))))))
+	r.POST(oidc.EndpointPathEndSession, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointEndSession), policyCORSEndSession.Middleware(bridge(rateLimitEndSession(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectEndSession))))))
+
+	if config.IdentityProviders.OIDC.SessionManagement.Enabled {
+		bridgeCheckSession := middlewares.NewBridgeBuilder(*config, providers).WithPreMiddlewares(
+			middlewares.SecurityHeadersBase, middlewares.SecurityHeadersNoStore,
+		).Build()
+
+		r.GET(oidc.EndpointPathCheckSession, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointCheckSession), bridgeCheckSession(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectCheckSessionGET))))
+		rateLimitCheckSession := middlewares.NewRateLimiter(
+			middlewares.WithRateLimitConfig(config.Server.Endpoints.RateLimits.OpenIDConnectCheckSession),
+			middlewares.WithRateLimitExemptStatusCodes(fasthttp.StatusNoContent),
+			middlewares.WithRateLimitErrorHandler(middlewares.HandlerRateLimitOpenIDConnect),
+			middlewares.WithRateLimitCollector(providers.GarbageCollector),
+		).Middleware()
+
+		r.GET(oidc.EndpointPathCheckSessionOrigin, middlewares.Wrap(middlewares.NewMetricsRequestOpenIDConnect(providers.Metrics, oidc.EndpointCheckSession), bridge(rateLimitCheckSession(middlewares.NewHTTPToAutheliaHandlerAdaptor(handlers.OpenIDConnectCheckSessionOriginGET)))))
+	}
 }
 
 func newPortalAPIBridgeBuilder(config *schema.Configuration, providers middlewares.Providers) *middlewares.BridgeBuilder {

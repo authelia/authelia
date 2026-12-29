@@ -202,6 +202,7 @@ beforeEach(() => {
         expires: 0,
         factor_knowledge: true,
         require_second_factor: false,
+        require_second_factor_sessions: false,
         skip_second_factor: false,
     });
 });
@@ -394,6 +395,7 @@ it("opens the second factor dialog after reauthentication when the refreshed sta
         expires: 0,
         factor_knowledge: true,
         require_second_factor: true,
+        require_second_factor_sessions: false,
         skip_second_factor: false,
     });
     click("second-factor-ok");
@@ -428,6 +430,7 @@ it("never offers the email One-Time Code", async () => {
         expires: 0,
         factor_knowledge: true,
         require_second_factor: true,
+        require_second_factor_sessions: false,
         skip_second_factor: false,
     });
     statuses(status({ second_factor: true }));

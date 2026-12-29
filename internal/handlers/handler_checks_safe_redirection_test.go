@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -127,7 +128,7 @@ func TestShouldFailOnInvalidBody(t *testing.T) {
 
 	CheckSafeRedirectionPOST(mock.Ctx)
 	mock.Assert200KO(t, messageOperationFailed)
-	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the safe redirection request body", "unable to parse body: json: cannot unmarshal string into Go value of type handlers.checkURIWithinDomainRequestBody")
+	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the safe redirection request body", regexp.MustCompile(`^unable to parse body: json: (cannot|unable to) unmarshal JSON string into Go handlers\.checkURIWithinDomainRequestBody$`))
 }
 
 func TestShouldFailOnGetSessionError(t *testing.T) {

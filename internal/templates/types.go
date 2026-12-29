@@ -20,6 +20,7 @@ type Templates struct {
 // OpenIDConnectTemplates holds the templates used by the OpenID Connect 1.0 handlers.
 type OpenIDConnectTemplates struct {
 	formpost *th.Template
+	fragment *th.Template
 }
 
 // AssetTemplates are templates for specific key assets.

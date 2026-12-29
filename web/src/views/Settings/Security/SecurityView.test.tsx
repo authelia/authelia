@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { useConfiguration } from "@hooks/Configuration";
 import { useAutheliaState } from "@hooks/State";
@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     configurationError: null as Error | null,
     createErrorNotification: vi.fn(),
     createSuccessNotification: vi.fn(),
+    navigate: vi.fn(),
+    params: {} as Record<string, string>,
     state: { username: "johndoe" } as any,
     userInfo: { display_name: "John Doe", emails: ["john@example.com"] } as any,
     userInfoError: null as Error | null,
@@ -22,6 +24,14 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({ t: (key: string) => key }),
+}));
+
+vi.mock("@hooks/QueryParam", () => ({
+    usePortalSearch: () => mocks.params,
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => mocks.navigate,
 }));
 
 vi.mock("@hooks/Configuration", async () => {
@@ -89,6 +99,14 @@ vi.mock("@views/Settings/Security/ChangePasswordDialog", () => ({
     ),
 }));
 
+vi.mock("@views/Settings/Security/SignOutSessionsDialog", () => ({
+    default: (props: any) => (
+        <div data-testid="sign-out-sessions-dialog" data-open={String(props.open)}>
+            <button data-testid="so-close" onClick={() => props.setClosed()} />
+        </div>
+    ),
+}));
+
 const getElevationMock = vi.mocked(getUserSessionElevation);
 
 const elevated = { elevated: true, skip_second_factor: false } as any;
@@ -108,11 +126,38 @@ beforeEach(() => {
     mocks.userInfo = { display_name: "John Doe", emails: ["john@example.com"] };
     mocks.userInfoError = null;
     mocks.state = { username: "johndoe" };
+    mocks.params = {};
+    mocks.navigate.mockResolvedValue(undefined);
     getElevationMock.mockResolvedValue(elevated);
 });
 
 afterEach(() => {
     vi.restoreAllMocks();
+});
+
+describe("second factor", () => {
+    it.each([
+        ["changing the password", "change-password-button"],
+        ["signing out the other sessions", "sign-out-sessions-button"],
+    ])("is required for %s when the user has one, even when already elevated", async (_name, id) => {
+        getElevationMock.mockResolvedValue({
+            ...elevated,
+            can_skip_second_factor: true,
+            require_second_factor: false,
+            require_second_factor_sessions: true,
+        });
+
+        render(<SecurityView />);
+
+        await act(async () => {
+            fireEvent.click(document.getElementById(id) as HTMLButtonElement);
+        });
+
+        expect(JSON.parse(screen.getByTestId("second-factor-dialog").dataset.elevation as string)).toMatchObject({
+            can_skip_second_factor: false,
+            require_second_factor: true,
+        });
+    });
 });
 
 describe("rendering", () => {
@@ -169,7 +214,7 @@ describe("rendering", () => {
     });
 
     it("tolerates user info without email addresses", () => {
-        mocks.userInfo = { display_name: "John Doe", groups: [] };
+        mocks.userInfo = { display_name: "John Doe", emails: [] };
 
         render(<SecurityView />);
 
@@ -437,4 +482,142 @@ it("renders an empty username while the state is unknown", () => {
     mocks.state = undefined;
     render(<SecurityView />);
     expect(screen.getByText("Username:")).toBeInTheDocument();
+});
+
+describe("sign out sessions flow", () => {
+    const open = () => {
+        render(<SecurityView />);
+        fireEvent.click(screen.getByRole("button", { name: "Sign Out Other Sessions" }));
+    };
+
+    it("is available when password change is disabled", () => {
+        mocks.configuration = { password_change_disabled: true };
+
+        render(<SecurityView />);
+
+        expect(screen.getByRole("button", { name: "Sign Out Other Sessions" })).not.toBeDisabled();
+    });
+
+    it("opens only the sign out dialog when already elevated", async () => {
+        open();
+
+        await waitFor(() =>
+            expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute(
+                "data-elevation",
+                JSON.stringify(elevated),
+            ),
+        );
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
+
+        fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
+
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "true");
+        expect(screen.getByTestId("change-password-dialog")).toHaveAttribute("data-open", "false");
+    });
+
+    it("opens the sign out dialog once identity is verified", async () => {
+        getElevationMock.mockResolvedValue(notElevated);
+
+        open();
+
+        await waitFor(() =>
+            expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute(
+                "data-elevation",
+                JSON.stringify(notElevated),
+            ),
+        );
+        fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
+
+        expect(screen.getByTestId("identity-dialog")).toHaveAttribute("data-opening", "true");
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
+
+        fireEvent.click(screen.getByTestId("iv-closed-ok"));
+
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "true");
+    });
+
+    it("does not open the sign out dialog when the second factor dialog is cancelled", async () => {
+        open();
+
+        await waitFor(() => expect(getElevationMock).toHaveBeenCalled());
+        fireEvent.click(screen.getByTestId("sf-closed-cancel"));
+
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
+    });
+
+    it("starts when requested by the address, but only opens once the user has elevated", async () => {
+        mocks.params = { flow: "openid_connect", sign_out: "true" };
+
+        render(<SecurityView />);
+
+        await waitFor(() =>
+            expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute(
+                "data-elevation",
+                JSON.stringify(elevated),
+            ),
+        );
+        expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute("data-opening", "true");
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
+        expect(mocks.navigate).toHaveBeenCalledWith({
+            replace: true,
+            search: { flow: "openid_connect" },
+            to: "/settings/security",
+        });
+
+        fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
+
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "true");
+    });
+
+    it("waits for the user info before it starts when requested by the address", () => {
+        mocks.params = { sign_out: "true" };
+        mocks.userInfo = undefined;
+
+        render(<SecurityView />);
+
+        expect(getElevationMock).not.toHaveBeenCalled();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it("does not start unless requested", () => {
+        render(<SecurityView />);
+
+        expect(getElevationMock).not.toHaveBeenCalled();
+    });
+
+    it("closes the sign out dialog", async () => {
+        open();
+
+        await waitFor(() =>
+            expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute(
+                "data-elevation",
+                JSON.stringify(elevated),
+            ),
+        );
+        fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
+        fireEvent.click(screen.getByTestId("so-close"));
+
+        expect(screen.getByTestId("sign-out-sessions-dialog")).toHaveAttribute("data-open", "false");
+    });
+});
+
+it.each([
+    ["sign out", ["change-password-button", "sign-out-sessions-button"], "sign-out-sessions-dialog"],
+    ["change password", ["sign-out-sessions-button", "change-password-button"], "change-password-dialog"],
+])("opens only the %s dialog when it was the last action chosen while elevating", async (_, buttons, expected) => {
+    render(<SecurityView />);
+
+    for (const id of buttons) {
+        fireEvent.click(document.getElementById(id)!);
+    }
+
+    await waitFor(() =>
+        expect(screen.getByTestId("second-factor-dialog")).toHaveAttribute("data-elevation", JSON.stringify(elevated)),
+    );
+
+    fireEvent.click(screen.getByTestId("sf-closed-ok-unchanged"));
+
+    for (const id of ["sign-out-sessions-dialog", "change-password-dialog"]) {
+        expect(screen.getByTestId(id)).toHaveAttribute("data-open", String(id === expected));
+    }
 });

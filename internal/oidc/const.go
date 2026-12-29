@@ -11,10 +11,17 @@ import (
 	oauthelia2 "authelia.com/provider/oauth2"
 )
 
+const (
+	httpClientRetryMax     = 3
+	httpClientRetryWaitMin = time.Millisecond * 500
+	httpClientRetryWaitMax = time.Second * 4
+)
+
 // Scope strings.
 const (
 	ScopeOfflineAccess = "offline_access"
 	ScopeOffline       = "offline"
+	ScopeOnlineAccess  = "online_access"
 	ScopeOpenID        = "openid"
 	ScopeProfile       = "profile"
 	ScopeEmail         = "email"
@@ -112,8 +119,12 @@ const (
 )
 
 const (
-	frequencyGarbageCollectionOAuth2    = time.Minute * 30
+	frequencyGarbageCollectionOAuth2 = time.Minute * 30
+	graceGarbageCollectionOAuth2     = time.Minute * 10
+
 	backChannelLogoutConcurrencyDefault = 10
+
+	backChannelLogoutClientConcurrencyDivisor = 4
 )
 
 // Redirect URI prefix strings.
@@ -299,21 +310,24 @@ const (
 
 // Form Parameter strings.
 const (
-	FormParameterState        = "state"
-	FormParameterGrantType    = "grant_type"
-	FormParameterClientID     = valueClientID
-	FormParameterRequestURI   = "request_uri"
-	FormParameterDPoPJKT      = "dpop_jkt"
-	FormParameterRedirectURI  = "redirect_uri"
-	FormParameterResponseMode = "response_mode"
-	FormParameterResponseType = "response_type"
-	FormParameterScope        = valueScope
-	FormParameterPrompt       = "prompt"
-	FormParameterMaximumAge   = "max_age"
-	FormParameterClaims       = "claims"
-	FormParameterUserCode     = "user_code"
-	FormParameterFlowID       = "flow_id"
-	FormParameterNonce        = valueNonce
+	FormParameterState                 = "state"
+	FormParameterGrantType             = "grant_type"
+	FormParameterClientID              = valueClientID
+	FormParameterRequestURI            = "request_uri"
+	FormParameterDPoPJKT               = "dpop_jkt"
+	FormParameterRedirectURI           = "redirect_uri"
+	FormParameterPostLogoutRedirectURI = "post_logout_redirect_uri"
+	FormParameterResponseMode          = "response_mode"
+	FormParameterResponseType          = "response_type"
+	FormParameterScope                 = valueScope
+	FormParameterPrompt                = "prompt"
+	FormParameterMaximumAge            = "max_age"
+	FormParameterClaims                = "claims"
+	FormParameterUserCode              = "user_code"
+	FormParameterFlowID                = "flow_id"
+	FormParameterNonce                 = valueNonce
+	FormParameterCodeChallenge         = "code_challenge"
+	FormParameterIDTokenHint           = "id_token_hint"
 )
 
 // Prompt strings.
@@ -370,11 +384,14 @@ const (
 	EndpointIntrospection              = "introspection"
 	EndpointRevocation                 = "revocation"
 	EndpointPushedAuthorizationRequest = "pushed-authorization-request"
+	EndpointEndSession                 = "end-session"
+	EndpointCheckSession               = "check-session"
 )
 
 // Paths.
 const (
 	FrontendEndpointPathConsentCompletion = "/consent/completion"
+	FrontendEndpointPathLogout            = "/logout"
 
 	FrontendEndpointPathConsent                    = "/consent/openid"
 	FrontendEndpointPathConsentDecision            = FrontendEndpointPathConsent + "/decision"
@@ -395,6 +412,9 @@ const (
 	EndpointPathRevocation                 = EndpointPathRoot + "/" + EndpointRevocation
 	EndpointPathDeviceAuthorization        = EndpointPathRoot + "/" + EndpointDeviceAuthorization
 	EndpointPathPushedAuthorizationRequest = EndpointPathRoot + "/" + EndpointPushedAuthorizationRequest
+	EndpointPathEndSession                 = EndpointPathRoot + "/" + EndpointEndSession
+	EndpointPathCheckSession               = EndpointPathRoot + "/" + EndpointCheckSession
+	EndpointPathCheckSessionOrigin         = EndpointPathCheckSession + "/origin"
 )
 
 // Authentication Method Reference Values https://datatracker.ietf.org/doc/html/rfc8176
@@ -548,3 +568,36 @@ const (
 
 // SecurityProfileNames is the list of valid security profile names.
 var SecurityProfileNames = []string{SecurityProfileNone, SecurityProfileFAPI1Baseline, SecurityProfileFAPI1Advanced, SecurityProfileFAPI2}
+
+const (
+	// ConsentAccessModeOffline is the access mode of a client which can refresh its access after the user logs out, in
+	// which case the lifespan is the longest the client can do so for.
+	ConsentAccessModeOffline = "offline"
+
+	// ConsentAccessModeOnline is the access mode of a client which can refresh its access until the user logs out, in which
+	// case the lifespan is how long the last access token can remain valid afterwards.
+	ConsentAccessModeOnline = "online"
+
+	// ConsentAccessModeToken is the access mode of a client which can't refresh its access, in which case the lifespan is
+	// that of the access token.
+	ConsentAccessModeToken = "token"
+)
+
+const (
+	// UserLogoutAttempts is how many times each change is attempted when nothing else attempts it again soon.
+	UserLogoutAttempts = 3
+)
+
+const (
+	missingUserCollectionFrequency = 5 * time.Minute
+
+	// missingUserRevokeChecks is how many checks in a row a user must be missing before their refresh tokens granted
+	// offline access and access tokens are revoked, as unlike their sessions the user can't restore the refresh tokens
+	// by signing in again.
+	missingUserRevokeChecks = 3
+	missingUserErrorLimit   = 3
+
+	// missingUserAllMinimum is how many users must be missing, with none being found, for it to be treated as a problem
+	// with the backend rather than the users being removed, in which case only their sessions are ended.
+	missingUserAllMinimum = 3
+)

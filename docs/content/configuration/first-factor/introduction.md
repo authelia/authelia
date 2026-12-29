@@ -66,7 +66,16 @@ when [watch](file.md#watch) is enabled or generally with the [LDAP Provider](#ld
 In addition to the duration values this option accepts `always` and `disable` as values; where `always` will always
 refresh this value, and `disable` will never refresh the profile.
 
+When the user details are refreshed and the user no longer exists or is disabled their session is ended. The value
+`disable` also disables the
+[check for users with OpenID Connect 1.0 sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md#session-termination)
+which no longer exist or are disabled.
+
 ### password_reset
+
+A password reset signs a user who has no second factor method out of their other sessions, and revokes the refresh tokens
+granted offline access. A user who has one stays signed in to them, so that access to their mailbox isn't enough to sign
+them out. See [Resetting a Password](../../reference/guides/ending-sessions.md#resetting-a-password).
 
 #### disable
 

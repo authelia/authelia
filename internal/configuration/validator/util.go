@@ -11,6 +11,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rsa"
 	"fmt"
+	"math"
 	"net"
 	"strings"
 
@@ -408,7 +409,8 @@ func jwkCalculateKID(key schema.CryptographicKey, props *JWKProperties, alg stri
 
 	var thumbprint []byte
 
-	if thumbprint, err = j.Thumbprint(crypto.SHA256); err != nil {
+	// The size of an RSA key is validated separately, which has an error that describes what is required.
+	if thumbprint, err = j.Thumbprint(crypto.SHA256, jose.WithLimits(jose.Limits{MinRSAModulusBits: 1, MaxRSAModulusBits: math.MaxInt})); err != nil {
 		return "", err
 	}
 

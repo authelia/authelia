@@ -53,9 +53,9 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 			},
 		},
 		AuthenticationBackend: schema.AuthenticationBackend{
-			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-					{ID: "example", Name: "Example", Issuer: "https://op.example.com"},
+			IdentityProviders: &schema.AuthenticationBackendIdentityProviders{
+				Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+					"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Example", Issuer: "https://op.example.com"}},
 				},
 			},
 		},
@@ -92,6 +92,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		"POST /api/identity/{provider}/callback":      true,
 		"POST /api/oidc/authorization":                true,
 		"POST /api/oidc/device-authorization":         true,
+		"POST /api/oidc/end-session":                  true,
 		"POST /api/oidc/introspection":                true,
 		"POST /api/oidc/pushed-authorization-request": true,
 		"POST /api/oidc/revocation":                   true,
@@ -145,6 +146,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		"POST /api/admin/session/elevation",
 		"POST /api/admin/users",
 		"POST /api/admin/users/{username}/password/change",
+		"POST /api/admin/users/{username}/sessions/logout",
 		"POST /api/admin/users/{username}/password/reset",
 		"PUT /api/admin/session/elevation",
 	})

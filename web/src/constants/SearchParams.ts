@@ -18,6 +18,12 @@ export const FlowID: string = "flow_id";
 
 export const SubFlow: string = "subflow";
 
+export const Logout: string = "logout";
+
+export const LogoutRPInitiated: string = "rp_initiated";
+
+export const SignOut: string = "sign_out";
+
 export const UserCode: string = "user_code";
 
 export const Decision: string = "decision";

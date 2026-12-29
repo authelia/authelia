@@ -55,6 +55,10 @@ type IdentityProvidersOpenIDConnect struct {
 
 	CORS IdentityProvidersOpenIDConnectCORS `koanf:"cors" yaml:"cors,omitempty" toml:"cors,omitempty" json:"cors,omitempty" jsonschema:"title=CORS" jsonschema_description:"Configuration options for Cross-Origin Request Sharing."`
 
+	BackChannelLogout IdentityProvidersOpenIDConnectBackChannelLogout `koanf:"backchannel_logout" yaml:"backchannel_logout,omitempty" toml:"backchannel_logout,omitempty" json:"backchannel_logout,omitempty" jsonschema:"title=Back-Channel Logout" jsonschema_description:"Configuration options for OpenID Connect Back-Channel Logout 1.0."`
+
+	SessionManagement IdentityProvidersOpenIDConnectSessionManagement `koanf:"session_management" yaml:"session_management,omitempty" toml:"session_management,omitempty" json:"session_management,omitempty" jsonschema:"title=Session Management" jsonschema_description:"Configuration options for OpenID Connect Session Management 1.0."`
+
 	Clients []IdentityProvidersOpenIDConnectClient `koanf:"clients" yaml:"clients,omitempty" toml:"clients,omitempty" json:"clients,omitempty" jsonschema:"title=Clients" jsonschema_description:"OpenID Connect 1.0 clients registry."`
 
 	AuthorizationPolicies map[string]IdentityProvidersOpenIDConnectPolicy       `koanf:"authorization_policies" yaml:"authorization_policies,omitempty" toml:"authorization_policies,omitempty" json:"authorization_policies,omitempty" jsonschema:"title=Authorization Policies" jsonschema_description:"Custom client authorization policies."`
@@ -181,7 +185,7 @@ type IdentityProvidersOpenIDConnectLifespans struct {
 	IdentityProvidersOpenIDConnectLifespanToken `koanf:",squash" yaml:",inline"`
 
 	DeviceCode                 time.Duration `koanf:"device_code" yaml:"device_code,omitempty" toml:"device_code,omitempty" json:"device_code,omitempty" jsonschema:"default=10 minutes,title=Device Code Lifespan" jsonschema_description:"The duration an Device Code is valid for."`
-	RefreshTokenMaximum        time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"default=0 seconds,title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 applies no limit."`
+	RefreshTokenMaximum        time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"default=90 days,title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the default value and a negative value applies no limit."`
 	RefreshTokenGracePeriod    time.Duration `koanf:"refresh_token_grace_period" yaml:"refresh_token_grace_period,omitempty" toml:"refresh_token_grace_period,omitempty" json:"refresh_token_grace_period,omitempty" jsonschema:"default=0 seconds,title=Refresh Token Grace Period" jsonschema_description:"The duration a rotated Refresh Token remains redeemable after it is first redeemed. A value of 0 disables the grace period."`
 	PushedAuthorizationRequest time.Duration `koanf:"pushed_authorization_request" yaml:"pushed_authorization_request,omitempty" toml:"pushed_authorization_request,omitempty" json:"pushed_authorization_request,omitempty" jsonschema:"default=5 minutes,title=Pushed Authorization Request Lifespan" jsonschema_description:"The duration a Pushed Authorization Request is valid for, which includes the time the user takes to sign in."`
 	JWTSecuredAuthorization    time.Duration `koanf:"jwt_secured_authorization" yaml:"jwt_secured_authorization,omitempty" toml:"jwt_secured_authorization,omitempty" json:"jwt_secured_authorization,omitempty" jsonschema:"default=5 minutes,title=JARM" jsonschema_description:"Allows tuning the token lifespan for the JWT Secured Authorization Response Modes (JARM)."`
@@ -194,7 +198,7 @@ type IdentityProvidersOpenIDConnectLifespan struct {
 	IdentityProvidersOpenIDConnectLifespanToken `koanf:",squash" yaml:",inline"`
 
 	DeviceCode              time.Duration `koanf:"device_code" yaml:"device_code,omitempty" toml:"device_code,omitempty" json:"device_code,omitempty" jsonschema:"default=10 minutes,title=Device Code Lifespan" jsonschema_description:"The duration an Device Code is valid for."`
-	RefreshTokenMaximum     time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value."`
+	RefreshTokenMaximum     time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value and a negative value applies no limit."`
 	RefreshTokenGracePeriod time.Duration `koanf:"refresh_token_grace_period" yaml:"refresh_token_grace_period,omitempty" toml:"refresh_token_grace_period,omitempty" json:"refresh_token_grace_period,omitempty" jsonschema:"title=Refresh Token Grace Period" jsonschema_description:"The duration a rotated Refresh Token remains redeemable after it is first redeemed. A value of 0 uses the global value and a negative value disables the grace period."`
 
 	Grants IdentityProvidersOpenIDConnectLifespanGrants `koanf:"grants" yaml:"grants,omitempty" toml:"grants,omitempty" json:"grants,omitempty" jsonschema:"title=Grant Types" jsonschema_description:"Allows tuning the token lifespans for individual grant types."`
@@ -295,7 +299,7 @@ type IdentityProvidersOpenIDConnectClientIDJAGRelationship struct {
 
 // IdentityProvidersOpenIDConnectCORS represents an OpenID Connect 1.0 CORS config.
 type IdentityProvidersOpenIDConnectCORS struct {
-	Endpoints      []string   `koanf:"endpoints" yaml:"endpoints,omitempty" toml:"endpoints,omitempty" json:"endpoints,omitempty" jsonschema:"uniqueItems,enum=device-authorization,enum=pushed-authorization-request,enum=token,enum=introspection,enum=revocation,enum=userinfo,title=Endpoints" jsonschema_description:"List of endpoints to enable CORS handling for."`
+	Endpoints      []string   `koanf:"endpoints" yaml:"endpoints,omitempty" toml:"endpoints,omitempty" json:"endpoints,omitempty" jsonschema:"uniqueItems,enum=device-authorization,enum=pushed-authorization-request,enum=token,enum=introspection,enum=revocation,enum=userinfo,enum=end-session,title=Endpoints" jsonschema_description:"List of endpoints to enable CORS handling for."`
 	AllowedOrigins []*url.URL `koanf:"allowed_origins" yaml:"allowed_origins,omitempty" toml:"allowed_origins,omitempty" json:"allowed_origins,omitempty" jsonschema:"format=uri,title=Allowed Origins" jsonschema_description:"List of arbitrary allowed origins for CORS requests."`
 
 	AllowedOriginsFromClientRedirectURIs bool `koanf:"allowed_origins_from_client_redirect_uris" yaml:"allowed_origins_from_client_redirect_uris" toml:"allowed_origins_from_client_redirect_uris" json:"allowed_origins_from_client_redirect_uris" jsonschema:"default=false,title=Allowed Origins From Client Redirect URIs" jsonschema_description:"Automatically include the redirect URIs from the registered clients."`
@@ -395,6 +399,19 @@ func (IdentityProvidersOpenIDConnectClientMayAct) JSONSchema() *jsonschema.Schem
 	}
 }
 
+// IdentityProvidersOpenIDConnectBackChannelLogout represents the OpenID Connect Back-Channel Logout 1.0
+// configuration for this provider.
+type IdentityProvidersOpenIDConnectBackChannelLogout struct {
+	Lifespan    time.Duration `koanf:"lifespan" yaml:"lifespan,omitempty" toml:"lifespan,omitempty" json:"lifespan,omitempty" jsonschema:"default=2 minutes,title=Lifespan" jsonschema_description:"The duration a Logout Token is valid for, which also bounds how long a single delivery waits for the client to respond."`
+	Concurrency int           `koanf:"concurrency" yaml:"concurrency,omitempty" toml:"concurrency,omitempty" json:"concurrency,omitempty" jsonschema:"default=10,minimum=1,title=Concurrency" jsonschema_description:"The maximum number of Logout Tokens delivered concurrently."`
+}
+
+// IdentityProvidersOpenIDConnectSessionManagement represents the OpenID Connect Session Management 1.0 configuration
+// for this provider.
+type IdentityProvidersOpenIDConnectSessionManagement struct {
+	Enabled bool `koanf:"enabled" yaml:"enabled" toml:"enabled" json:"enabled" jsonschema:"default=false,title=Enabled" jsonschema_description:"Enables OpenID Connect Session Management 1.0."`
+}
+
 // IdentityProvidersOpenIDConnectClient represents a configuration for an OpenID Connect 1.0 client.
 type IdentityProvidersOpenIDConnectClient struct {
 	ID                  string          `koanf:"client_id" yaml:"client_id" toml:"client_id" json:"client_id" jsonschema:"required,minLength=1,title=Client ID" jsonschema_description:"The Client ID."`
@@ -405,8 +422,15 @@ type IdentityProvidersOpenIDConnectClient struct {
 	Public              bool            `koanf:"public" yaml:"public" toml:"public" json:"public" jsonschema:"default=false,title=Public" jsonschema_description:"Enables the Public Client Type."`
 	ApplicationType     string          `koanf:"application_type" yaml:"application_type,omitempty" toml:"application_type,omitempty" json:"application_type,omitempty" jsonschema:"default=web,enum=web,enum=native,title=Application Type" jsonschema_description:"The Application Type of the client which determines if the client is a native application."`
 
-	RedirectURIs IdentityProvidersOpenIDConnectClientURIs `koanf:"redirect_uris" yaml:"redirect_uris,omitempty" toml:"redirect_uris,omitempty" json:"redirect_uris" jsonschema:"title=Redirect URIs" jsonschema_description:"List of whitelisted redirect URIs."`
-	RequestURIs  IdentityProvidersOpenIDConnectClientURIs `koanf:"request_uris" yaml:"request_uris,omitempty" toml:"request_uris,omitempty" json:"request_uris" jsonschema:"title=Request URIs" jsonschema_description:"List of whitelisted request URIs."`
+	RedirectURIs           IdentityProvidersOpenIDConnectClientURIs `koanf:"redirect_uris" yaml:"redirect_uris,omitempty" toml:"redirect_uris,omitempty" json:"redirect_uris" jsonschema:"title=Redirect URIs" jsonschema_description:"List of whitelisted redirect URIs."`
+	RequestURIs            IdentityProvidersOpenIDConnectClientURIs `koanf:"request_uris" yaml:"request_uris,omitempty" toml:"request_uris,omitempty" json:"request_uris" jsonschema:"title=Request URIs" jsonschema_description:"List of whitelisted request URIs."`
+	PostLogoutRedirectURIs IdentityProvidersOpenIDConnectClientURIs `koanf:"post_logout_redirect_uris" yaml:"post_logout_redirect_uris,omitempty" toml:"post_logout_redirect_uris,omitempty" json:"post_logout_redirect_uris" jsonschema:"title=Post Logout Redirect URIs" jsonschema_description:"List of whitelisted post logout redirect URIs."`
+
+	BackChannelLogoutURI             string `koanf:"backchannel_logout_uri" yaml:"backchannel_logout_uri,omitempty" toml:"backchannel_logout_uri,omitempty" json:"backchannel_logout_uri" jsonschema:"title=Back-Channel Logout URI" jsonschema_description:"The URI this provider delivers Logout Tokens to when a session this client participates in ends."`
+	BackChannelLogoutSessionRequired bool   `koanf:"backchannel_logout_session_required" yaml:"backchannel_logout_session_required" toml:"backchannel_logout_session_required" json:"backchannel_logout_session_required" jsonschema:"default=false,title=Back-Channel Logout Session Required" jsonschema_description:"Requires the 'sid' claim be included in the Logout Tokens delivered to this client."`
+
+	FrontChannelLogoutURI             string `koanf:"frontchannel_logout_uri" yaml:"frontchannel_logout_uri,omitempty" toml:"frontchannel_logout_uri,omitempty" json:"frontchannel_logout_uri" jsonschema:"title=Front-Channel Logout URI" jsonschema_description:"The URI this provider loads in the browser of the End-User when a session this client participates in ends."`
+	FrontChannelLogoutSessionRequired bool   `koanf:"frontchannel_logout_session_required" yaml:"frontchannel_logout_session_required" toml:"frontchannel_logout_session_required" json:"frontchannel_logout_session_required" jsonschema:"default=false,title=Front-Channel Logout Session Required" jsonschema_description:"Requires the 'iss' and 'sid' query parameters be included in the Front-Channel Logout URI loaded for this client."`
 
 	Audience              []string `koanf:"audience" yaml:"audience,omitempty" toml:"audience,omitempty" json:"audience" jsonschema:"uniqueItems,title=Audience" jsonschema_description:"List of authorized audience values."`
 	Resource              []string `koanf:"resource" yaml:"resource,omitempty" toml:"resource,omitempty" json:"resource" jsonschema:"uniqueItems,title=Resource" jsonschema_description:"List of authorized resource values."`
@@ -534,6 +558,7 @@ var DefaultOpenIDConnectConfiguration = IdentityProvidersOpenIDConnect{
 			RefreshToken:  time.Minute * 90,
 		},
 		DeviceCode:                 time.Minute * 10,
+		RefreshTokenMaximum:        time.Hour * 24 * 90,
 		PushedAuthorizationRequest: time.Minute * 5,
 	},
 	TokenExchange: IdentityProvidersOpenIDConnectTokenExchange{ //nolint:gosec // These are token type identifiers, not credentials.
@@ -554,6 +579,10 @@ var DefaultOpenIDConnectConfiguration = IdentityProvidersOpenIDConnect{
 	},
 	IdentityAssertionAuthorizationGrant: IdentityProvidersOpenIDConnectIDJAG{
 		Lifespan: time.Minute * 5,
+	},
+	BackChannelLogout: IdentityProvidersOpenIDConnectBackChannelLogout{
+		Lifespan:    time.Minute * 2,
+		Concurrency: 10,
 	},
 	EnforcePKCE:      "public_clients_only",
 	AudienceStrategy: "exact",

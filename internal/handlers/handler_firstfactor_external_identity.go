@@ -9,11 +9,16 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/identity"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 )
 
@@ -93,7 +98,7 @@ func FirstFactorExternalIdentityPOST(ctx *middlewares.AutheliaCtx) {
 		language = ""
 	}
 
-	request, err := provider.AuthorizationRequest(ctx, ctx.Providers.Random, identity.AuthorizationRequestOptions{RedirectURI: redirectURI, Language: language})
+	request, err := provider.AuthorizationRequest(ctx, identity.AuthorizationRequestOptions{RedirectURI: redirectURI, Language: language, Reauthenticate: isExternalIdentityReauthenticationRequired(ctx, &bodyJSON)})
 	if err != nil {
 		ctx.Logger.WithError(err).Error("Error occurred starting an external identity login")
 
@@ -113,9 +118,6 @@ func FirstFactorExternalIdentityPOST(ctx *middlewares.AutheliaCtx) {
 
 	userSession.ExternalIdentity = &session.ExternalIdentityFlow{
 		Provider:       provider.ID(),
-		State:          request.State,
-		Nonce:          request.Nonce,
-		CodeVerifier:   request.CodeVerifier,
 		Handle:         request.Handle,
 		Language:       language,
 		TargetURL:      bodyJSON.TargetURL,
@@ -139,6 +141,47 @@ func FirstFactorExternalIdentityPOST(ctx *middlewares.AutheliaCtx) {
 	if err = ctx.SetJSONBody(bodyPOSTExternalIdentityStartResponse{AuthorizationURL: request.URL}); err != nil {
 		ctx.Logger.WithError(err).Errorf("Error occurred starting an external identity login: %s", errStrRespBody)
 	}
+}
+
+// isExternalIdentityReauthenticationRequired returns true if the application the user is signing in to requires a recent
+// authentication. The provider must then be asked for one, as otherwise it may only repeat the time of an earlier one, and
+// the user could never satisfy the application. The provider is also asked when what the application requires isn't known.
+func isExternalIdentityReauthenticationRequired(ctx *middlewares.AutheliaCtx, body *bodyPOSTExternalIdentityStart) bool {
+	if body.Flow != flowNameOpenIDConnect || body.SubFlow != "" || body.FlowID == "" {
+		return false
+	}
+
+	required, err := isOAuth2ConsentReauthenticationRequired(ctx, body.FlowID)
+	if err != nil {
+		ctx.Logger.WithError(err).WithField(logging.FieldFlowID, body.FlowID).Error("Error occurred determining if an external identity login must be a new authentication: the provider is asked for one")
+
+		return true
+	}
+
+	return required
+}
+
+func isOAuth2ConsentReauthenticationRequired(ctx *middlewares.AutheliaCtx, id string) (required bool, err error) {
+	var (
+		flowID  uuid.UUID
+		consent *model.OAuth2ConsentSession
+		form    url.Values
+	)
+
+	if flowID, err = uuid.Parse(id); err != nil {
+		return false, fmt.Errorf("error parsing the flow id: %w", err)
+	}
+
+	if consent, err = handleOAuth2ConsentSessionLoadBound(ctx, flowID); err != nil {
+		return false, fmt.Errorf("error loading the consent session: %w", err)
+	}
+
+	if form, err = consent.GetForm(); err != nil {
+		return false, fmt.Errorf("error parsing the form of the consent session: %w", err)
+	}
+
+	// Only a request which limits the time of the authentication requires a login from a user who never authenticated.
+	return oidc.RequestFormRequiresLogin(form, consent.RequestedAt, time.Time{}, ctx.GetClock().Now()), nil
 }
 
 func validateExternalIdentityStartFlow(body *bodyPOSTExternalIdentityStart) (err error) {

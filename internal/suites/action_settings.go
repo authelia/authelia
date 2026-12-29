@@ -36,3 +36,7 @@ func (rs *RodSession) doOpenSettingsMenuClickClose(t *testing.T, page *rod.Page)
 
 	rs.ClickElementLocatedByID(t, page, "settings-menu-close")
 }
+
+func (rs *RodSession) doDismissSignOutSuggestion(t *testing.T, page *rod.Page) {
+	rs.ClickElementLocatedByID(t, page, "sign-out-suggestion-dismiss")
+}

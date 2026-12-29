@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,12 +140,13 @@ func TestClaimsMappedProviderShouldFailClosed(t *testing.T) {
 }
 
 func TestNewProvidersShouldApplyClaimsMapping(t *testing.T) {
-	providers := NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{ID: "mapped", ClaimsMapping: map[string]string{"email": "claims.alt"}},
-			{ID: "unmapped"},
+	providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{
+		Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+			"mapped":   {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Issuer: "https://mapped.example.com", ClientID: "client", ClaimsMapping: map[string]string{"email": "claims.alt"}}},
+			"unmapped": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Issuer: "https://unmapped.example.com", ClientID: "client"}},
 		},
-	}, nil)
+	}, nil, nil, nil)
+	require.NoError(t, err)
 
 	mapped, ok := providers.Get("mapped")
 	require.True(t, ok)
@@ -248,18 +248,6 @@ func TestClaimsMappedProviderShouldExposeProviderSpecificClaims(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "provider@example.com", claims.Email)
-}
-
-func TestValidateClaimsShouldRetainRawClaims(t *testing.T) {
-	now := time.Unix(1700000000, 0)
-
-	claims, err := validateClaims(map[string]any{
-		"iss": "https://idp.example.com", "sub": "abc123", "aud": "client", "nonce": "n", "custom": "value",
-		"exp": float64(now.Add(time.Hour).Unix()), "iat": float64(now.Unix()),
-	}, ValidateOptions{Issuer: "https://idp.example.com", ClientID: "client", Nonce: "n", Now: now})
-	require.NoError(t, err)
-
-	assert.Equal(t, "value", claims.RawIDToken["custom"])
 }
 
 type claimsMappingTestProvider struct {

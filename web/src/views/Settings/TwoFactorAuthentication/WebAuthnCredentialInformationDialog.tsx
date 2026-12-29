@@ -104,7 +104,7 @@ const WebAuthnCredentialInformationDialog = function (props: Props) {
                             <PropertyText
                                 name={translate("Transports")}
                                 value={
-                                    props.credential.transports === null || props.credential.transports.length === 0
+                                    props.credential.transports.length === 0
                                         ? translate("Unknown")
                                         : props.credential.transports
                                               .map((transport) => toTransportName(transport))

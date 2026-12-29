@@ -10,14 +10,14 @@ import { formatScope } from "@services/ConsentOpenIDConnect";
 import DecisionFormSection, { DecisionFormSectionItem } from "@views/ConsentPortal/OpenIDConnect/DecisionFormSection";
 
 export interface Props {
-    scopes?: null | string[];
+    scopes: string[];
     headless?: boolean;
 }
 
 function DecisionFormScopes({ headless, scopes }: Props) {
     const { t: translate } = useTranslation(["consent"]);
 
-    if (!scopes || scopes.length === 0) {
+    if (scopes.length === 0) {
         return null;
     }
 

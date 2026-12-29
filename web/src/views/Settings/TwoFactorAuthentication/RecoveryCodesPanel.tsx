@@ -29,6 +29,7 @@ import RecoveryCodesGenerateDialog from "@views/Settings/TwoFactorAuthentication
 
 interface Props {
     info?: UserInfo;
+    onGenerated?: () => void;
 }
 
 const RecoveryCodesPanel = function (props: Props) {
@@ -154,10 +155,14 @@ const RecoveryCodesPanel = function (props: Props) {
         startGenerationFlow();
     };
 
-    const handleGenerateDialogClosed = () => {
+    const handleGenerateDialogClosed = (generated: boolean) => {
         setDialogGenerateOpen(false);
         setDialogGenerateOpening(false);
         void refetchStatus();
+
+        if (generated) {
+            props.onGenerated?.();
+        }
     };
 
     const hasCodes = status !== undefined && status.codes_total > 0;

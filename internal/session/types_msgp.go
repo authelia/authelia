@@ -47,6 +47,7 @@ type UserSession struct {
 	Expires        int64 `msg:"x,omitempty"`
 
 	FirstFactorAuthnTimestamp  int64 `msg:"ffa,omitempty"`
+	FirstFactorAuthnUnverified bool  `msg:"ffu,omitempty"`
 	SecondFactorAuthnTimestamp int64 `msg:"mfa,omitempty"`
 
 	SecondFactorPossessionAuthnTimestamp int64 `msg:"mfap,omitempty"`
@@ -137,10 +138,7 @@ type MessagePackAMR struct {
 // server-side session store.
 type ExternalIdentityFlow struct {
 	Provider       string    `msg:"p"`
-	State          string    `msg:"s"`
-	Nonce          string    `msg:"n"`
-	CodeVerifier   string    `msg:"cv"`
-	Handle         string    `msg:"h"`
+	Handle         []byte    `msg:"h"`
 	Language       string    `msg:"l"`
 	TargetURL      string    `msg:"t"`
 	RequestMethod  string    `msg:"m"`

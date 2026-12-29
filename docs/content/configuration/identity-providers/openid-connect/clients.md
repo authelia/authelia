@@ -52,6 +52,10 @@ identity_providers:
           - 'https://oidc.{{< sitevar name="domain" nojs="example.com" >}}:8080/oauth2/callback'
         request_uris:
           - 'https://oidc.{{< sitevar name="domain" nojs="example.com" >}}:8080/oidc/request-object.jwk'
+        backchannel_logout_uri: 'https://oidc.{{< sitevar name="domain" nojs="example.com" >}}:8080/oauth2/logout/backchannel'
+        backchannel_logout_session_required: false
+        frontchannel_logout_uri: 'https://oidc.{{< sitevar name="domain" nojs="example.com" >}}:8080/oauth2/logout/frontchannel'
+        frontchannel_logout_session_required: false
         audience:
           - 'https://app.{{< sitevar name="domain" nojs="example.com" >}}'
         resource:
@@ -228,6 +232,10 @@ flow. The host is only appended for the in-flight client; other clients' logo ho
 custom `csp_template` can opt in to the same behavior by including the `${OIDC_CLIENT_LOGO_URIS}` placeholder in their `img-src`
 directive; otherwise the operator is responsible for allow-listing logo hosts in their own policy.
 
+The host must be a domain name, as a host which is an IP address or isn't a valid domain name, such as one which
+contains an underscore, can't be appended to the directive and the logo isn't displayed. A warning is logged at startup
+for such a host.
+
 ### client_secret
 
 {{< confkey type="string" required="situational" >}}
@@ -387,6 +395,128 @@ JSON Web Token remote URI using the `request_uri` parameter.
 
 These URIs must have the `https` scheme.
 
+### post_logout_redirect_uris
+
+{{< confkey type="list(string)" required="no" >}}
+
+A list of valid callback URIs this client will redirect to after a relying-party initiated logout. All other callbacks
+will be considered unsafe. The URIs are case-sensitive and they differ from application to application. All redirect
+URIs are matched as per the requirements in the specification i.e. no patterns and it is an exact match.
+
+[RP-Initiated Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#rp-initiated-logout) is the
+recommended mechanism for a client to log the End-User out of Authelia, see the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
+
+The community has [provided configurations](../../../integration/openid-connect/introduction.md) for lots of common
+applications which may include example values.
+
+Some restrictions that have been placed on clients and their post logout redirect URIs are as follows:
+
+1. If a client attempts to perform an end session request with Authelia and its redirect URI is not listed in the client
+   configuration the attempt to perform the end session will fail and an error will be generated.
+2. The URI must be absolute i.e. it must include a scheme.
+3. The URI must not include a fragment component.
+4. The URI must not use the `http` scheme when the client is a [public](#public) client, as
+   [OpenID Connect RP-Initiated Logout 1.0 Section 3.1](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ClientMetadata)
+   only permits it when the client type is confidential. This includes a loopback address such as `127.0.0.1`, `[::1]`,
+   or `localhost`, which unlike the [redirect_uris](#redirect_uris) is not an exception for a native application. The
+   `https` scheme is recommended for all clients.
+5. The URI must not use a scheme which evaluates content rather than directing the user to an application, i.e.
+   `javascript`, `vbscript`, `data`, `blob`, or `file`. Private-use schemes which identify a callback into a native
+   application such as `com.example.app:/logged-out` are permitted, as described in
+   [OpenID Connect RP-Initiated Logout 1.0 Section 2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout),
+   and are how a public native application returns from a logout.
+
+### backchannel_logout_uri
+
+{{< confkey type="string" required="no" >}}
+
+The URI Authelia sends a Logout Token to when a session the client participated in ends, as per
+[OpenID Connect Back-Channel Logout 1.0]. Clients without this option configured are not notified by this mechanism.
+See [Back-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#back-channel-logout) for how and when
+the Logout Tokens are delivered. This is the recommended mechanism for notifying a client that a session ended, see the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
+
+Authelia makes this request itself rather than the browser making it, so unlike the
+[redirect_uris](#redirect_uris) this URI must be reachable from Authelia. The `https` scheme is strongly recommended as
+the Logout Token identifies the End-User.
+
+Some restrictions that have been placed on this URI are as follows:
+
+1. The URI must be absolute i.e. it must include a scheme and a host.
+2. The URI must use the `https` or `http` scheme, and the `http` scheme is only permitted when [public](#public) is
+   `false`.
+3. The URI must not include a fragment component.
+4. The URI may include a port, a path, and a query component, but the query component must be
+   `application/x-www-form-urlencoded` formatted.
+
+The Logout Token is signed with the same algorithm and key as the ID Tokens issued to this client, i.e. as configured by
+[id_token_signed_response_alg](#id_token_signed_response_alg) and
+[id_token_signed_response_key_id](#id_token_signed_response_key_id), and is encrypted when
+[id_token_encrypted_response_alg](#id_token_encrypted_response_alg) is configured. When the URI uses the `https`
+scheme the certificate presented by the client is validated against the system certificate authorities and those in the
+[certificates_directory](../../miscellaneous/introduction.md#certificates_directory).
+
+### backchannel_logout_session_required
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Whether this client requires the `sid` claim, which identifies the specific End-User session which ended, to be included
+in the Logout Tokens it is sent. Authelia includes the `sid` claim in both the ID Tokens and Logout Tokens it issues, and
+only notifies clients of the end of a specific session, so every Logout Token includes the `sid` claim and this option
+is accepted for compatibility with clients which register it. Enabling it without a
+[backchannel_logout_uri](#backchannel_logout_uri) has no effect and logs a warning at startup.
+
+### frontchannel_logout_uri
+
+{{< confkey type="string" required="no" >}}
+
+{{< callout context="caution" title="Discouraged" icon="outline/alert-triangle" >}}
+Front-Channel Logout is discouraged as it may not function in browsers which block third-party cookies. Configure the
+[backchannel_logout_uri](#backchannel_logout_uri) instead, and only configure this option for a client which doesn't
+support Back-Channel Logout. See the
+[Recommendations](../../../integration/openid-connect/openid-connect-1.0-sessions.md#recommendations).
+{{< /callout >}}
+
+The URI Authelia loads in a hidden frame in the browser of the End-User when the End-User signs out in the browser,
+as per [OpenID Connect Front-Channel Logout 1.0]. Clients without this option configured are not notified by this
+mechanism. See [Front-Channel Logout](../../../integration/openid-connect/openid-connect-1.0-sessions.md#front-channel-logout) for how
+the notification is made and its limitations.
+
+Unlike [backchannel_logout_uri](#backchannel_logout_uri) the request is made by the browser of the End-User, so the
+client is able to clear its own session cookies, and the URI does not need to be reachable from Authelia.
+
+Some restrictions that have been placed on this URI are as follows:
+
+1. The URI must be absolute i.e. it must include a scheme and a host.
+2. The URI must use the `https` scheme.
+3. The URI must not include a fragment component.
+4. The URI may include a port, a path, and a query component, but the query component must be
+   `application/x-www-form-urlencoded` formatted and must not include an `iss` or `sid` parameter.
+5. The URI must have the same scheme, host, and port as one of the [redirect_uris](#redirect_uris).
+6. The host must be a domain name and not an IP address, as a `frame-src` directive can't allow an IP address. A host
+   whose last label is a number, such as `127.1` or `0x7f.1`, is treated as an IP address as browsers parse it as one.
+   Internationalized domain names are added to the directive in their Punycode form.
+7. The URI must not include a username or password.
+
+The URI must respond without redirecting to a different origin, as the browser blocks such a redirect within the
+iframe, see [Redirects](../../../integration/openid-connect/openid-connect-1.0-sessions.md#redirects).
+
+The origin of the URL is automatically added to the `frame-src` directive of the
+[Content-Security-Policy](../../miscellaneous/server.md#headers) header served with the sign-out page, and is visible to
+anyone who requests it. Operators using a custom `csp_template` must use
+`frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}` in their policy for front-channel logout to function. See
+[Content Security Policy](../../../integration/openid-connect/openid-connect-1.0-sessions.md#content-security-policy) for more
+information.
+
+### frontchannel_logout_session_required
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Whether this client requires the `iss` and `sid` query parameters, which identify the issuer and the specific End-User
+session which ended, to be added to the [frontchannel_logout_uri](#frontchannel_logout_uri) when it is loaded. This
+option should be enabled for clients which need the `sid` value to determine which of their sessions to end.
+
 ### audience
 
 {{< confkey type="list(string)" required="no" >}}
@@ -449,7 +579,8 @@ inactive.
 
 {{< confkey type="list(string)" default="openid,groups,profile,email" required="no" >}}
 
-A list of scopes to allow this client to consume. See
+A list of scopes to allow this client to consume. We recommend configuring only the scopes the client requires, and a
+warning is logged at startup for the clients which use the default. See
 [scope definitions](../../../integration/openid-connect/openid-connect-1.0-claims.md#scope-definitions) for more information. The
 documentation for the application you are trying to configure [OpenID Connect 1.0] for will likely have a list of scopes
 or claims required which can be matched with the above guide.
@@ -1262,6 +1393,15 @@ defined this value must either not be configured or be the algorithm of that key
 ignored in that situation.
 {{< /callout >}}
 
+{{< callout context="note" title="Note" icon="outline/info-circle" >}}
+The ML-DSA algorithms produce signatures which are several kilobytes in size. An ID Token signed with one of them
+generally does not fit in the default [server read buffer](../../miscellaneous/server.md#buffers), so requests which present it to
+Authelia in the URL, such as a logout request with the `id_token_hint` parameter, fail with a
+`431 Request Header Fields Too Large` status. When using one of these algorithms we recommend setting the
+[read](../../prologue/common.md#read) buffer to at least `16384`. Any proxy which receives the ID Token may need a
+similar adjustment.
+{{< /callout >}}
+
 The algorithm of the [JSON Web Key] used to sign ID Tokens for this client.
 To be considered valid:
 
@@ -1379,6 +1519,14 @@ Access Tokens against a database is too costly.
 When the [access_token_signed_response_key_id](#access_token_signed_response_key_id) is
 defined this value must either not be configured or be the algorithm of that key. Prior to v4.40.0 this value was
 ignored in that situation.
+{{< /callout >}}
+
+{{< callout context="note" title="Note" icon="outline/info-circle" >}}
+The ML-DSA algorithms produce signatures which are several kilobytes in size. An Access Token signed with one of them
+generally does not fit in the default [server read buffer](../../miscellaneous/server.md#buffers), so requests which present it to
+Authelia, such as those to the UserInfo endpoint, fail with a `431 Request Header Fields Too Large` status. When using
+one of these algorithms we recommend setting the [read](../../prologue/common.md#read) buffer to at least `16384`. Any
+proxy or resource server which receives the Access Token may need a similar adjustment.
 {{< /callout >}}
 
 The algorithm of the [JSON Web Key] used to sign Access Tokens for this client.
@@ -1724,8 +1872,8 @@ Prior to v4.40.0 this option was only validated when the [jwks](#jwks) option wa
 set this option without the keys or plaintext [client_secret](#client_secret) it requires now fail to start.
 {{< /callout >}}
 
-The JWT signing algorithm accepted for request objects. When not configured any supported algorithm is accepted,
-including unsigned request objects unless signed request objects are required.
+The JWT signing algorithm accepted for request objects. When not configured any supported algorithm is accepted except
+for `none`, i.e. unsigned request objects are refused.
 
 The `none` value permits unsigned request objects. The `HS256`, `HS384`, and `HS512` values require a plaintext
 [client_secret](#client_secret). All other values require the [jwks_uri](#jwks_uri) or [jwks](#jwks) option, and when
@@ -2365,3 +2513,5 @@ To integrate Authelia's [OpenID Connect 1.0] implementation with a relying party
 [Refresh Tokens]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#refresh-tokens
 [Transaction Token Replacement]: ../../../integration/openid-connect/oauth-2.0-token-exchange.md#replacement
 [ID-JAG]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant
+[OpenID Connect Back-Channel Logout 1.0]: https://openid.net/specs/openid-connect-backchannel-1_0.html
+[OpenID Connect Front-Channel Logout 1.0]: https://openid.net/specs/openid-connect-frontchannel-1_0.html

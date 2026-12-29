@@ -14,18 +14,20 @@ import (
 )
 
 const (
-	conformanceReauthenticationLeg  = 1
-	conformanceStatusConfigured     = "CONFIGURED"
-	conformanceStatusWaiting        = "WAITING"
-	conformanceStatusFinished       = "FINISHED"
-	conformanceStatusInterrupted    = "INTERRUPTED"
-	conformanceModuleTimeout        = time.Minute * 5
-	conformancePlaceholderTimeout   = time.Second * 60
-	conformanceUploadSettleInterval = time.Second
-	conformanceUploadSettleTimeout  = time.Second * 10
-	conformancePlaceholderInterval  = time.Second
-	conformanceOutcomeInfoTimeout   = time.Second * 10
-	conformanceErrorSettleTimeout   = time.Second * 30
+	conformanceReauthenticationLeg        = 1
+	conformanceLogoutLeg                  = 1
+	conformanceSessionManagementLogoutLeg = 2
+	conformanceStatusConfigured           = "CONFIGURED"
+	conformanceStatusWaiting              = "WAITING"
+	conformanceStatusFinished             = "FINISHED"
+	conformanceStatusInterrupted          = "INTERRUPTED"
+	conformanceModuleTimeout              = time.Minute * 5
+	conformancePlaceholderTimeout         = time.Second * 60
+	conformanceUploadSettleInterval       = time.Second
+	conformanceUploadSettleTimeout        = time.Second * 10
+	conformancePlaceholderInterval        = time.Second
+	conformanceOutcomeInfoTimeout         = time.Second * 10
+	conformanceErrorSettleTimeout         = time.Second * 30
 )
 
 var (
@@ -116,6 +118,41 @@ var (
 		"fapi1-advanced-final-par-attempt-reuse-request_uri":                                   {Revisit: true, Screenshot: ConformanceScreenshotErrorPage},
 		"fapi1-advanced-final-par-attempt-to-use-request_uri-for-different-client":             {Screenshot: ConformanceScreenshotErrorPage},
 		"fapi1-advanced-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds": {ClearCookies: true, DeferSignIn: true},
+
+		// The RP-Initiated Logout modules authorize, then send the browser to the end session endpoint on the second leg.
+		// Authelia always asks for the logout to be confirmed, and every module accepts that. These two carry a valid
+		// id_token_hint and post_logout_redirect_uri, so the confirmed logout must return to the client.
+		"oidcc-rp-initiated-logout":          {Assert: conformanceAssertPostLogoutRedirect},
+		"oidcc-rp-initiated-logout-no-state": {Assert: conformanceAssertPostLogoutRedirect},
+
+		// These carry no post_logout_redirect_uri, so Authelia must log the user out without sending them anywhere. The
+		// placeholder asks for the resulting logged out page, which is the sign in form.
+		"oidcc-rp-initiated-logout-no-params":                   {Assert: conformanceAssertSignedOut, Screenshot: ConformanceScreenshotSignedOut},
+		"oidcc-rp-initiated-logout-no-post-logout-redirect-uri": {Assert: conformanceAssertSignedOut, Screenshot: ConformanceScreenshotSignedOut},
+		"oidcc-rp-initiated-logout-only-state":                  {Assert: conformanceAssertSignedOut, Screenshot: ConformanceScreenshotSignedOut},
+
+		// These carry a post_logout_redirect_uri which Authelia must not honor: one that is not registered, or one that
+		// cannot be tied to a client because the id_token_hint is missing, forged or unsigned. The module accepts an
+		// error page or a confirmation, and Authelia rejects the request outright, so it must be the error page.
+		"oidcc-rp-initiated-logout-bad-post-logout-redirect-uri":            {Assert: conformanceAssertLogoutErrorPage, Screenshot: ConformanceScreenshotErrorPage},
+		"oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri": {Assert: conformanceAssertLogoutErrorPage, Screenshot: ConformanceScreenshotErrorPage},
+		"oidcc-rp-initiated-logout-no-id-token-hint":                        {Assert: conformanceAssertLogoutErrorPage, Screenshot: ConformanceScreenshotErrorPage},
+		"oidcc-rp-initiated-logout-bad-id-token-hint":                       {Assert: conformanceAssertLogoutErrorPage, Screenshot: ConformanceScreenshotErrorPage},
+		"oidcc-rp-initiated-logout-modified-id-token-hint":                  {Assert: conformanceAssertLogoutErrorPage, Screenshot: ConformanceScreenshotErrorPage},
+
+		// The Back-Channel Logout module authorizes, then sends the browser to the end session endpoint with a valid
+		// id_token_hint and post_logout_redirect_uri on the second leg. The confirmed logout must deliver the Logout Token
+		// to the client's backchannel_logout_uri, which the module validates itself, and return to the client.
+		"oidcc-backchannel-rp-initiated-logout": {Assert: conformanceAssertPostLogoutRedirect},
+
+		// The Front-Channel Logout module sends the browser to the end session endpoint on the second leg and waits for both
+		// the iframe request to the client's frontchannel_logout_uri and the return to the client, in either order.
+		"oidcc-frontchannel-rp-initiated-logout": {Assert: conformanceAssertPostLogoutRedirect},
+
+		// The Session Management module checks the session_state in an iframe on a page of its own before and after the
+		// logout, so the browser is sent to the end session endpoint on the third leg rather than the second. The module
+		// validates the result of both checks itself.
+		"oidcc-session-management-rp-initiated-logout": {Assert: conformanceAssertPostLogoutRedirectOn(conformanceSessionManagementLogoutLeg)},
 	}
 
 	conformanceUnattended = map[string]string{
@@ -206,6 +243,9 @@ const (
 
 	// ConformanceScreenshotErrorPage is Authelia's error page.
 	ConformanceScreenshotErrorPage
+
+	// ConformanceScreenshotSignedOut is the page Authelia leaves the user on after a logout with nowhere to return to.
+	ConformanceScreenshotSignedOut
 )
 
 func (o ConformanceOverride) screenshotOf(leg ConformanceLeg) string {
@@ -216,6 +256,8 @@ func (o ConformanceOverride) screenshotOf(leg ConformanceLeg) string {
 		}
 	case ConformanceScreenshotErrorPage:
 		return leg.ErrorScreenshot
+	case ConformanceScreenshotSignedOut:
+		return leg.SignedOutScreenshot
 	}
 
 	return ""
@@ -262,6 +304,52 @@ func conformanceAssertConsentRejected(leg ConformanceLeg) error {
 	default:
 		return nil
 	}
+}
+
+func conformanceAssertPostLogoutRedirect(leg ConformanceLeg) error {
+	return conformanceAssertPostLogoutRedirectOn(conformanceLogoutLeg)(leg)
+}
+
+func conformanceAssertPostLogoutRedirectOn(index int) func(leg ConformanceLeg) error {
+	return func(leg ConformanceLeg) error {
+		if leg.Index != index {
+			return nil
+		}
+
+		switch {
+		case !leg.SignOutConfirmation:
+			return errors.New("expected Authelia to ask for the logout to be confirmed but it did not")
+		case leg.AutheliaError:
+			return errors.New("expected Authelia to return to the post_logout_redirect_uri after the logout but it showed an error page")
+		case leg.SignedOut:
+			return errors.New("expected Authelia to return to the post_logout_redirect_uri after the logout but it stayed on the sign in form")
+		}
+
+		return nil
+	}
+}
+
+func conformanceAssertSignedOut(leg ConformanceLeg) error {
+	if leg.Index != conformanceLogoutLeg {
+		return nil
+	}
+
+	switch {
+	case !leg.SignOutConfirmation:
+		return errors.New("expected Authelia to ask for the logout to be confirmed but it did not")
+	case !leg.SignedOut:
+		return errors.New("expected Authelia to leave the user signed out on its own page but it did not")
+	}
+
+	return nil
+}
+
+func conformanceAssertLogoutErrorPage(leg ConformanceLeg) error {
+	if leg.Index != conformanceLogoutLeg {
+		return nil
+	}
+
+	return conformanceAssertErrorPage(leg)
 }
 
 // ConformanceRunner walks one plan's modules in order.
@@ -609,8 +697,8 @@ func (r *ConformanceRunner) visitURLs(ctx context.Context, id string, override C
 			return progressed, err
 		}
 
-		r.trace.Logf("Finished leg %d: first factor %t, consent %t, consent rejected %t, reauthentication %t, error page %t",
-			index, leg.FirstFactor, leg.Consent, leg.ConsentRejected, leg.Reauthentication, leg.AutheliaError)
+		r.trace.Logf("Finished leg %d: first factor %t, consent %t, consent rejected %t, reauthentication %t, error page %t, sign out confirmation %t, signed out %t",
+			index, leg.FirstFactor, leg.Consent, leg.ConsentRejected, leg.Reauthentication, leg.AutheliaError, leg.SignOutConfirmation, leg.SignedOut)
 
 		legs.errorURL = leg.ErrorURL
 		legs.screenshot = conformanceLatest(legs.screenshot, override.screenshotOf(leg))

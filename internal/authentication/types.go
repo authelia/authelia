@@ -7,6 +7,8 @@ package authentication
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	netmail "net/mail"
@@ -128,16 +130,16 @@ type UserDetailsExtended struct {
 	MiddleName     string              `json:"middle_name,omitempty"`
 	CommonName     string              `json:"common_name,omitempty"`
 	Nickname       string              `json:"nickname,omitempty"`
-	Profile        *url.URL            `json:"profile,omitempty"`
-	Picture        *url.URL            `json:"picture,omitempty"`
-	Website        *url.URL            `json:"website,omitempty"`
+	Profile        *url.URL            `json:"profile,omitzero"`
+	Picture        *url.URL            `json:"picture,omitzero"`
+	Website        *url.URL            `json:"website,omitzero"`
 	Gender         string              `json:"gender,omitempty"`
 	Birthdate      string              `json:"birthdate,omitempty"`
 	ZoneInfo       string              `json:"zoneinfo,omitempty"`
-	Locale         *language.Tag       `json:"locale,omitempty"`
+	Locale         *language.Tag       `json:"locale,omitzero"`
 	PhoneNumber    string              `json:"phone_number,omitempty"`
 	PhoneExtension string              `json:"phone_extension,omitempty"`
-	Address        *UserDetailsAddress `json:"address,omitempty"`
+	Address        *UserDetailsAddress `json:"address,omitzero"`
 
 	Extra map[string]any `json:"extra,omitempty"`
 
@@ -145,9 +147,9 @@ type UserDetailsExtended struct {
 
 	Password string `json:"-"`
 
-	LastLoggedIn       *time.Time `json:"last_logged_in,omitempty"`
-	LastPasswordChange *time.Time `json:"last_password_change,omitempty"`
-	UserCreatedAt      *time.Time `json:"user_created_at,omitempty"`
+	LastLoggedIn       *time.Time `json:"last_logged_in,omitzero"`
+	LastPasswordChange *time.Time `json:"last_password_change,omitzero"`
+	UserCreatedAt      *time.Time `json:"user_created_at,omitzero"`
 	Method             string     `json:"method,omitempty"`
 	HasTOTP            bool       `json:"has_totp,omitempty"`
 	HasWebAuthn        bool       `json:"has_webauthn,omitempty"`
@@ -159,7 +161,7 @@ type UserDetailsExtended struct {
 //nolint:gocyclo
 func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := jsonv2.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 
@@ -173,7 +175,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	)
 
 	if passwordData, ok := raw["password"]; ok {
-		if err := json.Unmarshal(passwordData, &password); err != nil {
+		if err := jsonv2.Unmarshal(passwordData, &password); err != nil {
 			return fmt.Errorf("invalid password: %w", err)
 		}
 
@@ -187,7 +189,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if profileData, ok := raw["profile"]; ok {
-		if err := json.Unmarshal(profileData, &profile); err != nil {
+		if err := jsonv2.Unmarshal(profileData, &profile); err != nil {
 			return fmt.Errorf("invalid profile: %w", err)
 		}
 
@@ -195,7 +197,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if pictureData, ok := raw["picture"]; ok {
-		if err := json.Unmarshal(pictureData, &picture); err != nil {
+		if err := jsonv2.Unmarshal(pictureData, &picture); err != nil {
 			return fmt.Errorf("invalid picture: %w", err)
 		}
 
@@ -203,7 +205,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if websiteData, ok := raw["website"]; ok {
-		if err := json.Unmarshal(websiteData, &website); err != nil {
+		if err := jsonv2.Unmarshal(websiteData, &website); err != nil {
 			return fmt.Errorf("invalid website: %w", err)
 		}
 
@@ -211,7 +213,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	}
 
 	if localeData, ok := raw["locale"]; ok {
-		if err := json.Unmarshal(localeData, &locale); err != nil {
+		if err := jsonv2.Unmarshal(localeData, &locale); err != nil {
 			return fmt.Errorf("invalid locale: %w", err)
 		}
 
@@ -223,7 +225,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 
 	type Alias UserDetailsExtended
 
-	if err := json.Unmarshal(remaining, (*Alias)(d)); err != nil {
+	if err := jsonv2.Unmarshal(remaining, (*Alias)(d)); err != nil {
 		return err
 	}
 
@@ -232,7 +234,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	// Handle 'mail' field.
 	if len(mail) > 0 {
 		var mailStr string
-		if err := json.Unmarshal(mail, &mailStr); err == nil {
+		if err := jsonv2.Unmarshal(mail, &mailStr); err == nil {
 			if mailStr != "" {
 				if d.UserDetails == nil {
 					d.UserDetails = &UserDetails{}
@@ -242,7 +244,7 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 			}
 		} else {
 			var mailArr []string
-			if err := json.Unmarshal(mail, &mailArr); err != nil {
+			if err := jsonv2.Unmarshal(mail, &mailArr); err != nil {
 				return fmt.Errorf("mail must be a string or array of strings: %w", err)
 			}
 
@@ -293,8 +295,8 @@ func (d *UserDetailsExtended) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// MarshalJSON converts URL and Locale fields to strings for JSON output.
-func (d *UserDetailsExtended) MarshalJSON() ([]byte, error) {
+// MarshalJSONTo converts URL and Locale fields to strings for JSON output.
+func (d *UserDetailsExtended) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
 	type Alias UserDetailsExtended
 
 	aux := &struct {
@@ -323,7 +325,7 @@ func (d *UserDetailsExtended) MarshalJSON() ([]byte, error) {
 		aux.Locale = d.Locale.String()
 	}
 
-	return json.Marshal(aux)
+	return jsonv2.MarshalEncode(enc, aux)
 }
 
 // Addresses returns the Emails []string as []netmail.Address formatted with DisplayName as the Name attribute.

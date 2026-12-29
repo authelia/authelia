@@ -51,8 +51,16 @@ identity_providers:
   oidc:
     enable_client_debug_messages: true
     hmac_secret: 'IVPWBkAdJHje3uz7LtFTDU2pFUfh39Xm'
+    dpop:
+      enabled: true
+      nonce_enforced: true
     jwks:
-      - key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}
+      - key_id: 'rs256'
+        key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}
+        certificate_chain: {{ secret "/pki/public.oidc.chain.pem" | mindent 10 "|" | msquote }}
+      - key_id: 'ps256'
+        algorithm: 'PS256'
+        key: {{ secret "/pki/private.oidc.pem" | mindent 10 "|" | msquote }}
         certificate_chain: {{ secret "/pki/public.oidc.chain.pem" | mindent 10 "|" | msquote }}
     clients:
       - client_id: 'authelia-rp'
@@ -68,4 +76,30 @@ identity_providers:
           - 'email'
         redirect_uris:
           - 'https://login.example.com:8080/api/identity/upstream/callback'
+      - client_id: 'authelia-rp-fapi2'
+        client_name: 'Authelia FAPI Relying Party'
+        security_profile: 'fapi2'
+        authorization_policy: 'one_factor'
+        consent_mode: 'implicit'
+        scopes:
+          - 'openid'
+          - 'profile'
+          - 'email'
+        redirect_uris:
+          - 'https://login.example.com:8080/api/identity/upstream-fapi2/callback'
+        response_modes:
+          - 'jwt'
+        dpop_bound_access_tokens: true
+        require_signed_request_object: true
+        require_request_object_audience_and_lifetime: true
+        token_endpoint_auth_method: 'private_key_jwt'
+        token_endpoint_auth_signing_alg: 'ES256'
+        request_object_signing_alg: 'ES256'
+        id_token_signed_response_alg: 'PS256'
+        authorization_signed_response_alg: 'PS256'
+        jwks:
+          - key_id: 'fapi2'
+            use: 'sig'
+            algorithm: 'ES256'
+            key: {{ secret "/pki/public.mtls.pem" | mindent 14 "|" | msquote }}
 ...

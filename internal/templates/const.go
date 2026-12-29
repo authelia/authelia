@@ -16,6 +16,7 @@ const (
 	TemplateNameEmailEvent                   = "Event"
 
 	TemplateNameOIDCAuthorizeFormPost = "AuthorizeResponseFormPost.html"
+	TemplateNameOIDCAuthorizeFragment = "AuthorizeResponseFragment.html"
 )
 
 // Templated Asset Paths, relative to the root of the embedded asset filesystem.

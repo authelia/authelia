@@ -164,6 +164,45 @@ func TestShouldTemplateOpenAPIDPoP(t *testing.T) {
 	}
 }
 
+func TestServeTemplatedFileShouldRequireLogoutConfirmationFromAnotherSite(t *testing.T) {
+	tmpl, err := templates.New(templates.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, tmpl.LoadTemplatedAssets(&ReadFilePortalIndex{}))
+
+	testCases := []struct {
+		name     string
+		path     string
+		site     string
+		expected string
+	}{
+		{"ShouldConfirmFromAnotherSite", "/logout", "cross-site", "true"},
+		{"ShouldConfirmFromAnotherSiteWithTrailingSlash", "/logout/", "cross-site", "true"},
+		{"ShouldNotConfirmFromAnApplicationOnTheSameSite", "/logout", "same-site", "false"},
+		{"ShouldNotConfirmFromThePortal", "/logout", "same-origin", "false"},
+		{"ShouldNotConfirmWhenTheUserOpensIt", "/logout", "none", "false"},
+		{"ShouldNotConfirmWithoutTheHeader", "/logout", "", "false"},
+		{"ShouldNotConfirmOtherPages", "/", "cross-site", "false"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Request.SetRequestURI(tc.path)
+
+			if tc.site != "" {
+				mock.Ctx.Request.Header.Set("Sec-Fetch-Site", tc.site)
+			}
+
+			ServeTemplatedFile(tmpl.GetAssetIndexTemplate(), NewTemplatedFileOptions(&mock.Ctx.Configuration))(mock.Ctx)
+
+			assert.Contains(t, string(mock.Ctx.Response.Body()), `data-logoutconfirm="`+tc.expected+`"`)
+		})
+	}
+}
+
 func openAPIHas(node any, keys ...string) bool {
 	for _, key := range keys {
 		m, ok := node.(map[string]any)
@@ -624,9 +663,9 @@ func TestNewTemplatedFileOptions(t *testing.T) {
 			"ShouldEnableExternalIdentityLogin",
 			&schema.Configuration{
 				AuthenticationBackend: schema.AuthenticationBackend{
-					ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{
-						Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-							{ID: "example", Name: "Example", Issuer: "https://example.com"},
+					IdentityProviders: &schema.AuthenticationBackendIdentityProviders{
+						Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+							"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Example", Issuer: "https://example.com"}},
 						},
 					},
 				},
@@ -641,7 +680,7 @@ func TestNewTemplatedFileOptions(t *testing.T) {
 			"ShouldNotEnableExternalIdentityLoginWithoutProviders",
 			&schema.Configuration{
 				AuthenticationBackend: schema.AuthenticationBackend{
-					ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
+					IdentityProviders: &schema.AuthenticationBackendIdentityProviders{},
 				},
 			},
 			"true",
@@ -1074,7 +1113,7 @@ const tmplTestPortalIndex = `<!doctype html>
     <head>
         <meta property="csp-nonce" content="{{ .CSPNonce }}" />
     </head>
-    <body data-theme="{{ .Theme }}" data-rememberme="{{ .RememberMe }}" data-passkeylogin="{{ .PasskeyLogin }}">
+    <body data-theme="{{ .Theme }}" data-rememberme="{{ .RememberMe }}" data-logoutconfirm="{{ .LogoutConfirm }}" data-passkeylogin="{{ .PasskeyLogin }}">
         <div id="root"></div>
     </body>
 </html>`

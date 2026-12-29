@@ -6,6 +6,7 @@ package handlers
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 
@@ -175,7 +176,15 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 
 	ctx.GetLogger().Debugf("Authorization Request with id '%s' on client with id '%s' was successfully processed, proceeding to build Authorization Response", requester.GetID(), clientID)
 
-	session := oidc.NewSessionWithRequester(ctx, issuer, ctx.Providers.OpenIDConnect.Issuer.GetKeyID(ctx, client.GetIDTokenSignedResponseKeyID(), client.GetIDTokenSignedResponseAlg()), details.Username, userSession.AuthenticationMethodRefs.MarshalRFC8176(), extra, userSession.LastAuthenticatedTime(), consent, requester, requests)
+	var sid string
+
+	if sid, err = oidcSessionID(ctx, client, requester, &userSession); err != nil {
+		oidcSessionIDAuthorizeError(ctx, rw, requester, err, fmt.Sprintf("Authorization Request with id '%s' on client with id '%s' could not be processed", requester.GetID(), client.GetID()), "obtaining the session identifier", "Could not obtain the session identifier.")
+
+		return
+	}
+
+	session := oidc.NewSessionWithRequester(ctx, issuer, ctx.Providers.OpenIDConnect.Issuer.GetKeyID(ctx, client.GetIDTokenSignedResponseKeyID(), client.GetIDTokenSignedResponseAlg()), details.Username, sid, userSession.AuthenticationMethodRefs.MarshalRFC8176(), extra, userSession.LastAuthenticatedTime(), consent, requester, requests)
 
 	session.AuthenticationLevel = userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA)
 	session.AuthorizationIP = ctx.RemoteIP()
@@ -202,6 +211,17 @@ func OAuth2AuthorizationGET(ctx *middlewares.AutheliaCtx, rw http.ResponseWriter
 		ctx.GetLogger().Errorf("Authorization Response for Request with id '%s' on client with id '%s' using policy '%s' could not be created: %s", requester.GetID(), clientID, policy.Name, oauthelia2.ErrorToDebugRFC6749Error(err))
 
 		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, err)
+
+		return
+	}
+
+	// DEFAULT MISS ASVS v5.0.0-10.4.6: a confidential client is only warned about unless 'enforce_pkce' is 'always'.
+	if !oidc.RequesterMitigatesCodeInjection(requester) {
+		ctx.GetLogger().Warnf(logFmtWarnAuthorizationCodeInjection, requester.GetID(), clientID)
+	}
+
+	if err = oidcSessionIDConfirm(ctx, sid, &userSession); err != nil {
+		oidcSessionIDAuthorizeError(ctx, rw, requester, err, fmt.Sprintf("Authorization Response for Request with id '%s' on client with id '%s' using policy '%s' could not be returned", requester.GetID(), clientID, policy.Name), "confirming the user session", "Could not confirm the user session.")
 
 		return
 	}
@@ -263,7 +283,7 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 		return
 	}
 
-	r.Body = http.MaxBytesReader(rw, r.Body, 10<<20)
+	r.Body = http.MaxBytesReader(rw, r.Body, oauth2RequestBodyMaxBytes)
 
 	if requester, err = ctx.Providers.OpenIDConnect.NewAuthorizeRequest(ctx, r); requester == nil {
 		requester = oauthelia2.NewAuthorizeRequest()
@@ -311,10 +331,14 @@ func OAuth2AuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.ResponseWrite
 		}
 	}
 
+	if handleOAuth2AuthorizationRateLimit(ctx, client, rw, requester) {
+		return
+	}
+
 	if consent, err = handleOAuth2NewUnboundConsentSession(ctx, uuid.Nil, requester, prefixPAR); err != nil {
 		ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), clientID, client.GetConsentPolicy(), "generating", err)
 
-		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotGenerate)
+		ctx.Providers.OpenIDConnect.WriteAuthorizeError(ctx, rw, requester, handleOAuth2ConsentGenerateError(err))
 
 		return
 	}

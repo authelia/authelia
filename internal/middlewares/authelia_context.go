@@ -5,7 +5,9 @@
 package middlewares
 
 import (
-	"encoding/json"
+	"bytes"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net"
@@ -41,7 +43,8 @@ func NewRequestLogger(ctx *fasthttp.RequestCtx) (entry *logrus.Entry) {
 	}
 
 	if uri, ok := ctx.UserValue(UserValueKeyRawURI).(string); ok {
-		fields[logging.FieldPathRaw] = uri
+		// The query is not included as it may have secrets or personal information, such as an authorization code.
+		fields[logging.FieldPathRaw], _, _ = strings.Cut(uri, "?")
 	}
 
 	return logging.Logger().WithFields(fields)
@@ -116,13 +119,21 @@ func (ctx *AutheliaCtx) ReplyStatusCode(statusCode int) {
 	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, fasthttp.StatusMessage(statusCode)))
 }
 
-// ReplyJSON writes a JSON response.
-func (ctx *AutheliaCtx) ReplyJSON(data any, statusCode int) (err error) {
+// ReplyJSON writes a JSON response. A nil slice is written as an empty array, a nil map is written as null, and the names
+// of a map are written in order. Invalid UTF-8 is replaced rather than being an error, as a single value from a user
+// directory should not prevent a response. The options are applied after these and can be used to adjust them for a
+// response.
+func (ctx *AutheliaCtx) ReplyJSON(data any, statusCode int, opts ...jsonv2.Options) (err error) {
 	var (
 		body []byte
 	)
 
-	if body, err = json.Marshal(data); err != nil {
+	if body, err = jsonv2.Marshal(data,
+		jsonv2.Deterministic(true),
+		jsonv2.FormatNilMapAsNull(true),
+		jsontext.AllowInvalidUTF8(true),
+		jsonv2.JoinOptions(opts...),
+	); err != nil {
 		return fmt.Errorf("unable to marshal JSON body: %w", err)
 	}
 
@@ -500,6 +511,17 @@ func (ctx *AutheliaCtx) DestroySession() (err error) {
 	return provider.Destroy(ctx)
 }
 
+// GetUserAgentState returns the OP User Agent state of OpenID Connect Session Management 1.0 for the request, and false
+// when there is none.
+func (ctx *AutheliaCtx) GetUserAgentState() (state string, ok bool) {
+	provider, err := ctx.GetSessionProvider()
+	if err != nil {
+		return "", false
+	}
+
+	return provider.UserAgentState(ctx)
+}
+
 // GetDefaultRedirectionURL retrieves the default redirection URL for the request.
 func (ctx *AutheliaCtx) GetDefaultRedirectionURL() *url.URL {
 	if provider, err := ctx.GetSessionProvider(); err == nil {
@@ -515,9 +537,10 @@ func (ctx *AutheliaCtx) ReplyOK() {
 	ctx.SetBody(okMessageBytes)
 }
 
-// ParseBody parse the request body into the type of value.
+// ParseBody parse the request body into the type of value, which must be a pointer. A body is rejected if it has duplicate
+// names or invalid UTF-8, and a name only matches a field if the case is the same.
 func (ctx *AutheliaCtx) ParseBody(value any) (err error) {
-	if err = json.Unmarshal(ctx.PostBody(), &value); err != nil {
+	if err = jsonv2.Unmarshal(ctx.PostBody(), value); err != nil {
 		return fmt.Errorf("unable to parse body: %w", err)
 	}
 
@@ -927,6 +950,36 @@ func (ctx *AutheliaCtx) IsAuthzEndpointRequest() bool {
 	return ok && value
 }
 
+// IsFirstPartyRequest returns true when the Sec-Fetch-Site request header indicates the request was initiated by the
+// user or by a document with the same origin, and the Sec-Fetch-Dest request header doesn't indicate it's for a
+// nested browsing context. A user agent sends cookies with the strict SameSite attribute on these requests, as a
+// document with the same origin can't be framed by another site. The exception is the OpenID Connect Session Management
+// 1.0 check session iframe, which other sites frame, so requests from it are same-origin but don't carry those cookies.
+// A request from another site, including a same-site request which may have been initiated within a frame of another
+// site, returns false, as does a request without the Sec-Fetch-Site request header.
+func (ctx *AutheliaCtx) IsFirstPartyRequest() bool {
+	site := ctx.Request.Header.PeekBytes(headerSecFetchSite)
+
+	if !bytes.EqualFold(site, headerValueSameOrigin) && !bytes.EqualFold(site, headerValueNone) {
+		return false
+	}
+
+	for _, dest := range headerValuesSecFetchDestNested {
+		if bytes.EqualFold(ctx.Request.Header.PeekBytes(headerSecFetchDest), dest) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// IsSameOriginRequest returns true when the Sec-Fetch-Site request header, or the Origin request header without it,
+// indicates the request was initiated by the user or by a document with the same origin. A request with neither returns
+// true, as a user agent which sends neither can't be told apart.
+func (ctx *AutheliaCtx) IsSameOriginRequest() bool {
+	return isSameOriginRequest(ctx.RequestCtx)
+}
+
 // SetCookie sets the given cookie on the response.
 func (ctx *AutheliaCtx) SetCookie(cookie *http.Cookie) {
 	setCookie := fasthttp.AcquireCookie()
@@ -997,11 +1050,6 @@ func (ctx *AutheliaCtx) CacheSession(domain string, userSession *session.UserSes
 	ctx.sessions[domain] = userSession
 }
 
-var (
-	_ session.CachingContext = (*AutheliaCtx)(nil)
-	_ session.LoggingContext = (*AutheliaCtx)(nil)
-)
-
 // PathParam returns the percent-decoded value of the named route path parameter. The router matches against the original
 // encoded path, so values such as an email address arrive encoded. An empty string is returned when the parameter is
 // not present, and an error when the value is not correctly encoded.
@@ -1013,3 +1061,8 @@ func PathParam(ctx *AutheliaCtx, name string) (value string, err error) {
 
 	return url.PathUnescape(raw)
 }
+
+var (
+	_ session.CachingContext = (*AutheliaCtx)(nil)
+	_ session.LoggingContext = (*AutheliaCtx)(nil)
+)

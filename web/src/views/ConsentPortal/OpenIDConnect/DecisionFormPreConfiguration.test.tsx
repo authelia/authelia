@@ -7,7 +7,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import DecisionFormPreConfiguration from "@views/ConsentPortal/OpenIDConnect/DecisionFormPreConfiguration";
 
 vi.mock("react-i18next", () => ({
-    useTranslation: () => ({ t: (key: string) => key }),
+    useTranslation: () => ({
+        t: (key: string, options?: { duration?: string }) => key.replace("{{duration}}", options?.duration ?? ""),
+    }),
 }));
 
 it("renders the switch when pre_configuration is true", () => {
@@ -67,6 +69,19 @@ it("describes what remembering the consent does", () => {
     render(<DecisionFormPreConfiguration pre_configuration checked={false} onChangePreConfiguration={vi.fn()} />);
 
     expect(screen.getByText("This saves this consent as a pre-configured consent for future use")).toBeInTheDocument();
+});
+
+it("describes how long the consent is remembered for", () => {
+    render(
+        <DecisionFormPreConfiguration
+            pre_configuration
+            pre_configuration_lifespan={604800}
+            checked={false}
+            onChangePreConfiguration={vi.fn()}
+        />,
+    );
+
+    expect(screen.getByText("You will not be asked for this consent again for 7 days")).toBeInTheDocument();
 });
 
 it("labels the switch", () => {

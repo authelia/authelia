@@ -62,11 +62,14 @@ func UserSessionElevationGET(ctx *middlewares.AutheliaCtx) {
 			info model.UserInfo
 		)
 
-		response.FactorKnowledge = userSession.AuthenticationMethodRefs.FactorKnowledge()
+		// A user who signed in with an external provider needs a second factor method rather than their password.
+		response.FactorKnowledge = userSession.AuthenticationMethodRefs.FactorKnowledge() || userSession.AuthenticationMethodRefs.FederatedIdentity
 
 		info, err = ctx.Providers.StorageProvider.LoadUserInfo(ctx, userSession.Username)
 
 		has = info.HasTOTP || info.HasWebAuthn || info.HasDuo
+
+		response.RequireSecondFactorSessions = err != nil || middlewares.HasSecondFactorMethodInfo(ctx, info)
 
 		if ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor {
 			if err != nil || has {

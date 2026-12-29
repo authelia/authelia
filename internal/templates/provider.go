@@ -107,6 +107,12 @@ func (p *Provider) GetOpenIDConnectAuthorizeResponseFormPostTemplate() (t *th.Te
 	return p.templates.oidc.formpost
 }
 
+// GetExternalIdentityAuthorizeResponseFragmentTemplate returns a Template used to relay an authorization response which an
+// external identity provider delivered in the fragment, as the browser never sends a fragment itself.
+func (p *Provider) GetExternalIdentityAuthorizeResponseFragmentTemplate() (t *th.Template) {
+	return p.templates.oidc.fragment
+}
+
 func (p *Provider) load() (err error) {
 	var errs []error
 
@@ -128,6 +134,15 @@ func (p *Provider) load() (err error) {
 		errs = append(errs, err)
 	} else if p.templates.oidc.formpost, err = th.
 		New("oidc/AuthorizeResponseFormPost.html").
+		Funcs(FuncMap()).
+		Parse(string(data)); err != nil {
+		errs = append(errs, err)
+	}
+
+	if data, err = embedFS.ReadFile(path.Join("embed", TemplateCategoryOpenIDConnect, TemplateNameOIDCAuthorizeFragment)); err != nil {
+		errs = append(errs, err)
+	} else if p.templates.oidc.fragment, err = th.
+		New("oidc/AuthorizeResponseFragment.html").
 		Funcs(FuncMap()).
 		Parse(string(data)); err != nil {
 		errs = append(errs, err)

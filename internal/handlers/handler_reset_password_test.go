@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing reset password delete body", "unable to parse body: unexpected end of JSON input")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing reset password delete body", "unable to parse body: jsontext: unexpected EOF")
 			},
 		},
 		{
@@ -379,7 +380,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the reset password request body", "unable to parse body: unexpected end of JSON input")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the reset password request body", "unable to parse body: jsontext: unexpected EOF")
 			},
 		},
 		{
@@ -821,7 +822,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to resolve the canonical username of user 'john' to update their password changed date", "lookup failed")
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(2), "failed to resolve the canonical username of user 'john' to update their password changed date", "lookup failed")
 			},
 		},
 		{
@@ -855,7 +856,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.LogEntryN(1), "failed to update user password changed date for user 'john'", "metadata failed")
+				AssertLogEntryMessageAndError(t, mock.LogEntryN(2), "failed to update user password changed date for user 'john'", "metadata failed")
 			},
 		},
 		{
@@ -918,7 +919,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(nil),
 				)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -966,7 +967,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(nil),
 				)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1017,7 +1018,7 @@ func TestResetPasswordPOST(t *testing.T) {
 						Return(nil),
 				)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1027,7 +1028,7 @@ func TestResetPasswordPOST(t *testing.T) {
 				assert.Nil(t, us.PasswordResetUsername)
 				assert.Nil(t, us.Elevations.Admin)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password reset", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password reset", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
 			},
 		},
 		{
@@ -1042,7 +1043,7 @@ func TestResetPasswordPOST(t *testing.T) {
 
 				setTestPasswordResetSuccessExpectations(mock)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1187,7 +1188,7 @@ func TestResetPasswordPOST(t *testing.T) {
 
 				setTestPasswordResetSuccessExpectations(mock)
 			},
-			``,
+			`{"status":"OK"}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -1222,6 +1223,8 @@ func TestResetPasswordPOST(t *testing.T) {
 				tc.setup(t, mock)
 			}
 
+			mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, gomock.Any()).Return(model.UserInfo{}, nil).AnyTimes()
+
 			ResetPasswordPOST(mock.Ctx)
 
 			assert.Equal(t, tc.expectedStatus, mock.Ctx.Response.StatusCode())
@@ -1229,6 +1232,178 @@ func TestResetPasswordPOST(t *testing.T) {
 
 			if tc.expectedf != nil {
 				tc.expectedf(t, mock)
+			}
+		})
+	}
+}
+
+func TestResetPasswordPOSTShouldLogoutTheOtherSessions(t *testing.T) {
+	const (
+		complete   = `{"status":"OK"}`
+		incomplete = `{"status":"OK","code":"password_reset_logout_incomplete","message":"The password has been reset but other sessions may still be signed in."}`
+	)
+
+	testCases := []struct {
+		name          string
+		info          model.UserInfo
+		infoErr       error
+		disableTOTP   bool
+		failSessions  bool
+		withoutOIDC   bool
+		ended         bool
+		revoked       bool
+		expectedCode  int
+		expected      string
+		expectedLevel logrus.Level
+		expectedLog   string
+	}{
+		{
+			name:         "ShouldEndTheOtherSessionsAndRevokeOfflineAccessOfUserWithoutSecondFactor",
+			info:         model.UserInfo{},
+			ended:        true,
+			revoked:      true,
+			expectedCode: fasthttp.StatusOK,
+			expected:     complete,
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsOfUserWithTOTP",
+			info:          model.UserInfo{HasTOTP: true},
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.InfoLevel,
+			expectedLog:   "The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them",
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsOfUserWithWebAuthn",
+			info:          model.UserInfo{HasWebAuthn: true},
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.InfoLevel,
+			expectedLog:   "The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them",
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsOfUserWithDuo",
+			info:          model.UserInfo{HasDuo: true},
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.InfoLevel,
+			expectedLog:   "The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them",
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsOfUserWithSecondFactorWithoutOpenIDConnect",
+			info:          model.UserInfo{HasTOTP: true},
+			withoutOIDC:   true,
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.InfoLevel,
+			expectedLog:   "The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them",
+		},
+		{
+			name:         "ShouldEndTheOtherSessionsWhenTheOnlySecondFactorMethodIsDisabled",
+			info:         model.UserInfo{HasTOTP: true},
+			disableTOTP:  true,
+			ended:        true,
+			revoked:      true,
+			expectedCode: fasthttp.StatusOK,
+			expected:     complete,
+		},
+		{
+			name:          "ShouldKeepTheOtherSessionsWhenTheSecondFactorMethodsCanNotBeLoaded",
+			infoErr:       errors.New("connection refused"),
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.ErrorLevel,
+			expectedLog:   "Error occurred determining if the user has a second factor method after the password reset, their other sessions were not ended",
+		},
+		{
+			name:         "ShouldEndTheOtherSessionsWithoutOpenIDConnect",
+			withoutOIDC:  true,
+			ended:        true,
+			expectedCode: fasthttp.StatusOK,
+			expected:     complete,
+		},
+		{
+			name:          "ShouldWarnWhenTheOtherSessionsCanNotBeDestroyed",
+			failSessions:  true,
+			revoked:       true,
+			expectedCode:  fasthttp.StatusMultiStatus,
+			expected:      incomplete,
+			expectedLevel: logrus.ErrorLevel,
+			expectedLog:   "Some of the other sessions of the user could not be destroyed",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Logger.Logger.SetLevel(logrus.DebugLevel)
+			mock.Ctx.Providers.PasswordPolicy = middlewares.NewPasswordPolicyProvider(schema.PasswordPolicy{})
+			mock.Ctx.Configuration.TOTP.Disable = tc.disableTOTP
+
+			rp := newTestBackChannelLogoutRP(t)
+
+			setupTestOIDCLogoutProvider(t, mock, schema.IdentityProvidersOpenIDConnectClient{ID: "notified", BackChannelLogoutURI: rp.URL})
+
+			provider, err := mock.Ctx.GetSessionProvider()
+			require.NoError(t, err)
+
+			other, user := newTestOtherSession(t, mock, testUsername), newTestOtherSession(t, mock, "fred")
+
+			setTestPasswordResetUsername(t, mock)
+
+			mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+			setTestPasswordResetSuccessExpectations(mock)
+
+			mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(tc.info, tc.infoErr)
+
+			if tc.revoked {
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), testUsername).Return(nil)
+			}
+
+			delivered := 0
+
+			switch {
+			case tc.withoutOIDC:
+				mock.Ctx.Configuration.IdentityProviders.OIDC = nil
+			case tc.ended, tc.failSessions:
+				delivered = 1
+
+				mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), testUsername).Return([]model.OAuth2SessionID{{Issuer: provider.GetIssuer(), PublicID: "other"}}, nil)
+
+				subject, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", testUsername)
+				require.NoError(t, err)
+
+				setupTestBackChannelLogoutStore(mock, provider.GetIssuer(), "other", testBackChannelLogoutParticipant{sid: uuid.Must(uuid.NewRandom()).String(), clientID: "notified", subject: subject.String()})
+			}
+
+			if tc.failSessions {
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: new(int)}
+			}
+
+			ResetPasswordPOST(mock.Ctx)
+
+			oidcBackChannelLogoutDeliveries.Wait()
+
+			assert.Equal(t, tc.expectedCode, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
+			assert.Len(t, rp.Received(), delivered)
+
+			if tc.ended {
+				assert.Equal(t, "", other())
+			} else {
+				assert.Equal(t, testUsername, other())
+			}
+
+			assert.Equal(t, "fred", user())
+
+			if tc.expectedLog != "" {
+				assert.True(t, slices.ContainsFunc(mock.Hook.AllEntries(), func(entry *logrus.Entry) bool {
+					return entry.Level == tc.expectedLevel && entry.Message == tc.expectedLog
+				}))
 			}
 		})
 	}
@@ -1445,7 +1620,7 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 			"ShouldHandleBodyParseError",
 			nil,
 			nil,
-			"unexpected end of JSON input",
+			"jsontext: unexpected EOF",
 		},
 		{
 			"ShouldHandleUserProviderError",

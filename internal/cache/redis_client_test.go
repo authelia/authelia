@@ -7,7 +7,7 @@ package cache
 import (
 	"context"
 	"errors"
-	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -193,14 +193,13 @@ func TestRedis_SessionSave(t *testing.T) {
 	keySession, keyPublic, keyUser := getSessionKey("example.com", "id"), getSessionPublicKey("example.com", "pid"), getSessionUserKey("example.com", "john")
 
 	testCases := []struct {
-		Name        string
-		Username    string
-		Expiration  time.Duration
-		Results     []any
-		PipelineErr error
-		RemoveErr   error
-		Error       string
-		Assert      func(t *testing.T, client *mockRedisCmdable)
+		Name       string
+		Username   string
+		Expiration time.Duration
+		Results    []any
+		RemoveErr  error
+		Error      string
+		Assert     func(t *testing.T, client *mockRedisCmdable)
 	}{
 		{
 			"ShouldSaveTheSessionThenIndexIt",
@@ -208,18 +207,23 @@ func TestRedis_SessionSave(t *testing.T) {
 			time.Hour,
 			nil,
 			nil,
-			nil,
 			"",
 			func(t *testing.T, client *mockRedisCmdable) {
-				require.Len(t, client.evals, 1)
+				require.Len(t, client.evals, 3)
 
 				assert.Equal(t, mockRedisEval{script: redisSessionSave, keys: []string{keySession}, args: []any{[]byte("data"), int64(3600000), "pid", "john", "0", []byte(nil), "0"}}, client.evals[0])
-				assert.Equal(t, []mockRedisSet{{key: keyPublic, value: "id", expiration: time.Hour}}, client.sets)
+				assert.Equal(t, mockRedisEval{script: redisSessionIndexPublicID, keys: []string{keyPublic}, args: []any{"id", int64(3600000)}}, client.evals[1])
+				assert.Equal(t, redisSessionIndexUsername, client.evals[2].script)
+				assert.Equal(t, []string{keyUser}, client.evals[2].keys)
+				require.Len(t, client.evals[2].args, 2)
+				assert.Equal(t, "id", client.evals[2].args[0])
 
-				require.Len(t, client.added[keyUser], 1)
-				assert.Equal(t, "id", client.added[keyUser][0].Member)
-				assert.InDelta(t, float64(time.Now().Add(time.Hour).Unix()), client.added[keyUser][0].Score, 2)
+				score, err := strconv.ParseInt(client.evals[2].args[1].(string), 10, 64)
+				require.NoError(t, err)
+				assert.InDelta(t, time.Now().Add(time.Hour).Unix(), score, 2)
 
+				assert.Empty(t, client.sets)
+				assert.Empty(t, client.added)
 				assert.Empty(t, client.removed)
 			},
 		},
@@ -229,12 +233,12 @@ func TestRedis_SessionSave(t *testing.T) {
 			time.Hour,
 			nil,
 			nil,
-			nil,
 			"",
 			func(t *testing.T, client *mockRedisCmdable) {
+				require.Len(t, client.evals, 2)
+
 				assert.Equal(t, []any{[]byte("data"), int64(3600000), "pid", "", "0", []byte(nil), "0"}, client.evals[0].args)
-				assert.Len(t, client.sets, 1)
-				assert.Empty(t, client.added)
+				assert.Equal(t, redisSessionIndexPublicID, client.evals[1].script)
 			},
 		},
 		{
@@ -243,12 +247,13 @@ func TestRedis_SessionSave(t *testing.T) {
 			0,
 			nil,
 			nil,
-			nil,
 			"",
 			func(t *testing.T, client *mockRedisCmdable) {
+				require.Len(t, client.evals, 3)
+
 				assert.Equal(t, int64(0), client.evals[0].args[1])
-				assert.Equal(t, time.Duration(0), client.sets[0].expiration)
-				assert.True(t, math.IsInf(client.added[keyUser][0].Score, 1))
+				assert.Equal(t, []any{"id", int64(0)}, client.evals[1].args)
+				assert.Equal(t, []any{"id", "+inf"}, client.evals[2].args)
 			},
 		},
 		{
@@ -257,12 +262,11 @@ func TestRedis_SessionSave(t *testing.T) {
 			time.Hour,
 			[]any{[]any{int64(1), "oldpid", "jane"}},
 			nil,
-			nil,
 			"",
 			func(t *testing.T, client *mockRedisCmdable) {
-				require.Len(t, client.evals, 2)
+				require.Len(t, client.evals, 4)
 
-				assert.Equal(t, mockRedisEval{script: redisDeleteIfEqual, keys: []string{getSessionPublicKey("example.com", "oldpid")}, args: []any{"id"}}, client.evals[1])
+				assert.Equal(t, mockRedisEval{script: redisDeleteIfEqual, keys: []string{getSessionPublicKey("example.com", "oldpid")}, args: []any{"id"}}, client.evals[3])
 				assert.Equal(t, map[string][]any{getSessionUserKey("example.com", "jane"): {"id"}}, client.removed)
 			},
 		},
@@ -272,10 +276,22 @@ func TestRedis_SessionSave(t *testing.T) {
 			time.Hour,
 			[]any{[]any{int64(1), "pid", "john"}},
 			nil,
+			"",
+			func(t *testing.T, client *mockRedisCmdable) {
+				assert.Len(t, client.evals, 3)
+				assert.Empty(t, client.removed)
+			},
+		},
+		{
+			"ShouldNotOverwriteTheIndexesWhenTheyWereNotUpdated",
+			"john",
+			time.Hour,
+			[]any{[]any{int64(1), "pid", "john"}, int64(0), int64(0)},
 			nil,
 			"",
 			func(t *testing.T, client *mockRedisCmdable) {
-				assert.Len(t, client.evals, 1)
+				assert.Len(t, client.evals, 3)
+				assert.Empty(t, client.sets)
 				assert.Empty(t, client.removed)
 			},
 		},
@@ -285,12 +301,9 @@ func TestRedis_SessionSave(t *testing.T) {
 			time.Hour,
 			[]any{[]any{int64(0)}},
 			nil,
-			nil,
 			session.ErrSessionSuperseded.Error(),
 			func(t *testing.T, client *mockRedisCmdable) {
 				assert.Len(t, client.evals, 1)
-				assert.Empty(t, client.sets)
-				assert.Empty(t, client.added)
 			},
 		},
 		{
@@ -299,28 +312,38 @@ func TestRedis_SessionSave(t *testing.T) {
 			time.Hour,
 			[]any{errors.New("connection refused")},
 			nil,
-			nil,
 			"connection refused",
 			func(t *testing.T, client *mockRedisCmdable) {
-				assert.Empty(t, client.sets)
+				assert.Len(t, client.evals, 1)
 			},
 		},
 		{
-			"ShouldReturnErrorWhenIndexingFails",
+			"ShouldReturnErrorWhenIndexingThePublicIDFails",
 			"john",
 			time.Hour,
+			[]any{[]any{int64(1), "pid", "john"}, errors.New("connection refused")},
 			nil,
-			errors.New("connection refused"),
+			"error updating the session public id index: connection refused",
+			func(t *testing.T, client *mockRedisCmdable) {
+				assert.Len(t, client.evals, 2)
+			},
+		},
+		{
+			"ShouldReturnErrorWhenIndexingTheUsernameFails",
+			"john",
+			time.Hour,
+			[]any{[]any{int64(1), "pid", "john"}, int64(1), errors.New("connection refused")},
 			nil,
-			"error updating the session indexes: connection refused",
-			nil,
+			"error updating the session username index: connection refused",
+			func(t *testing.T, client *mockRedisCmdable) {
+				assert.Len(t, client.evals, 3)
+			},
 		},
 		{
 			"ShouldReturnErrorWhenRetiringThePreviousPublicIDFails",
 			"john",
 			time.Hour,
-			[]any{[]any{int64(1), "oldpid", "john"}, errors.New("connection refused")},
-			nil,
+			[]any{[]any{int64(1), "oldpid", "john"}, int64(1), int64(1), errors.New("connection refused")},
 			nil,
 			"error removing the session public id index: connection refused",
 			nil,
@@ -330,7 +353,6 @@ func TestRedis_SessionSave(t *testing.T) {
 			"john",
 			time.Hour,
 			[]any{[]any{int64(1), "pid", "jane"}},
-			nil,
 			errors.New("connection refused"),
 			"error removing the session from the username index: connection refused",
 			nil,
@@ -345,7 +367,7 @@ func TestRedis_SessionSave(t *testing.T) {
 			}
 
 			t.Run(name, func(t *testing.T) {
-				client := &mockRedisCmdable{evalResults: append([]any(nil), tc.Results...), pipelineErr: tc.PipelineErr, removeErr: tc.RemoveErr}
+				client := &mockRedisCmdable{evalResults: append([]any(nil), tc.Results...), pipelineErr: errors.New("should not be called"), removeErr: tc.RemoveErr}
 				provider := NewRedis(client, "standalone")
 
 				var err error
@@ -393,14 +415,14 @@ func TestRedis_SessionSaveDataShouldPassThePreviousDataToTheScript(t *testing.T)
 
 	require.NoError(t, provider.SessionSaveData(t.Context(), "example.com", "id", "pid", "john", time.Hour, []byte("previous"), []byte("data")))
 
-	require.Len(t, client.evals, 1)
+	require.Len(t, client.evals, 3)
 	assert.Equal(t, mockRedisEval{script: redisSessionSave, keys: []string{keySession}, args: []any{[]byte("data"), int64(3600000), "pid", "john", "1", []byte("previous"), "1"}}, client.evals[0])
 
 	client = &mockRedisCmdable{evalResults: []any{[]any{int64(0)}}}
 	provider = NewRedis(client, "standalone")
 
 	assert.ErrorIs(t, provider.SessionSaveData(t.Context(), "example.com", "id", "pid", "john", time.Hour, []byte("stale"), []byte("data")), session.ErrSessionSuperseded)
-	assert.Empty(t, client.sets)
+	assert.Len(t, client.evals, 1)
 }
 
 func TestRedis_SessionSaveShouldReturnSupersededWhenTheScriptDiscardsTheSave(t *testing.T) {

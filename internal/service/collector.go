@@ -5,10 +5,15 @@
 package service
 
 import (
+	"context"
 	"sync"
 	"time"
 
 	"github.com/sirupsen/logrus"
+
+	"github.com/authelia/authelia/v4/internal/clock"
+	"github.com/authelia/authelia/v4/internal/oidc"
+	"github.com/authelia/authelia/v4/internal/session"
 )
 
 // ProvisionSessionCollector provisions the service which periodically collects expired sessions from the session
@@ -27,6 +32,99 @@ func ProvisionSessionCollector(ctx Context) (service Provider, err error) {
 	}
 
 	return collector, nil
+}
+
+// ProvisionOAuth2SessionIDCollector provisions the service which periodically collects OpenID Connect session id
+// mappings whose session no longer exists. No service is provisioned when there is no session repository or storage
+// provider.
+func ProvisionOAuth2SessionIDCollector(ctx Context) (service Provider, err error) {
+	providers := ctx.GetProviders()
+
+	repository := providers.SessionRepository
+	store := providers.StorageProvider
+
+	if repository == nil || store == nil || ctx.GetConfiguration().IdentityProviders.OIDC == nil {
+		return nil, nil
+	}
+
+	collector := NewCollector("oauth2_session_id", oidc.NewSessionIDCollector(ctx.GetConfiguration().IdentityProviders.OIDC, store, sessionIDLookup{repository: repository}, clock.New(), oidc.SessionIDCollectionConfirm), ctx)
+
+	if collector == nil {
+		return nil, nil
+	}
+
+	return collector, nil
+}
+
+// ProvisionOAuth2MissingUserCollector provisions the service which periodically ends what was issued to users who were
+// disabled in or removed from the authentication backend. No service is provisioned when the user details are never
+// refreshed from the authentication backend.
+func ProvisionOAuth2MissingUserCollector(ctx Context) (service Provider, err error) {
+	config, providers := ctx.GetConfiguration(), ctx.GetProviders()
+
+	if config.IdentityProviders.OIDC == nil || config.AuthenticationBackend.RefreshInterval.Never() {
+		return nil, nil
+	}
+
+	if providers.StorageProvider == nil || providers.UserProvider == nil || providers.Session == nil {
+		return nil, nil
+	}
+
+	collector := NewCollector("oauth2_missing_user", oidc.NewMissingUserCollector(config.IdentityProviders.OIDC, providers.StorageProvider, providers.UserProvider, providers.Session, clock.New()), ctx)
+
+	if collector == nil {
+		return nil, nil
+	}
+
+	return collector, nil
+}
+
+// ProvisionOAuth2SessionLogoutTaskCollector provisions the service which periodically processes the follow up work of the
+// OpenID Connect sessions which have ended. No service is provisioned when there is no storage provider.
+func ProvisionOAuth2SessionLogoutTaskCollector(ctx Context) (service Provider, err error) {
+	providers := ctx.GetProviders()
+
+	store := providers.StorageProvider
+
+	if store == nil || ctx.GetConfiguration().IdentityProviders.OIDC == nil {
+		return nil, nil
+	}
+
+	var deliverer oidc.LogoutTokenDeliverer
+
+	if providers.OpenIDConnect != nil {
+		deliverer = oidc.NewBackChannelLogoutDeliverer(providers.OpenIDConnect, oidc.DetachedContextProviders{
+			Clock:    providers.Clock,
+			Random:   providers.Random,
+			Config:   ctx.GetConfiguration(),
+			Storage:  store,
+			Users:    providers.UserProvider,
+			Resolver: providers.UserAttributeResolver,
+		})
+	}
+
+	collector := NewCollector("oauth2_session_logout_task", oidc.NewLogoutTaskCollector(store, clock.New(), deliverer), ctx)
+
+	if collector == nil {
+		return nil, nil
+	}
+
+	return collector, nil
+}
+
+type sessionIDLookup struct {
+	repository session.Repository
+}
+
+// GetByPublicID implements the oidc.SessionIDLookup interface. A record without any data, such as a session whose move
+// to a new id is still in progress, is found, as the session may not be treated as absent.
+func (l sessionIDLookup) GetByPublicID(ctx context.Context, issuer, pid string) (found bool, err error) {
+	record, err := l.repository.GetByPublicID(ctx, issuer, pid)
+	if err != nil {
+		return false, err
+	}
+
+	return record != nil, nil
 }
 
 // NewCollector creates a new Collector with the appropriate logger etc. A nil Collector is returned when the

@@ -38,6 +38,44 @@ func TestUserSessionElevationGET(t *testing.T) {
 		expectedf      func(t *testing.T, mock *mocks.MockAutheliaCtx)
 	}{
 		{
+			"ShouldHandleOneFactorFederatedIdentity",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.Username = testUsername
+				us.AuthenticationMethodRefs.FederatedIdentity = true
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+			},
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":true,"factor_knowledge":true,"elevated":false,"expires":0}}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
+			"ShouldNotRequireADisabledSecondFactorMethodToEndSessions",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Configuration.TOTP.Disable = true
+
+				us, err := mock.Ctx.GetSession()
+
+				require.NoError(t, err)
+
+				us.Username = testUsername
+				us.AuthenticationMethodRefs.UsernameAndPassword = true
+
+				require.NoError(t, mock.Ctx.SaveSession(&us))
+
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, testUsername).Return(model.UserInfo{HasTOTP: true}, nil)
+			},
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
+			fasthttp.StatusOK,
+			nil,
+		},
+		{
 			"ShouldHandleOneFactor",
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -57,7 +95,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 					HasDuo:      true,
 				}, nil)
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":true,"factor_knowledge":true,"elevated":false,"expires":0}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -83,7 +121,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 					HasDuo:      true,
 				}, nil)
 			},
-			`{"status":"OK","data":{"require_second_factor":true,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
+			`{"status":"OK","data":{"require_second_factor":true,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":true,"factor_knowledge":true,"elevated":false,"expires":0}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -109,7 +147,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 					HasDuo:      false,
 				}, nil)
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":true,"elevated":false,"expires":0}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -135,7 +173,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 					HasDuo:      true,
 				}, nil)
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":true,"factor_knowledge":true,"elevated":false,"expires":0}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":true,"require_second_factor_sessions":true,"factor_knowledge":true,"elevated":false,"expires":0}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -152,7 +190,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -171,7 +209,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":true,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":true,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -215,7 +253,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":true,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":true,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -237,7 +275,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -259,7 +297,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":false,"elevated":false,"expires":0}}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -291,7 +329,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":false,"elevated":true,"expires":600}}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -323,7 +361,7 @@ func TestUserSessionElevationGET(t *testing.T) {
 
 				require.NoError(t, mock.Ctx.SaveSession(&us))
 			},
-			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"factor_knowledge":false,"elevated":false,"expires":-60}}`,
+			`{"status":"OK","data":{"require_second_factor":false,"skip_second_factor":false,"can_skip_second_factor":false,"require_second_factor_sessions":false,"factor_knowledge":false,"elevated":false,"expires":-60}}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				us, err := mock.Ctx.GetSession()
@@ -871,7 +909,7 @@ func TestUserSessionElevationPUT(t *testing.T) {
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			fasthttp.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john': error parsing the request body", "unable to parse body: invalid character 'A' looking for beginning of value")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating user session elevation One-Time Code challenge for user 'john': error parsing the request body", "unable to parse body: jsontext: invalid character 'A' at start of value within \"/otc\" after offset 7")
 			},
 		},
 		{

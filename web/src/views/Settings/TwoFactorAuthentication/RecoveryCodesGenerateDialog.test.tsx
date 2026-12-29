@@ -201,7 +201,7 @@ describe("confirmation", () => {
         fireEvent.change(getConfirmInput(), { target: { value: "AAAA-BBBB-CCCC" } });
         fireEvent.click(getDone());
 
-        expect(setClosed).toHaveBeenCalledTimes(1);
+        expect(setClosed).toHaveBeenCalledExactlyOnceWith(true);
         expect(getConfirmInput()).toHaveValue("");
         expect(getDone()).toBeDisabled();
     });
@@ -214,7 +214,7 @@ describe("confirmation", () => {
 
         fireEvent.click(getDone());
 
-        expect(setClosed).toHaveBeenCalledTimes(1);
+        expect(setClosed).toHaveBeenCalledExactlyOnceWith(false);
     });
 });
 

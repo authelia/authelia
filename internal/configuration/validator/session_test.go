@@ -173,8 +173,9 @@ func TestShouldSetDefaultSessionDomainsValues(t *testing.T) {
 								Name: "authelia_session", SameSite: "lax", Expiration: time.Hour,
 								Inactivity: time.Minute, RememberMe: time.Hour * 2, AnonymousExpiration: time.Minute * 10,
 							},
-							Domain: exampleDotCom,
-							Legacy: true,
+							Domain:        exampleDotCom,
+							ClearSiteData: schema.DefaultSessionCookieClearSiteData,
+							Legacy:        true,
 						},
 					},
 				},
@@ -217,8 +218,9 @@ func TestShouldSetDefaultSessionDomainsValues(t *testing.T) {
 								Name: "authelia_session", SameSite: schema.DefaultSessionConfiguration.SameSite,
 								Expiration: time.Hour, Inactivity: time.Minute, RememberMe: time.Hour * 2, AnonymousExpiration: time.Minute * 10,
 							},
-							Domain:      exampleDotCom,
-							AutheliaURL: &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
+							Domain:        exampleDotCom,
+							ClearSiteData: schema.DefaultSessionCookieClearSiteData,
+							AutheliaURL:   &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
 						},
 					},
 				},
@@ -262,8 +264,9 @@ func TestShouldSetDefaultSessionDomainsValues(t *testing.T) {
 								Name: "authelia_session", SameSite: "lax",
 								Expiration: time.Hour, Inactivity: time.Minute, RememberMe: time.Hour * 2, AnonymousExpiration: time.Minute * 10,
 							},
-							Domain:      exampleDotCom,
-							AutheliaURL: &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
+							Domain:        exampleDotCom,
+							ClearSiteData: schema.DefaultSessionCookieClearSiteData,
+							AutheliaURL:   &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
 						},
 					},
 				},
@@ -312,8 +315,9 @@ func TestShouldSetDefaultSessionDomainsValues(t *testing.T) {
 								Expiration: time.Hour, Inactivity: time.Minute, RememberMe: schema.RememberMeDisabled, DisableRememberMe: true,
 								AnonymousExpiration: time.Minute * 3,
 							},
-							Domain:      exampleDotCom,
-							AutheliaURL: &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
+							Domain:        exampleDotCom,
+							ClearSiteData: schema.DefaultSessionCookieClearSiteData,
+							AutheliaURL:   &url.URL{Scheme: schemeHTTPS, Host: authdot + exampleDotCom},
 						},
 						{
 							SessionCookieCommon: schema.SessionCookieCommon{
@@ -321,8 +325,9 @@ func TestShouldSetDefaultSessionDomainsValues(t *testing.T) {
 								Expiration: time.Hour, Inactivity: time.Minute, RememberMe: schema.RememberMeDisabled, DisableRememberMe: true,
 								AnonymousExpiration: time.Minute * 20,
 							},
-							Domain:      "example2.com",
-							AutheliaURL: &url.URL{Scheme: schemeHTTPS, Host: "auth.example2.com"},
+							Domain:        "example2.com",
+							ClearSiteData: schema.DefaultSessionCookieClearSiteData,
+							AutheliaURL:   &url.URL{Scheme: schemeHTTPS, Host: "auth.example2.com"},
 						},
 					},
 				},
@@ -879,6 +884,45 @@ func TestShouldNotAllowLegacyAndModernCookiesConfig(t *testing.T) {
 	require.Len(t, validator.Errors(), 1)
 
 	assert.EqualError(t, validator.Errors()[0], "session: option 'domain' and option 'cookies' can't be specified at the same time")
+}
+
+func TestValidateSessionClearSiteData(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []string
+		expected []string
+		errs     []string
+	}{
+		{"ShouldSetDefaultWhenAbsent", nil, []string{"cache"}, nil},
+		{"ShouldNotSetDefaultWhenEmpty", []string{}, []string{}, nil},
+		{"ShouldAllowEveryValue", []string{"cache", "cookies", "storage"}, []string{"cache", "cookies", "storage"}, nil},
+		{
+			"ShouldRaiseErrorWhenInvalid",
+			[]string{"cache", "executionContexts", "*"},
+			[]string{"cache", "executionContexts", "*"},
+			[]string{"session: domain config #1 (domain 'example.com'): option 'clear_site_data' must only have the values 'cache', 'cookies', and 'storage' but the values 'executionContexts' and '*' are present"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+			config := newDefaultSessionConfig()
+
+			config.Session.Cookies[0].ClearSiteData = tc.have
+
+			ValidateSession(&config, validator)
+
+			assert.Len(t, validator.Warnings(), 0)
+			require.Len(t, validator.Errors(), len(tc.errs))
+
+			for i, err := range tc.errs {
+				assert.EqualError(t, validator.Errors()[i], err)
+			}
+
+			assert.Equal(t, tc.expected, config.Session.Cookies[0].ClearSiteData)
+		})
+	}
 }
 
 func newDefaultSessionConfig() schema.Configuration {

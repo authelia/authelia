@@ -45,6 +45,8 @@ func OAuth2DeviceAuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.Respons
 		return
 	}
 
+	r.Body = http.MaxBytesReader(rw, r.Body, oauth2RequestBodyMaxBytes)
+
 	if requester, err = ctx.Providers.OpenIDConnect.NewRFC862DeviceAuthorizeRequest(ctx, r); err != nil {
 		ctx.GetLogger().
 			WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
@@ -59,7 +61,15 @@ func OAuth2DeviceAuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.Respons
 
 	log.Debug("Device Authorization Request is processing the Device Authorization Flow")
 
-	if response, err = ctx.Providers.OpenIDConnect.NewRFC862DeviceAuthorizeResponse(ctx, requester, oidc.NewSessionWithRequestedAt(ctx.GetClock().Now())); err != nil {
+	if len(requester.GetRequestForm().Encode()) > oauth2RequestFormMaxBytes {
+		log.WithError(oauthelia2.ErrorToDebugRFC6749Error(oidc.ErrRequestFormTooLarge)).Error("Device Authorization Request could not be processed during the Device Authorization Flow")
+
+		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, nil, oidc.ErrRequestFormTooLarge)
+
+		return
+	}
+
+	if response, err = ctx.Providers.OpenIDConnect.NewRFC862DeviceAuthorizeResponse(ctx, requester, oidc.NewSessionWithClientAndRequestedAt(requester.GetClient(), ctx.GetClock().Now())); err != nil {
 		log.WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).Error("Device Authorization Request had an error while trying to create a response during the Device Authorization Flow")
 
 		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, nil, err)
@@ -235,7 +245,15 @@ func OAuth2DeviceAuthorizationPUT(ctx *middlewares.AutheliaCtx, rw http.Response
 		return
 	}
 
-	session := oidc.NewSessionWithRequester(ctx, issuer, ctx.Providers.OpenIDConnect.Issuer.GetKeyID(ctx, client.GetIDTokenSignedResponseKeyID(), client.GetIDTokenSignedResponseAlg()), details.Username, userSession.AuthenticationMethodRefs.MarshalRFC8176(), extra, userSession.LastAuthenticatedTime(), consent, requester, requests)
+	var sid string
+
+	if sid, err = oidcSessionID(ctx, client, requester, &userSession); err != nil {
+		oidcSessionIDDeviceError(ctx, rw, requester, log, err, "obtain the session identifier", "Could not obtain the session identifier.")
+
+		return
+	}
+
+	session := oidc.NewSessionWithRequester(ctx, issuer, ctx.Providers.OpenIDConnect.Issuer.GetKeyID(ctx, client.GetIDTokenSignedResponseKeyID(), client.GetIDTokenSignedResponseAlg()), details.Username, sid, userSession.AuthenticationMethodRefs.MarshalRFC8176(), extra, userSession.LastAuthenticatedTime(), consent, requester, requests)
 
 	session.AuthenticationLevel = userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA)
 	session.AuthorizationIP = ctx.RemoteIP()
@@ -245,9 +263,27 @@ func OAuth2DeviceAuthorizationPUT(ctx *middlewares.AutheliaCtx, rw http.Response
 		session.Claims.Audience = append([]string{client.GetID()}, oauthelia2.JoinGrantedAudienceAndResource(requester.GetGrantedAudience(), requester.GetGrantedResource())...)
 	}
 
+	if err = oidcSessionIDConfirm(ctx, sid, &userSession); err != nil {
+		oidcSessionIDDeviceError(ctx, rw, requester, log, err, "confirm the user session", "Could not confirm the user session.")
+
+		return
+	}
+
 	requester.SetStatus(oauthelia2.DeviceAuthorizeStatusApproved)
 
 	if responder, handled = handleOAuth2DeviceAuthorizationGrant(ctx, rw, log, requester, session, consent); handled {
+		return
+	}
+
+	if err = oidcSessionIDConfirm(ctx, sid, &userSession); err != nil {
+		if errDeactivate := ctx.Providers.StorageProvider.DeactivateOAuth2DeviceCodeSession(ctx, requester.GetDeviceCodeSignature()); errDeactivate != nil {
+			log.
+				WithError(errDeactivate).
+				Error("Device Authorization Request had an error while deactivating the device code during the User Authorization Flow")
+		}
+
+		oidcSessionIDDeviceError(ctx, rw, requester, log, err, "confirm the user session", "Could not confirm the user session.")
+
 		return
 	}
 

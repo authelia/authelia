@@ -25,7 +25,7 @@ import (
 // Authelia URL, falling back to the cookie domain, which scopes every record this strategy stores. The session cookie
 // is host only and always strict, and the configured same site value is applied to the authz cookie which is scoped to
 // the cookie domain.
-func NewStrategy(config schema.SessionCookie, clock clock.Provider, codec Codec, storage Repository) (provider Strategy) {
+func NewStrategy(config schema.SessionCookie, clock clock.Provider, codec Codec, storage Repository, opts ...StrategyOption) (provider Strategy) {
 	sameSite := newSameSite(config.SameSite)
 
 	value := config.Domain
@@ -52,6 +52,10 @@ func NewStrategy(config schema.SessionCookie, clock clock.Provider, codec Codec,
 
 	p.authz = &DefaultAuthzStrategy{base: p}
 
+	for _, opt := range opts {
+		opt(p)
+	}
+
 	return p
 }
 
@@ -70,6 +74,8 @@ type DefaultStrategy struct {
 
 	bindingName string
 
+	userAgentState bool
+
 	authz *DefaultAuthzStrategy
 
 	clock clock.Provider
@@ -81,6 +87,11 @@ type DefaultStrategy struct {
 // GetConfig returns the session cookie configuration of this strategy.
 func (p *DefaultStrategy) GetConfig() (config schema.SessionCookie) {
 	return p.config
+}
+
+// GetIssuer implements the Strategy interface.
+func (p *DefaultStrategy) GetIssuer() (issuer string) {
+	return p.issuer
 }
 
 // New returns a session for the given username bound to this strategies cookie domain. Giving a session a username at
@@ -114,6 +125,10 @@ func (p *DefaultStrategy) NewDefault() (userSession UserSession) {
 //   - An anonymous session has the authz cookie of the request discarded. The cookie is kept when it's linked to
 //     another session or to a session which was moved to a new identifier, as another request may have already
 //     replaced the cookies this request was made with.
+//   - A user agent state cookie which doesn't match the session is replaced, and one which is missing is issued. The
+//     cookie is kept when the session was moved to a new identifier, and nothing is replaced or issued when the request
+//     has no session cookie and the user agent doesn't indicate it's a first-party request, i.e. one it would have sent
+//     the strict session cookie with.
 func (p *DefaultStrategy) Get(ctx Context) (session *UserSession, err error) {
 	if ctx.IsAuthzEndpointRequest() {
 		userSession := p.NewDefault()
@@ -121,9 +136,30 @@ func (p *DefaultStrategy) Get(ctx Context) (session *UserSession, err error) {
 		return &userSession, nil
 	}
 
-	_, session, err = p.get(ctx, true)
+	var id string
 
-	return session, err
+	if id, session, err = p.get(ctx, true); err != nil {
+		return session, err
+	}
+
+	p.healUserAgentState(ctx, id, session)
+
+	return session, nil
+}
+
+// Exists implements the Strategy interface.
+func (p *DefaultStrategy) Exists(ctx Context, pid string) (exists bool, err error) {
+	if len(pid) == 0 {
+		return false, nil
+	}
+
+	var record Record
+
+	if record, err = p.repository.GetByPublicID(ctx, p.issuer, pid); err != nil {
+		return false, fmt.Errorf("%w: %w", ErrRepositoryGet, err)
+	}
+
+	return record != nil, nil
 }
 
 // Save persists the session and issues its cookies.
@@ -249,6 +285,7 @@ func (p *DefaultStrategy) persist(ctx Context, id []byte, existing bool, session
 
 	ctx.SetCookie(p.newCookie(id, expires))
 	ctx.SetCookie(p.newCSRFCookie(session.CSRF, expires))
+	p.issueUserAgentState(ctx, session)
 
 	switch {
 	case len(authz) != 0:
@@ -301,6 +338,8 @@ func (p *DefaultStrategy) Regenerate(ctx Context) (err error) {
 	if len(session.CSRF) != 0 {
 		ctx.SetCookie(p.newCSRFCookie(session.CSRF, expires))
 	}
+
+	p.issueUserAgentState(ctx, session)
 
 	switch {
 	case len(authz) != 0:
@@ -404,6 +443,7 @@ func (p *DefaultStrategy) Destroy(ctx Context) (err error) {
 	p.setCached(ctx, p.cacheKeyAuthz(), nil)
 
 	p.clearCookies(ctx)
+	p.issueUserAgentState(ctx, nil)
 
 	return nil
 }
@@ -564,6 +604,7 @@ func (p *DefaultStrategy) discard(ctx Context, session *UserSession) (err error)
 	p.setCached(ctx, p.cacheKeyAuthz(), nil)
 
 	p.clearCookies(ctx)
+	p.issueUserAgentState(ctx, nil)
 
 	return nil
 }
@@ -666,6 +707,7 @@ func (p *DefaultStrategy) replaceUnanchored(ctx Context, id string, session *Use
 	}
 
 	p.clearCookies(ctx)
+	p.issueUserAgentState(ctx, nil)
 
 	userSession := p.NewDefault()
 

@@ -5,33 +5,33 @@
 package identity
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
-	"github.com/authelia/authelia/v4/internal/random"
 )
 
 func TestDiscordProviderAuthorizationRequest(t *testing.T) {
-	provider := newDiscordProvider(&schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "discord", Name: "Discord", ClientID: "123", ClientSecret: "secret",
+	provider, err := newDiscordProvider("discord", &schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+		Name: "Discord", ClientID: "123", ClientSecret: "secret",
 		Scopes: []string{"identify", "email"}, TokenEndpointAuthMethod: "client_secret_basic",
-	}, newProviderClient(nil))
-
-	request, err := provider.AuthorizationRequest(context.Background(), &random.Cryptographical{}, AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/api/identity/discord/callback"})
+	}, providerOptions{})
 	require.NoError(t, err)
 
-	assert.Len(t, request.State, 43)
-	assert.Empty(t, request.Nonce, "Discord issues no ID Token, so there is no nonce to bind it to")
-	assert.Len(t, request.CodeVerifier, 43)
+	request, err := provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/api/identity/discord/callback"})
+	require.NoError(t, err)
+
+	state := testRequestState(t, request)
+
+	assert.Len(t, state.State, 43)
+	assert.Empty(t, state.Nonce, "Discord issues no ID Token, so there is no nonce to bind it to")
+	assert.Len(t, state.CodeVerifier, 43)
 
 	uri, err := url.Parse(request.URL)
 	require.NoError(t, err)
@@ -46,7 +46,7 @@ func TestDiscordProviderAuthorizationRequest(t *testing.T) {
 	assert.Equal(t, "123", query.Get("client_id"))
 	assert.Equal(t, "identify email", query.Get("scope"))
 	assert.Equal(t, "https://auth.example.com/api/identity/discord/callback", query.Get("redirect_uri"))
-	assert.Equal(t, request.State, query.Get("state"))
+	assert.Equal(t, state.State, query.Get("state"))
 	assert.Equal(t, "S256", query.Get("code_challenge_method"))
 	assert.NotEmpty(t, query.Get("code_challenge"))
 	assert.False(t, query.Has("nonce"))
@@ -145,13 +145,13 @@ func TestDiscordProviderComplete(t *testing.T) {
 				_ = json.NewEncoder(rw).Encode(tc.User)
 			})
 
-			server := httptest.NewServer(mux)
+			server := httptest.NewTLSServer(mux)
 
 			defer server.Close()
 
-			provider := newTestDiscordProvider(server.URL, tc.Method)
+			provider := newTestDiscordProvider(t, server, tc.Method)
 
-			claims, err := provider.Complete(context.Background(), CompletionRequest{Code: "the-code", CodeVerifier: "the-verifier", RedirectURI: "https://auth.example.com/cb", Now: time.Now()})
+			claims, err := provider.Complete(t.Context(), newTestCompletionRequest(t, discordIssuer, "123"))
 
 			if tc.Error != "" {
 				assert.Nil(t, claims)
@@ -170,7 +170,7 @@ func TestDiscordProviderComplete(t *testing.T) {
 }
 
 func TestDiscordProviderCompleteShouldRaiseErrorOnTokenError(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/oauth2/token" {
 			t.Errorf("the user endpoint must not be requested when the token exchange fails, got %s", r.URL.Path)
 		}
@@ -183,12 +183,12 @@ func TestDiscordProviderCompleteShouldRaiseErrorOnTokenError(t *testing.T) {
 
 	defer server.Close()
 
-	provider := newTestDiscordProvider(server.URL, "client_secret_basic")
+	provider := newTestDiscordProvider(t, server, "client_secret_basic")
 
-	claims, err := provider.Complete(context.Background(), CompletionRequest{Code: "the-code", CodeVerifier: "the-verifier", RedirectURI: "https://auth.example.com/cb"})
+	claims, err := provider.Complete(t.Context(), newTestCompletionRequest(t, discordIssuer, "123"))
 
 	assert.Nil(t, claims)
-	require.EqualError(t, err, "error exchanging the authorization code: the token endpoint returned an error response with status code 400: error 'invalid_grant'")
+	require.EqualError(t, err, "error completing the authorization: the token endpoint returned an error response with status code 400: error 'invalid_grant'")
 }
 
 func TestDiscordProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testing.T) {
@@ -205,7 +205,7 @@ func TestDiscordProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testi
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 				rw.Header().Set("Content-Type", "application/json")
 
 				if r.URL.Path == "/api/oauth2/token" {
@@ -219,9 +219,9 @@ func TestDiscordProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testi
 
 			defer server.Close()
 
-			provider := newClaimsMappedProvider(newTestDiscordProvider(server.URL, "client_secret_basic"), map[string]string{"amr": `claims.discord.mfa_enabled == true ? amr + ["mfa"] : amr`})
+			provider := newClaimsMappedProvider(newTestDiscordProvider(t, server, "client_secret_basic"), map[string]string{"amr": `claims.discord.mfa_enabled == true ? amr + ["mfa"] : amr`})
 
-			claims, err := provider.Complete(context.Background(), CompletionRequest{Code: "the-code", CodeVerifier: "the-verifier", RedirectURI: "https://auth.example.com/cb", Now: time.Now()})
+			claims, err := provider.Complete(t.Context(), newTestCompletionRequest(t, discordIssuer, "123"))
 			require.NoError(t, err)
 
 			assert.Equal(t, tc.expected, provider.AuthenticationMethodsReference(claims.AuthenticationMethodsReference))
@@ -230,14 +230,24 @@ func TestDiscordProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testi
 	}
 }
 
-func newTestDiscordProvider(base, method string) *DiscordProvider {
-	provider := newDiscordProvider(&schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "discord", Name: "Discord", ClientID: "123", ClientSecret: "secret",
+func newTestDiscordProvider(t *testing.T, server *httptest.Server, method string) *DiscordProvider {
+	t.Helper()
+
+	config := &schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+		Name: "Discord", ClientID: "123", ClientSecret: "secret",
 		Scopes: []string{"identify", "email"}, TokenEndpointAuthMethod: method,
-	}, newProviderClient(nil))
+	}
+
+	options, base := providerOptions{caCertPool: newTestCertPool(server)}, server.URL
+
+	provider, err := newDiscordProvider("discord", config, options)
+	require.NoError(t, err)
 
 	provider.client.RetryMax = 0
-	provider.tokenEndpoint = base + "/api/oauth2/token"
+
+	provider.rp, err = newOAuth2RelyingParty("discord", config, discordIssuer, discordAuthorizationEndpoint, base+"/api/oauth2/token", options)
+	require.NoError(t, err)
+
 	provider.userEndpoint = base + "/api/v10/users/@me"
 
 	return provider

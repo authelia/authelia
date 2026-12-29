@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { UserDetailsExtended } from "@models/UserManagement.js";
+import { CreateUserRequest, UserDetailsExtended } from "@models/UserManagement.js";
 import { withAdminElevation } from "@services/AdminSessionElevation";
 import {
     AdminChangePasswordRestSubPath,
     AdminSendResetPasswordEmailRestSubPath,
+    AdminSignOutRestSubPath,
     AdminUserAttributeMetadataPath,
     AdminUserRestPath,
 } from "@services/Api";
@@ -57,7 +58,7 @@ export async function patchChangeUser(username: string, userData: Partial<UserDe
 }
 
 // postNewUser uses the rest api to create a new user.
-export async function postNewUser(userData: UserDetailsExtended): Promise<WarningResult> {
+export async function postNewUser(userData: CreateUserRequest): Promise<WarningResult> {
     return withAdminElevation(() => PostWithWarning(AdminUserRestPath, userData));
 }
 
@@ -66,14 +67,28 @@ export async function deleteUser(username: string): Promise<WarningResult> {
     return withAdminElevation(() => DeleteWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}`));
 }
 
-export async function postChangePasswordForUser(username: string, password: string) {
+export async function postChangePasswordForUser(username: string, password: string): Promise<WarningResult> {
     return withAdminElevation(() =>
-        PostWithOptionalResponse(
-            `${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`,
-            {
-                password,
-            },
-        ),
+        PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`, {
+            password,
+        }),
+    );
+}
+
+export async function postChangePasswordForUserLogoutEverywhere(username: string, password: string) {
+    return withAdminElevation(() =>
+        PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`, {
+            logout_everywhere: true,
+            password,
+        }),
+    );
+}
+
+export async function postSignOutUser(username: string, everywhere: boolean): Promise<WarningResult> {
+    return withAdminElevation(() =>
+        PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminSignOutRestSubPath}`, {
+            logout_everywhere: everywhere,
+        }),
     );
 }
 

@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { LayoutDashboard, Link2, Menu, Shield, ShieldCheck, Users, UsersRound, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
+import AppBarItemAccountSettings from "@components/AppBarItemAccountSettings";
 import { Button } from "@components/UI/Button";
 import { Separator } from "@components/UI/Separator";
 import { Sheet, SheetContent, SheetTitle } from "@components/UI/Sheet";
@@ -88,6 +89,9 @@ const SettingsLayout = function (props: Props) {
                         <Menu className="size-6" />
                     </Button>
                     <h6 className={cn("grow text-lg font-medium", drawerOpen && "hidden")}>{translate("Settings")}</h6>
+                    <div className="ml-auto text-foreground">
+                        <AppBarItemAccountSettings userInfo={userInfo} hideSettings />
+                    </div>
                 </div>
             </nav>
             <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>

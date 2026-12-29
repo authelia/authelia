@@ -38,6 +38,18 @@ const (
 
 	// NameRelyingPartyConfig is the builder name of the Config RP profile.
 	NameRelyingPartyConfig = "rp-config"
+
+	// NameRPInitiatedLogout is the builder name of the RP-Initiated Logout OP profile.
+	NameRPInitiatedLogout = "rp-initiated-logout"
+
+	// NameBackChannelLogout is the builder name of the Back-Channel Logout OP profile.
+	NameBackChannelLogout = "backchannel-logout"
+
+	// NameFrontChannelLogout is the builder name of the Front-Channel Logout OP profile.
+	NameFrontChannelLogout = "frontchannel-logout"
+
+	// NameSessionManagement is the builder name of the Session Management OP profile.
+	NameSessionManagement = "session-management"
 )
 
 var (

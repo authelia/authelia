@@ -5,6 +5,7 @@
 package conformance
 
 import (
+	"maps"
 	"net/url"
 	"testing"
 
@@ -81,24 +82,28 @@ func TestRelyingPartyBuilder_Build(t *testing.T) {
 
 			ids := make([]string, 0, len(suite.Providers))
 
-			for _, provider := range suite.Providers {
-				ids = append(ids, provider.ID)
+			for id, client := range suite.Providers {
+				ids = append(ids, id)
+
+				require.NotNil(t, client.OAuth2)
+
+				provider := client.OAuth2
 
 				assert.Equal(t, "https://conformance.example.com:8443/test/a/"+alias+"/", provider.Issuer)
 				assert.Equal(t, suite.Plan.Client.ID, provider.ClientID)
 				assert.Equal(t, suite.Plan.Client.Secret, provider.ClientSecret)
 				assert.Equal(t, tc.mode, provider.ResponseMode)
 
-				config := &schema.AuthenticationBackendExternalIdentity{Providers: []schema.AuthenticationBackendExternalIdentityProvider{provider}}
+				config := &schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{id: client}}
 				val := schema.NewStructValidator()
 
-				validator.ValidateAuthenticationBackendExternalIdentity(config, val)
+				validator.ValidateAuthenticationBackendIdentityProviders(config, val)
 
 				assert.Empty(t, val.Errors())
 				assert.Empty(t, val.Warnings())
 			}
 
-			assert.Equal(t, tc.providers, ids)
+			assert.ElementsMatch(t, tc.providers, ids)
 		})
 	}
 }
@@ -113,15 +118,15 @@ func TestRelyingPartyBuilders_ShouldGenerateProvidersAutheliaAcceptsTogether(t *
 	suiteURL := &url.URL{Scheme: "https", Host: "conformance.example.com:8443"}
 	autheliaURL := &url.URL{Scheme: "https", Host: "login.example.com:8080"}
 
-	config := &schema.AuthenticationBackendExternalIdentity{}
+	config := &schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{}}
 
 	for _, builder := range RelyingPartyBuilders("k3j2x9ab", "authelia", suiteURL, autheliaURL) {
-		config.Providers = append(config.Providers, builder.Build().Providers...)
+		maps.Copy(config.Clients, builder.Build().Providers)
 	}
 
 	val := schema.NewStructValidator()
 
-	validator.ValidateAuthenticationBackendExternalIdentity(config, val)
+	validator.ValidateAuthenticationBackendIdentityProviders(config, val)
 
 	assert.Empty(t, val.Errors())
 	assert.Empty(t, val.Warnings())

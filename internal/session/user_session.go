@@ -41,6 +41,7 @@ func (s *UserSession) RequiresPersistence() bool {
 	switch {
 	case s.Username != "",
 		s.FirstFactorAuthnTimestamp != 0,
+		s.FirstFactorAuthnUnverified,
 		s.SecondFactorAuthnTimestamp != 0,
 		s.SecondFactorPossessionAuthnTimestamp != 0,
 		s.AuthenticationMethodRefs.FactorKnowledge(),
@@ -122,10 +123,27 @@ func (s *UserSession) SetOneFactorPasskey(now time.Time, keepMeLoggedIn, hardwar
 // RFC8176 value on their behalf. Callers which are configured to trust the external providers asserted values are
 // responsible for merging them into the AuthenticationMethodRefs after calling this. The session must already have been
 // constructed for the authenticating user via NewUserSession.
-func (s *UserSession) SetOneFactorExternalIdentity(now time.Time, keepMeLoggedIn bool) {
-	s.setOneFactor(now, keepMeLoggedIn)
+//
+// The authenticated time is when the user authenticated at the external provider, which may be well before now. It's the
+// zero time when that isn't known, and now is used instead without being verified. It's never later than now.
+func (s *UserSession) SetOneFactorExternalIdentity(now, authenticated time.Time, keepMeLoggedIn bool) {
+	s.KeepMeLoggedIn = keepMeLoggedIn
+
+	s.SetOneFactorExternalIdentityReauthenticate(now, authenticated)
 
 	s.AuthenticationMethodRefs.FederatedIdentity = true
+}
+
+// SetOneFactorExternalIdentityReauthenticate sets the relevant session values when a user reauthenticates at an external
+// identity provider. The authenticated time is that of SetOneFactorExternalIdentity.
+func (s *UserSession) SetOneFactorExternalIdentityReauthenticate(now, authenticated time.Time) {
+	s.SetOneFactorReauthenticate(now)
+
+	s.FirstFactorAuthnUnverified = authenticated.IsZero()
+
+	if !authenticated.IsZero() && authenticated.Before(now) {
+		s.FirstFactorAuthnTimestamp = authenticated.Unix()
+	}
 }
 
 func (s *UserSession) setOneFactor(now time.Time, keepMeLoggedIn bool) {
@@ -137,6 +155,7 @@ func (s *UserSession) setOneFactor(now time.Time, keepMeLoggedIn bool) {
 // SetOneFactorReauthenticate sets the relevant session values when a user reauthenticates with the first factor.
 func (s *UserSession) SetOneFactorReauthenticate(now time.Time) {
 	s.FirstFactorAuthnTimestamp = now.Unix()
+	s.FirstFactorAuthnUnverified = false
 	s.LastActivity = now.Unix()
 }
 
@@ -217,6 +236,25 @@ func (s *UserSession) AuthenticatedTime(level authorization.Level) (authenticate
 	default:
 		return time.Unix(0, 0).UTC(), errors.New("invalid authorization level")
 	}
+}
+
+// LastVerifiedAuthenticatedTime returns the most recent time either factor is known to have been authenticated, which is what
+// a requirement for a recent authentication must be compared to. The first factor isn't considered when it's of an external
+// identity provider which didn't say when the user authenticated. It's the zero time when neither is known.
+//
+// ASVS v5.0.0-6.8.4, v5.0.0-7.6.1: an unknown time never satisfies an application which requires a recent authentication.
+func (s *UserSession) LastVerifiedAuthenticatedTime() (authenticated time.Time) {
+	timestamp := s.SecondFactorAuthnTimestamp
+
+	if !s.FirstFactorAuthnUnverified {
+		timestamp = max(timestamp, s.FirstFactorAuthnTimestamp)
+	}
+
+	if timestamp == 0 {
+		return time.Time{}
+	}
+
+	return time.Unix(timestamp, 0).UTC()
 }
 
 // LastAuthenticatedTime returns the most recent time either factor was authenticated.

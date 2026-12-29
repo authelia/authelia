@@ -8,13 +8,13 @@ import { useTranslation } from "react-i18next";
 import DecisionFormSection, { DecisionFormSectionItem } from "@views/ConsentPortal/OpenIDConnect/DecisionFormSection";
 
 export interface Props {
-    resource?: null | string[];
+    resource: string[];
 }
 
 function DecisionFormResource({ resource }: Props) {
     const { t: translate } = useTranslation(["consent"]);
 
-    if (!resource || resource.length === 0) {
+    if (resource.length === 0) {
         return null;
     }
 

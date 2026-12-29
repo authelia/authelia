@@ -15,21 +15,21 @@ import { Spinner } from "@components/UI/Spinner";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { useRestoreFocus } from "@hooks/RestoreFocus";
+import { useSignOut } from "@hooks/SignOut";
 import LoginLayout from "@layouts/LoginLayout";
 import { postPasswordChange } from "@services/ChangePassword";
-import { signOut } from "@services/SignOut";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 
 export interface Props {
     username: string;
 
     onPasswordChanged: () => void;
-    onSignedOut: () => void;
 }
 
 const PasswordChangeRequiredForm = function (props: Props) {
     const { t: translate } = useTranslation();
-    const { createErrorNotification } = useNotifications();
+    const { createErrorNotification, createWarnNotification } = useNotifications();
+    const signOut = useSignOut();
 
     const [oldPassword, setOldPassword] = useState("");
     const [newPassword, setNewPassword] = useState("");
@@ -109,7 +109,13 @@ const PasswordChangeRequiredForm = function (props: Props) {
         setLoading(true);
 
         try {
-            await postPasswordChange(props.username, oldPassword, newPassword);
+            const { warning } = await postPasswordChange(props.username, oldPassword, newPassword);
+
+            if (warning) {
+                createWarnNotification(
+                    translate("The password has been changed but you may still be signed in on other devices"),
+                );
+            }
 
             setChanged(true);
             setLoading(false);
@@ -138,6 +144,7 @@ const PasswordChangeRequiredForm = function (props: Props) {
         captureFocus,
         changed,
         createErrorNotification,
+        createWarnNotification,
         loading,
         newPassword,
         oldPassword,
@@ -147,18 +154,9 @@ const PasswordChangeRequiredForm = function (props: Props) {
         translate,
     ]);
 
-    const handleSignOut = useCallback(async () => {
-        setLoading(true);
-
-        try {
-            await signOut(undefined);
-        } catch {
-            createErrorNotification(translate("There was an issue signing out"));
-        }
-
-        setLoading(false);
-        props.onSignedOut();
-    }, [createErrorNotification, props, translate]);
+    const handleSignOut = useCallback(() => {
+        signOut(true);
+    }, [signOut]);
 
     return (
         <LoginLayout id="password-change-required" title={translate("Change your password")}>

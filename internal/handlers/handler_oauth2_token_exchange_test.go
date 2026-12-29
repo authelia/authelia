@@ -1689,6 +1689,7 @@ func setupTestOIDCTokenExchangeFlow(t *testing.T, mock *mocks.MockAutheliaCtx, m
 	setupTestOIDCSessionStore(t, mock)
 	setupTestOIDCConsentStore(t, mock)
 	setupTestOIDCSubjectStore(t, mock)
+	setupTestOIDCSessionIDStore(t, mock)
 
 	return setupTestOIDCTokenExchangeUser(t, mock)
 }

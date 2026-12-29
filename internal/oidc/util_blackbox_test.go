@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -1479,4 +1480,111 @@ func TestPopulateClientCredentialsFlowRequester(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCSPHostSource(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected string
+		ok       bool
+	}{
+		{"ShouldReturnOrigin", "https://app.example.com/logo.png", "https://app.example.com", true},
+		{"ShouldOmitDefaultPort", "https://app.example.com:443/logo.png", "https://app.example.com", true},
+		{"ShouldKeepOtherPort", "https://app.example.com:8443/logo.png", "https://app.example.com:8443", true},
+		{"ShouldLowerCase", "HTTPS://App.Example.COM/logo.png", "https://app.example.com", true},
+		{"ShouldConvertToPunycode", "https://bücher.example.com/logo.png", "https://xn--bcher-kva.example.com", true},
+		{"ShouldRejectIPv4", "https://192.0.2.10/logo.png", "", false},
+		{"ShouldRejectIPv6", "https://[2001:db8::1]/logo.png", "", false},
+		{"ShouldRejectUnderscore", "https://app_1.example.com/logo.png", "", false},
+		{"ShouldRejectShorthandIPv4", "https://127.1/logo.png", "", false},
+		{"ShouldRejectDecimalIPv4", "https://2130706433/logo.png", "", false},
+		{"ShouldRejectHexadecimalIPv4", "https://0x7f.1/logo.png", "", false},
+		{"ShouldRejectMissingHost", "https:///logo.png", "", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			uri, err := url.Parse(tc.have)
+			require.NoError(t, err)
+
+			source, ok := oidc.CSPHostSource(uri)
+
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.expected, source)
+		})
+	}
+}
+
+func TestRequesterMitigatesCodeInjection(t *testing.T) {
+	const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+	testCases := []struct {
+		name     string
+		have     oauthelia2.Requester
+		expected bool
+	}{
+		{"ShouldNotWithNeither", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeOpenID, "", ""), false},
+		{"ShouldWithChallenge", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeOpenID, challenge, ""), true},
+		{"ShouldWithChallengeWithoutOpenID", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeProfile, challenge, ""), true},
+		{"ShouldWithNonce", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeOpenID, "", "nonce"), true},
+		{"ShouldNotWithNonceWithoutOpenID", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeProfile, "", "nonce"), false},
+		{"ShouldNotWithNeitherHybrid", newTestAuthorizeRequest(oidc.ResponseTypeHybridFlowIDToken, oidc.ScopeOpenID, "", ""), false},
+		{"ShouldWithoutCode", newTestAuthorizeRequest(oidc.ResponseTypeImplicitFlowIDToken, oidc.ScopeOpenID, "", ""), true},
+		{"ShouldWithoutAuthorizeRequest", oauthelia2.NewRequest(), true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, oidc.RequesterMitigatesCodeInjection(tc.have))
+		})
+	}
+}
+
+func TestHostEndsInNumber(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     string
+		expected bool
+	}{
+		{"ShouldMatchDottedDecimal", "127.0.0.1", true},
+		{"ShouldMatchShorthand", "127.1", true},
+		{"ShouldMatchDecimal", "2130706433", true},
+		{"ShouldMatchOctal", "0177.0.0.01", true},
+		{"ShouldMatchHexadecimal", "0x7f.1", true},
+		{"ShouldMatchUpperCaseHexadecimal", "0X7F000001", true},
+		{"ShouldMatchHexadecimalPrefixOnly", "example.0x", true},
+		{"ShouldMatchTrailingDot", "127.0.0.1.", true},
+		{"ShouldMatchNumericLastLabel", "app.example.123", true},
+		{"ShouldNotMatchDomainName", "app.example.com", false},
+		{"ShouldNotMatchNumericFirstLabel", "123.example.com", false},
+		{"ShouldNotMatchHexadecimalPrefixedName", "example.0xg1", false},
+		{"ShouldNotMatchMixedLabel", "example.1a", false},
+		{"ShouldNotMatchEmpty", "", false},
+		{"ShouldNotMatchDot", ".", false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, oidc.HostEndsInNumber(tc.have))
+		})
+	}
+}
+
+func newTestAuthorizeRequest(responseType, scope, challenge, nonce string) *oauthelia2.AuthorizeRequest {
+	request := oauthelia2.NewAuthorizeRequest()
+
+	request.ResponseTypes = strings.Fields(responseType)
+	request.SetRequestedScopes([]string{scope})
+	request.Form = url.Values{}
+
+	if challenge != "" {
+		request.Form.Set(oidc.FormParameterCodeChallenge, challenge)
+	}
+
+	if nonce != "" {
+		request.Form.Set(oidc.FormParameterNonce, nonce)
+	}
+
+	return request
 }

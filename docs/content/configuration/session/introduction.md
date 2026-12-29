@@ -54,7 +54,12 @@ session:
       expiration: '1h'
       remember_me: '1d'
       anonymous_expiration: '10m'
+      clear_site_data:
+        - 'cache'
 ```
+
+See the [Ending Sessions](../../reference/guides/ending-sessions.md) guide for what ends a session and what is signed out
+as a result.
 
 ## Providers
 
@@ -141,6 +146,11 @@ The default `anonymous_expiration` value for all [cookies](#cookies) configurati
 The list of specific cookie domains that Authelia is configured to handle. Domains not properly configured will
 automatically be denied by Authelia. The list allows administrators to define multiple session cookie domain
 configurations with individual settings.
+
+Each cookie domain has a session of its own, so a user signs in to each of them separately and logging out only ends the
+session of the domain they log out of. The user is informed of this when they log out and more than one domain is
+configured. Signing out their other sessions in the settings, or changing their password, ends their sessions on every
+domain.
 
 #### domain
 
@@ -261,6 +271,56 @@ The prefix length of the network sessions are anchored to when the remote IP is 
 users of IPv6 temporary addresses aren't required to authenticate each time their address changes. A value of `128`
 anchors sessions to the exact IPv6 address.
 
+#### clear_site_data
+
+{{< confkey type="list(string)" default="cache" required="no" >}}
+
+The types of data the browser is asked to clear when the user logs out, using the [Clear-Site-Data] header. This only
+affects the browser which logs out, and has no effect in browsers which don't support the header or the type. Authelia
+removes its own session cookies when the user logs out regardless of this option.
+
+The following values are supported:
+
+|   Value   |                      What the browser clears                      |
+| :-------: | :---------------------------------------------------------------: |
+|  `cache`  |         The cached responses of the [authelia_url] origin         |
+| `cookies` | The cookies of the entire registrable domain, for every subdomain |
+| `storage` |    The storage of the [authelia_url] origin, such as the theme    |
+
+For example the following clears all of them:
+
+```yaml {title="configuration.yml"}
+session:
+  cookies:
+    - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
+      clear_site_data:
+        - 'cache'
+        - 'cookies'
+        - 'storage'
+```
+
+An empty list i.e. `clear_site_data: []` prevents the header from being sent.
+
+The `storage` value resets the preferences the browser remembers for the portal, such as the theme.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+The `cookies` value isn't limited to Authelia or to the [domain](#domain). Logging out of
+`{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}` clears the
+cookies of every application hosted on `{{< sitevar name="domain" nojs="example.com" >}}` and all of its subdomains,
+including applications which aren't protected by Authelia and any other session cookie domain on the same registrable
+domain.
+
+Those applications aren't informed, so a session they keep on the server isn't ended. An application on the same
+registrable domain which relies on its cookies to process an OpenID Connect Front-Channel Logout 1.0 request may no
+longer receive them.
+{{< /callout >}}
+
+The cookies are kept when the user switches to another user during an OpenID Connect 1.0 authorization request
+regardless of this option, as the request can't be continued without them.
+
+[Clear-Site-Data]: https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Clear-Site-Data
+[authelia_url]: #authelia_url
+
 #### name
 
 {{< confkey type="string" required="no" >}}
@@ -275,6 +335,8 @@ following cookies are issued:
 - `__Secure-authelia_session_authz`: the authorization cookie.
 - `__Host-authelia_session_csrf`: the CSRF token cookie.
 - `__Host-Http-authelia_session_ua`: the user agent binding cookie.
+- `__Host-authelia_session_ua_state`: the user agent state cookie, which is only issued when [OpenID Connect 1.0 Session
+  Management](../identity-providers/openid-connect/provider.md#session_management) is enabled.
 
 The prefixes are added automatically, so this value must not start with `__Host-`, `__Secure-`, or `__Http-`. See
 [same_site](#same_site-1) for what each cookie is used for.
@@ -323,6 +385,16 @@ authorization requests in progress at once, for example in different tabs. It is
 so it's sent when the client returns the browser to Authelia, to the Authelia host alone, and expires an hour after the
 most recent record was bound to it. It isn't used to identify the session or the user, and it isn't removed when the
 user signs out.
+
+A fifth cookie, the user agent state cookie, uses the configured name with the prefix `__Host-` and the suffix
+`_ua_state`, for example `__Host-authelia_session_ua_state`. It is only issued when
+[OpenID Connect 1.0 Session Management](../identity-providers/openid-connect/provider.md#session_management) is enabled.
+It holds a keyed hash which changes when the user signs in or out, which the check session iframe compares to determine
+if the login state changed. It is always issued with a SameSite value of None and is readable by scripts of the Authelia
+host, as the iframe is loaded by other sites. It can't be used to identify the session or the user, or to access the
+session, and it's replaced rather than removed when the user signs out. See the
+[OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md#session-management) guide
+for how it's used.
 
 The session cookie is replaced whenever the authentication level of the session changes, such as after each
 authentication step. The previous session cookie stops working as soon as it's replaced, so a browser which never

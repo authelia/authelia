@@ -5,7 +5,8 @@
 package commands
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -506,12 +507,20 @@ type encoder interface {
 	Encode(v any) (err error)
 }
 
+type jsonEncoder struct {
+	w io.Writer
+}
+
+func (e *jsonEncoder) Encode(v any) (err error) {
+	return utils.WriteJSON(e.w, v, jsontext.AllowInvalidUTF8(true))
+}
+
 func importFile(filename string, data []byte, out any) (err error) {
 	switch format := fileFormatFromName(filename); format {
 	case fileFormatTOML:
 		err = toml.Unmarshal(data, out)
 	case fileFormatJSON:
-		err = json.Unmarshal(data, out)
+		err = utils.UnmarshalJSON(data, out)
 	default:
 		err = yaml.Unmarshal(data, out)
 	}
@@ -546,7 +555,7 @@ func exportFile(filename string, v any, schemaName string) (err error) {
 			}
 		}
 
-		enc = json.NewEncoder(f)
+		enc = &jsonEncoder{w: f}
 	default:
 		if len(schemaName) != 0 {
 			if err = exportYAMLFileWriteJSONSchema(f, schemaName); err != nil {
@@ -579,13 +588,13 @@ func exportYAMLFileWriteJSONSchema(w io.StringWriter, name string) (err error) {
 func exportJSONFileInjectJSONSchema(name string, v any) (out any, err error) {
 	var data []byte
 
-	if data, err = json.Marshal(v); err != nil {
+	if data, err = jsonv2.Marshal(v, jsontext.AllowInvalidUTF8(true)); err != nil {
 		return nil, fmt.Errorf("failed to marshal payload while injecting $schema: %w", err)
 	}
 
 	m := map[string]any{}
 
-	if err = json.Unmarshal(data, &m); err != nil {
+	if err = jsonv2.Unmarshal(data, &m); err != nil {
 		return nil, fmt.Errorf("failed to inject $schema: payload is not a JSON object: %w", err)
 	}
 

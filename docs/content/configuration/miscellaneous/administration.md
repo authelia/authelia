@@ -89,6 +89,14 @@ backend, and can send any user a password reset email even when the
 in which case the user completes the reset on Authelia's own page. An administrator can do neither for their own
 account from the administration interface, and instead uses the ordinary password change or reset which follow the
 user facing settings. If both of those are disabled, another administrator or the command line must make the change.
+Administrators can also sign out any other user without changing their password, which ends all of their sessions
+including their OpenID Connect 1.0 sessions, and can choose to sign them out everywhere in the same way as described
+below. The user can sign in again unless their password is also changed or their account is disabled. See the
+[Ending Sessions](../../reference/guides/ending-sessions.md) guide for what each action ends.
+
+Changing the password of a user ends all of their sessions including their OpenID Connect 1.0 sessions, and an
+administrator can also choose to sign the user out everywhere, which additionally revokes all of their access tokens and
+refresh tokens including those granted with the `offline_access` scope.
 
 #### code_lifespan
 

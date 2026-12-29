@@ -106,11 +106,14 @@ type ServerEndpointRateLimits struct {
 	SessionElevationStart                   ServerEndpointRateLimit `koanf:"session_elevation_start" yaml:"session_elevation_start,omitempty" toml:"session_elevation_start,omitempty" json:"session_elevation_start,omitempty" jsonschema:"title=Session Elevation Start" jsonschema_description:"Configures the rate limiter which applies to the Elevated Session endpoint which initializes the code generation and notification for the elevated session flow."`
 	Health                                  ServerEndpointRateLimit `koanf:"health" yaml:"health,omitempty" toml:"health,omitempty" json:"health,omitempty" jsonschema:"title=Health" jsonschema_description:"Configures the rate limiter which applies to the verbose health check endpoint."`
 	SessionElevationFinish                  ServerEndpointRateLimit `koanf:"session_elevation_finish" yaml:"session_elevation_finish,omitempty" toml:"session_elevation_finish,omitempty" json:"session_elevation_finish,omitempty" jsonschema:"title=Session Elevation Finish" jsonschema_description:"Configures the rate limiter which applies to the Elevated Session endpoint which consumes the code for the elevated session flow."`
+	OpenIDConnectAuthorization              ServerEndpointRateLimit `koanf:"openid_connect_authorization" yaml:"openid_connect_authorization,omitempty" toml:"openid_connect_authorization,omitempty" json:"openid_connect_authorization,omitempty" jsonschema:"title=OpenID Connect Authorization" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 Authorization Endpoint. Only requests which store a new consent session for an unauthenticated user count towards the limit."`
 	OpenIDConnectToken                      ServerEndpointRateLimit `koanf:"openid_connect_token" yaml:"openid_connect_token,omitempty" toml:"openid_connect_token,omitempty" json:"openid_connect_token,omitempty" jsonschema:"title=OpenID Connect Token" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 Token Endpoint."`
 	OpenIDConnectPushedAuthorizationRequest ServerEndpointRateLimit `koanf:"openid_connect_pushed_authorization_request" yaml:"openid_connect_pushed_authorization_request,omitempty" toml:"openid_connect_pushed_authorization_request,omitempty" json:"openid_connect_pushed_authorization_request,omitempty" jsonschema:"title=OpenID Connect Pushed Authorization Request" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 Pushed Authorization Request Endpoint."`
 	OpenIDConnectUserInfo                   ServerEndpointRateLimit `koanf:"openid_connect_userinfo" yaml:"openid_connect_userinfo,omitempty" toml:"openid_connect_userinfo,omitempty" json:"openid_connect_userinfo,omitempty" jsonschema:"title=OpenID Connect UserInfo" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 UserInfo Endpoint."`
 	OpenIDConnectIntrospection              ServerEndpointRateLimit `koanf:"openid_connect_introspection" yaml:"openid_connect_introspection,omitempty" toml:"openid_connect_introspection,omitempty" json:"openid_connect_introspection,omitempty" jsonschema:"title=OpenID Connect Introspection" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 Introspection Endpoint."`
 	OpenIDConnectRevocation                 ServerEndpointRateLimit `koanf:"openid_connect_revocation" yaml:"openid_connect_revocation,omitempty" toml:"openid_connect_revocation,omitempty" json:"openid_connect_revocation,omitempty" jsonschema:"title=OpenID Connect Revocation" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect 1.0 Revocation Endpoint."`
+	OpenIDConnectEndSession                 ServerEndpointRateLimit `koanf:"openid_connect_end_session" yaml:"openid_connect_end_session,omitempty" toml:"openid_connect_end_session,omitempty" json:"openid_connect_end_session,omitempty" jsonschema:"title=OpenID Connect End Session" jsonschema_description:"Configures the rate limiter which applies to the OpenID Connect RP-Initiated Logout 1.0 End Session Endpoint."`
+	OpenIDConnectCheckSession               ServerEndpointRateLimit `koanf:"openid_connect_check_session" yaml:"openid_connect_check_session,omitempty" toml:"openid_connect_check_session,omitempty" json:"openid_connect_check_session,omitempty" jsonschema:"title=OpenID Connect Check Session" jsonschema_description:"Configures the rate limiter which applies to the endpoint the OpenID Connect Session Management 1.0 OP iframe uses to validate the origin of a client. Only requests where the origin is not validated count towards the limit."`
 	ExternalIdentityStart                   ServerEndpointRateLimit `koanf:"external_identity_start" yaml:"external_identity_start,omitempty" toml:"external_identity_start,omitempty" json:"external_identity_start,omitempty" jsonschema:"title=External Identity Start" jsonschema_description:"Configures the rate limiter which applies to the endpoint that initializes an external identity login."`
 	ExternalIdentityCallback                ServerEndpointRateLimit `koanf:"external_identity_callback" yaml:"external_identity_callback,omitempty" toml:"external_identity_callback,omitempty" json:"external_identity_callback,omitempty" jsonschema:"title=External Identity Callback" jsonschema_description:"Configures the rate limiter which applies to the redirect URI endpoint for external identity logins."`
 	OpenIDConnectUserCode                   ServerEndpointRateLimit `koanf:"openid_connect_user_code" yaml:"openid_connect_user_code,omitempty" toml:"openid_connect_user_code,omitempty" json:"openid_connect_user_code,omitempty" jsonschema:"title=OpenID Connect User Code" jsonschema_description:"Configures the rate limiter which applies to the endpoint which exchanges a Device Authorization Flow user code for a consent session. Only requests which fail to exchange a user code count towards the limit."`
@@ -128,11 +131,14 @@ func (r *ServerEndpointRateLimits) Endpoints() []ServerEndpointRateLimitEndpoint
 		{Name: "session_elevation_start", Config: &r.SessionElevationStart, Weight: weightElevatedSessionCodeLifespan},
 		{Name: "health", Config: &r.Health},
 		{Name: "session_elevation_finish", Config: &r.SessionElevationFinish, Weight: weightElevatedSessionElevationLifespan},
+		{Name: "openid_connect_authorization", Config: &r.OpenIDConnectAuthorization},
 		{Name: "openid_connect_token", Config: &r.OpenIDConnectToken},
 		{Name: "openid_connect_pushed_authorization_request", Config: &r.OpenIDConnectPushedAuthorizationRequest},
 		{Name: "openid_connect_userinfo", Config: &r.OpenIDConnectUserInfo},
 		{Name: "openid_connect_introspection", Config: &r.OpenIDConnectIntrospection},
 		{Name: "openid_connect_revocation", Config: &r.OpenIDConnectRevocation},
+		{Name: "openid_connect_end_session", Config: &r.OpenIDConnectEndSession},
+		{Name: "openid_connect_check_session", Config: &r.OpenIDConnectCheckSession},
 		{Name: "external_identity_start", Config: &r.ExternalIdentityStart},
 		{Name: "external_identity_callback", Config: &r.ExternalIdentityCallback},
 		{Name: "openid_connect_user_code", Config: &r.OpenIDConnectUserCode},
@@ -355,6 +361,12 @@ var DefaultServerConfiguration = Server{
 					{Period: 6, Requests: 15}, // 15 requests per 6.0x of identity_validation.elevated_session.elevation_lifespan.
 				},
 			},
+			OpenIDConnectAuthorization: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 10 * time.Second, Requests: 60},
+					{Period: 1 * time.Minute, Requests: 200},
+				},
+			},
 			OpenIDConnectToken: ServerEndpointRateLimit{
 				Buckets: []ServerEndpointRateLimitBucket{
 					{Period: 1 * time.Minute, Requests: 30},
@@ -395,6 +407,22 @@ var DefaultServerConfiguration = Server{
 					{Period: time.Hour, Requests: 100},
 				},
 			},
+			OpenIDConnectEndSession: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 30},
+					{Period: 2 * time.Minute, Requests: 40},
+					{Period: 10 * time.Minute, Requests: 50},
+					{Period: time.Hour, Requests: 100},
+				},
+			},
+			OpenIDConnectCheckSession: ServerEndpointRateLimit{
+				Buckets: []ServerEndpointRateLimitBucket{
+					{Period: 1 * time.Minute, Requests: 30},
+					{Period: 2 * time.Minute, Requests: 40},
+					{Period: 10 * time.Minute, Requests: 50},
+					{Period: time.Hour, Requests: 100},
+				},
+			},
 			ExternalIdentityStart: ServerEndpointRateLimit{
 				Buckets: []ServerEndpointRateLimitBucket{
 					{Period: 1 * time.Minute, Requests: 10},
@@ -404,9 +432,9 @@ var DefaultServerConfiguration = Server{
 			},
 			ExternalIdentityCallback: ServerEndpointRateLimit{
 				Buckets: []ServerEndpointRateLimitBucket{
-					{Period: 1 * time.Minute, Requests: 10},
-					{Period: 10 * time.Minute, Requests: 30},
-					{Period: time.Hour, Requests: 60},
+					{Period: 1 * time.Minute, Requests: 20},
+					{Period: 10 * time.Minute, Requests: 60},
+					{Period: time.Hour, Requests: 120},
 				},
 			},
 			OpenIDConnectUserCode: ServerEndpointRateLimit{

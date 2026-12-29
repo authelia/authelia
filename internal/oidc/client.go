@@ -36,9 +36,17 @@ func NewClient(config schema.IdentityProvidersOpenIDConnectClient, c *schema.Ide
 
 		IntrospectionAudience: config.IntrospectionAudience,
 
-		Scopes:        config.Scopes,
-		RedirectURIs:  config.RedirectURIs,
-		RequestURIs:   config.RequestURIs,
+		Scopes:                 config.Scopes,
+		RedirectURIs:           config.RedirectURIs,
+		RequestURIs:            config.RequestURIs,
+		PostLogoutRedirectURIs: config.PostLogoutRedirectURIs,
+
+		BackChannelLogoutURI:             config.BackChannelLogoutURI,
+		BackChannelLogoutSessionRequired: config.BackChannelLogoutSessionRequired,
+
+		FrontChannelLogoutURI:             config.FrontChannelLogoutURI,
+		FrontChannelLogoutSessionRequired: config.FrontChannelLogoutSessionRequired,
+
 		GrantTypes:    config.GrantTypes,
 		ResponseTypes: config.ResponseTypes,
 		ResponseModes: []oauthelia2.ResponseModeType{},
@@ -277,6 +285,35 @@ func (c *RegisteredClient) GetSectorIdentifierURI() (sector string) {
 // GetRedirectURIs returns the RedirectURIs.
 func (c *RegisteredClient) GetRedirectURIs() (redirectURIs []string) {
 	return c.RedirectURIs
+}
+
+// GetPostLogoutRedirectURIs returns the PostLogoutRedirectURIs.
+func (c *RegisteredClient) GetPostLogoutRedirectURIs() (redirectURIs []string) {
+	return c.PostLogoutRedirectURIs
+}
+
+// GetBackChannelLogoutURI returns the BackChannelLogoutURI. A client with no URI registered does not participate
+// in OpenID Connect Back-Channel Logout 1.0 and is skipped when Logout Tokens are delivered.
+func (c *RegisteredClient) GetBackChannelLogoutURI() (uri string) {
+	return c.BackChannelLogoutURI
+}
+
+// GetBackChannelLogoutSessionRequired returns the BackChannelLogoutSessionRequired value which indicates the
+// client requires the 'sid' claim in the Logout Tokens delivered to it.
+func (c *RegisteredClient) GetBackChannelLogoutSessionRequired() (required bool) {
+	return c.BackChannelLogoutSessionRequired
+}
+
+// GetFrontChannelLogoutURI returns the FrontChannelLogoutURI. A client with no URI registered does not participate
+// in OpenID Connect Front-Channel Logout 1.0 and is skipped when the logout page is rendered.
+func (c *RegisteredClient) GetFrontChannelLogoutURI() (uri string) {
+	return c.FrontChannelLogoutURI
+}
+
+// GetFrontChannelLogoutSessionRequired returns the FrontChannelLogoutSessionRequired value which indicates the
+// client requires the 'iss' and 'sid' query parameters to be appended to its Front-Channel Logout URI.
+func (c *RegisteredClient) GetFrontChannelLogoutSessionRequired() (required bool) {
+	return c.FrontChannelLogoutSessionRequired
 }
 
 // GetGrantTypes returns the GrantTypes.

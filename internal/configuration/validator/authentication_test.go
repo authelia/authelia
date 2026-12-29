@@ -378,13 +378,13 @@ func TestValidateAuthenticationBackend(t *testing.T) {
 		Name                      string
 		PermitUnauthenticatedBind bool
 		Administration            schema.Administration
-		ExternalIdentity          *schema.AuthenticationBackendExternalIdentity
+		IdentityProviders         *schema.AuthenticationBackendIdentityProviders
 		Errors                    []string
 	}{
 		{
-			Name:             "ShouldValidateExternalIdentityWhenConfigured",
-			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
-			Errors:           []string{"authentication_backend: external_identity: option 'providers' is required but it's not configured"},
+			Name:              "ShouldValidateExternalIdentityWhenConfigured",
+			IdentityProviders: &schema.AuthenticationBackendIdentityProviders{},
+			Errors:            []string{"authentication_backend: identity_providers: option 'clients' is required but it's not configured"},
 		},
 		{
 			Name:                      "ShouldErrorOnUnauthenticatedBindWithUserManagement",
@@ -413,8 +413,8 @@ func TestValidateAuthenticationBackend(t *testing.T) {
 			config := &schema.Configuration{
 				Administration: tc.Administration,
 				AuthenticationBackend: schema.AuthenticationBackend{
-					PasswordReset:    schema.AuthenticationBackendPasswordReset{Disable: true},
-					ExternalIdentity: tc.ExternalIdentity,
+					PasswordReset:     schema.AuthenticationBackendPasswordReset{Disable: true},
+					IdentityProviders: tc.IdentityProviders,
 					LDAP: &schema.AuthenticationBackendLDAP{
 						Implementation:            schema.LDAPImplementationCustom,
 						Address:                   &schema.AddressLDAP{Address: *testLDAPAddress},

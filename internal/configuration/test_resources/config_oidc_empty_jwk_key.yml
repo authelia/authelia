@@ -135,6 +135,8 @@ identity_providers:
       - client_id: 'abc'
         client_secret: '123'
         consent_mode: 'explicit'
+        scopes:
+          - 'openid'
         userinfo_signed_response_alg: 'none'
         jwks:
           - key_id: 'client_abc'

@@ -20,6 +20,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/handlers"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -31,9 +32,13 @@ import (
 func TestNewRequestLogger(t *testing.T) {
 	ctx := &fasthttp.RequestCtx{}
 
-	ctx.SetUserValue(middlewares.UserValueKeyRawURI, "abc")
+	ctx.Request.SetRequestURI("/api/callback?code=secret")
+	ctx.SetUserValue(middlewares.UserValueKeyRawURI, "/auth/api/callback?code=secret")
 
-	_ = middlewares.NewRequestLogger(ctx)
+	entry := middlewares.NewRequestLogger(ctx)
+
+	assert.Equal(t, "/api/callback", entry.Data[logging.FieldPath])
+	assert.Equal(t, "/auth/api/callback", entry.Data[logging.FieldPathRaw])
 }
 
 func TestAutheliaCtx_RemoteIP(t *testing.T) {
@@ -1294,29 +1299,50 @@ func TestAutheliaCtx_ParseBody(t *testing.T) {
 			"ShouldHandleNil",
 			nil,
 			nil,
-			nil,
-			"unable to parse body: unexpected end of JSON input",
+			&Example{},
+			"unable to parse body: jsontext: unexpected EOF",
 		},
 		{
 			"ShouldHandleBadBody",
 			[]byte("{123}"),
 			nil,
-			nil,
-			"unable to parse body: invalid character '1' looking for beginning of object key string",
+			&Example{},
+			"unable to parse body: jsontext: object member name must be a string after offset 1",
 		},
 		{
 			"ShouldHandleBadObject",
 			[]byte(`{"123": 123}`),
 			nil,
-			nil,
+			&map[string]any{},
 			"unable to validate body: function only accepts structs; got map",
 		},
 		{
-			"ShouldHandleBadObject",
-			[]byte(`{"123": 123}`),
+			"ShouldRejectDuplicateNames",
+			[]byte(`{"123": 123, "123": 456}`),
 			nil,
+			&Example{},
+			`unable to parse body: jsontext: duplicate object member name "123"`,
+		},
+		{
+			"ShouldRejectInvalidUTF8",
+			[]byte("{\"123\": 123, \"abc\": \"\xff\"}"),
 			nil,
-			"unable to validate body: function only accepts structs; got map",
+			&ExampleValidated{},
+			`unable to parse body: jsontext: invalid UTF-8 within "/abc" after offset 21`,
+		},
+		{
+			"ShouldNotMatchNamesWithDifferentCase",
+			[]byte(`{"123": 123, "ABC": "value"}`),
+			nil,
+			&ExampleValidated{},
+			"unable to validate body: abc: non zero value required",
+		},
+		{
+			"ShouldValidateNull",
+			[]byte(`null`),
+			nil,
+			&Example{},
+			"unable to validate body: 123: non zero value required",
 		},
 		{
 			"ShouldHandleSuccess",
@@ -2042,7 +2068,17 @@ func TestAutheliaCtx_ReplyJSON(t *testing.T) {
 	defer mock.Close()
 
 	err := mock.Ctx.ReplyJSON(math.Inf(1), 0)
-	assert.EqualError(t, err, "unable to marshal JSON body: json: unsupported value: +Inf")
+	assert.ErrorContains(t, err, "unable to marshal JSON body: json: ")
+	assert.ErrorContains(t, err, "unsupported value: +Inf")
+
+	assert.NoError(t, mock.Ctx.ReplyJSON(middlewares.OKResponse{Status: "OK", Data: map[string]any{"b": map[string]any(nil), "a": []string(nil)}}, 0))
+	assert.Equal(t, `{"status":"OK","data":{"a":[],"b":null}}`, string(mock.Ctx.Response.Body()))
+
+	assert.NoError(t, mock.Ctx.ReplyJSON(middlewares.OKResponse{Status: "OK", Data: map[string]any{}}, 0))
+	assert.Equal(t, `{"status":"OK","data":{}}`, string(mock.Ctx.Response.Body()))
+
+	assert.NoError(t, mock.Ctx.ReplyJSON(middlewares.OKResponse{Status: "OK"}, 0))
+	assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
 }
 
 func TestAutheliaCtx_SetJSONBody(t *testing.T) {
@@ -2058,7 +2094,7 @@ func TestAutheliaCtx_SetJSONBody(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Equal(t, []byte(middlewares.ContentTypeApplicationJSON), mock.Ctx.Response.Header.ContentType())
-	assert.Equal(t, []byte(`{"status":"OK","data":{"username":"","authentication_level":0,"factor_knowledge":false}}`), mock.Ctx.Response.Body())
+	assert.Equal(t, []byte(`{"status":"OK","data":{"username":"","authentication_level":0,"factor_knowledge":false,"password_change_required":false}}`), mock.Ctx.Response.Body())
 }
 
 func TestAutheliaCtx_Session(t *testing.T) {

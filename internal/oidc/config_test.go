@@ -6,6 +6,7 @@ package oidc_test
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
@@ -31,6 +32,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/logging"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/random"
@@ -260,7 +262,7 @@ func TestConfig_Misc(t *testing.T) {
 
 	assert.Equal(t, []string(nil), config.RefreshTokenScopes)
 	assert.Equal(t, []string{oidc.ScopeOffline, oidc.ScopeOfflineAccess}, config.GetRefreshTokenScopes(ctx))
-	assert.Nil(t, config.GetRefreshTokenOnlineScopes(ctx))
+	assert.Equal(t, []string{oidc.ScopeOnlineAccess}, config.GetRefreshTokenOnlineScopes(ctx))
 
 	assert.Equal(t, "", config.GetMTLSClientCertificateChainHeader(ctx))
 	assert.Nil(t, config.GetMTLSClientCertificateRoots(ctx))
@@ -975,13 +977,30 @@ func TestMisc(t *testing.T) {
 	assert.Nil(t, config.GetIntrospectionJWTResponseStrategy(context.Background()))
 	assert.Nil(t, config.GetJWTSecuredAuthorizeResponseModeStrategy(context.Background()))
 
-	secret, err := config.GetGlobalSecret(context.Background())
+	key, err := config.GetGlobalSecretKey(t.Context(), "")
 	assert.NoError(t, err)
-	assert.Nil(t, secret)
+	assert.Nil(t, key)
 
-	secrets, err := config.GetRotatedGlobalSecrets(context.Background())
+	keys, err := config.GetRotatedGlobalSecretKeys(t.Context())
 	assert.NoError(t, err)
-	assert.Nil(t, secrets)
+	assert.Nil(t, keys)
+
+	assert.False(t, config.GetPreserveIDTokenNullClaims(t.Context()))
+	assert.False(t, config.GetPreserveUserinfoNullClaims(t.Context()))
+
+	secrets := &oidc.Config{GlobalSecret: []byte("current"), RotatedGlobalSecrets: [][]byte{[]byte("first"), []byte("second")}}
+
+	key, err = secrets.GetGlobalSecretKey(t.Context(), "")
+	assert.NoError(t, err)
+	assert.Equal(t, &oauthelia2.HMACKey{Secret: []byte("current")}, key)
+
+	key, err = secrets.GetGlobalSecretKey(t.Context(), oauthelia2.HMACAlgorithmHS256)
+	assert.NoError(t, err)
+	assert.Nil(t, key, "there is no key for a specific algorithm")
+
+	keys, err = secrets.GetRotatedGlobalSecretKeys(t.Context())
+	assert.NoError(t, err)
+	assert.Equal(t, []oauthelia2.HMACKey{{Secret: []byte("first")}, {Secret: []byte("second")}}, keys)
 
 	assert.Equal(t, time.Minute*5, config.GetJWTSecuredAuthorizeResponseModeLifespan(context.Background()))
 
@@ -1101,6 +1120,12 @@ func TestConfig_GetContext(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestConfig_GetFrontChannelLogoutEnabled(t *testing.T) {
+	config := &oidc.Config{}
+
+	assert.True(t, config.GetFrontChannelLogoutEnabled(context.Background()))
 }
 
 type testConfigContext struct {
@@ -1311,4 +1336,39 @@ func getTestHandlerIndex[T any, H any](handlers []H) int {
 	}
 
 	return -1
+}
+
+func TestNewHTTPClientShouldUseTheLogger(t *testing.T) {
+	client := oidc.NewHTTPClient(nil)
+
+	assert.IsType(t, &logging.LeveledHandler{}, client.Logger.Handler())
+	assert.Equal(t, 3, client.RetryMax)
+	assert.Equal(t, time.Millisecond*500, client.RetryWaitMin)
+	assert.Equal(t, time.Second*4, client.RetryWaitMax)
+}
+
+func TestNewHTTPClientShouldTrustCertificatePool(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.WriteHeader(http.StatusOK)
+	}))
+
+	defer server.Close()
+
+	pool := x509.NewCertPool()
+	pool.AddCert(server.Certificate())
+
+	trusted := oidc.NewHTTPClient(pool)
+	trusted.RetryMax = 0
+
+	response, err := trusted.Get(server.URL)
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+
+	assert.Equal(t, http.StatusOK, response.StatusCode)
+
+	untrusted := oidc.NewHTTPClient(x509.NewCertPool())
+	untrusted.RetryMax = 0
+
+	_, err = untrusted.Get(server.URL)
+	assert.ErrorContains(t, err, "certificate")
 }

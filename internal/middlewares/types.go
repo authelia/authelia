@@ -168,7 +168,7 @@ type IdentityVerificationFinishBody struct {
 // OKResponse model of a status OK response.
 type OKResponse struct {
 	Status string `json:"status"`
-	Data   any    `json:"data,omitempty"`
+	Data   any    `json:"data,omitzero"`
 }
 
 // ErrorResponse model of an error response.

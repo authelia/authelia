@@ -31,17 +31,22 @@ interface ConsentPostResponseBody {
     flow_id?: string;
 }
 
+export type ConsentAccessMode = "offline" | "online" | "token";
+
 export interface ConsentGetResponseBody {
     client_id: string;
     client_description: string;
     client_logo_uri?: string;
     scopes: string[];
     audience: string[];
-    resource: null | string[];
+    resource: string[];
     pre_configuration: boolean;
-    claims: null | string[];
-    essential_claims: null | string[];
+    claims: string[];
+    essential_claims: string[];
     require_login: boolean;
+    pre_configuration_lifespan?: number;
+    access_mode?: ConsentAccessMode;
+    access_lifespan?: number;
 }
 
 export function getConsentResponse(flowID: string, subflow?: string) {

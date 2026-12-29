@@ -8,7 +8,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"mime"
@@ -18,6 +18,8 @@ import (
 	"strings"
 
 	"github.com/hashicorp/go-retryablehttp"
+
+	"authelia.com/client/oauth2"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/random"
@@ -39,20 +41,28 @@ type PlexProvider struct {
 	pinsEndpoint          string
 	userEndpoint          string
 
+	random random.Provider
 	client *retryablehttp.Client
 }
 
-func newPlexProvider(config *schema.AuthenticationBackendExternalIdentityProvider, client *retryablehttp.Client) *PlexProvider {
+func newPlexProvider(id string, config *schema.AuthenticationBackendIdentityProvidersClientPlex, options providerOptions) *PlexProvider {
+	source := options.random
+
+	if source == nil {
+		source = random.New()
+	}
+
 	return &PlexProvider{
-		id:                    config.ID,
+		id:                    id,
 		name:                  config.Name,
 		logoURI:               config.LogoURI,
 		clientID:              config.ClientID,
-		amr:                   newAssertionlessAuthenticationMethodsReferencePolicy(config.AuthenticationMethodsReference),
+		amr:                   newAssertionlessAuthenticationMethodsReferencePolicy(nil),
 		authorizationEndpoint: plexAuthorizationEndpoint,
 		pinsEndpoint:          plexPINsEndpoint,
 		userEndpoint:          plexUserEndpoint,
-		client:                client,
+		random:                source,
+		client:                newProviderClient(options.caCertPool),
 	}
 }
 
@@ -86,11 +96,6 @@ func (p *PlexProvider) ResponseMode() string {
 	return ResponseModeQuery
 }
 
-// AuthorizationResponseIssuerRequired implements Provider. Plex does not send the 'iss' parameter.
-func (p *PlexProvider) AuthorizationResponseIssuerRequired(_ context.Context) (required bool, err error) {
-	return false, nil
-}
-
 // SharedRedirectURI implements Provider. Plex does not send the 'iss' parameter the shared redirect URI requires.
 func (p *PlexProvider) SharedRedirectURI() bool {
 	return false
@@ -103,12 +108,12 @@ func (p *PlexProvider) AuthenticationMethodsReference(asserted []string) []strin
 }
 
 // AuthorizationRequest implements Provider. Plex returns the user to the forward URL exactly as it was given, so the
-// state and the PIN id are carried in its query. The PIN id and code are also retained in the handle so the PIN which is
-// completed is always the one this flow created, whatever the browser returns.
-func (p *PlexProvider) AuthorizationRequest(ctx context.Context, rand random.Provider, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error) {
-	var state []byte
+// state and the PIN id are carried in its query. The state, PIN id, and PIN code are also retained in the handle so the PIN
+// which is completed is always the one this flow created, whatever the browser returns.
+func (p *PlexProvider) AuthorizationRequest(ctx context.Context, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error) {
+	var data []byte
 
-	if state, err = rand.BytesCustomErr(32, nil); err != nil {
+	if data, err = p.random.BytesCustomErr(32, nil); err != nil {
 		return nil, fmt.Errorf("error generating the authorization request: %w", err)
 	}
 
@@ -124,14 +129,13 @@ func (p *PlexProvider) AuthorizationRequest(ctx context.Context, rand random.Pro
 		return nil, fmt.Errorf("error creating the plex pin: %w: the 'id' and 'code' are required but one or both are absent", ErrPlexResponseInvalid)
 	}
 
-	id := strconv.FormatInt(pin.ID, 10)
+	id, state := strconv.FormatInt(pin.ID, 10), base64.RawURLEncoding.EncodeToString(data)
 
 	request = &AuthorizationRequest{
-		State:  base64.RawURLEncoding.EncodeToString(state),
-		Handle: id + ":" + pin.Code,
+		Handle: []byte(strings.Join([]string{state, id, pin.Code}, ":")),
 	}
 
-	forward := options.RedirectURI + "?" + url.Values{"state": []string{request.State}, "code": []string{id}}.Encode()
+	forward := options.RedirectURI + "?" + url.Values{"state": []string{state}, "code": []string{id}}.Encode()
 
 	request.URL = p.authorizationEndpoint + "#?" + url.Values{
 		"clientID":                    []string{p.clientID},
@@ -145,11 +149,32 @@ func (p *PlexProvider) AuthorizationRequest(ctx context.Context, rand random.Pro
 	return request, nil
 }
 
+// IsResponseTo implements Provider.
+func (p *PlexProvider) IsResponseTo(handle []byte, parameters url.Values) bool {
+	state, _, _ := strings.Cut(string(handle), ":")
+
+	return isStateEqual(parameters, oauth2.State{State: state})
+}
+
 // Complete implements Provider.
 func (p *PlexProvider) Complete(ctx context.Context, request CompletionRequest) (claims *IdentityClaims, err error) {
-	id, code, ok := strings.Cut(request.Handle, ":")
+	parts := strings.SplitN(string(request.Handle), ":", 3)
 
-	if !ok || id == "" || code == "" || subtle.ConstantTimeCompare([]byte(request.Code), []byte(id)) != 1 {
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return nil, fmt.Errorf("error retrieving the plex pin: %w", ErrHandleInvalid)
+	}
+
+	state, id, code := parts[0], parts[1], parts[2]
+
+	if subtle.ConstantTimeCompare([]byte(request.Parameters.Get("state")), []byte(state)) != 1 {
+		return nil, fmt.Errorf("error retrieving the plex pin: %w", ErrPlexStateMismatch)
+	}
+
+	if issuer := request.Parameters.Get("iss"); issuer != "" && issuer != plexIssuer {
+		return nil, fmt.Errorf("error retrieving the plex pin: %w", ErrPlexIssuerMismatch)
+	}
+
+	if subtle.ConstantTimeCompare([]byte(request.Parameters.Get("code")), []byte(id)) != 1 {
 		return nil, fmt.Errorf("error retrieving the plex pin: %w", ErrPlexPINMismatch)
 	}
 

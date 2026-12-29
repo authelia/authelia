@@ -53,6 +53,7 @@ vi.mock("@views/Settings/TwoFactorAuthentication/OneTimePasswordDeleteDialog", (
     default: (props: any) => (
         <div data-testid="otp-delete-dialog" data-open={String(props.open)}>
             <button data-testid="delete-close" onClick={() => props.handleClose()} />
+            <button data-testid="delete-deleted" onClick={() => props.onDeleted?.()} />
         </div>
     ),
 }));

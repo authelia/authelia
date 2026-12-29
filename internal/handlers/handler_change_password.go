@@ -12,6 +12,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/regulation"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
@@ -122,8 +123,17 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		return
 	}
 
-	destroyOtherSessions(ctx, username, userSession.PublicID)
+	complete := logoutOtherSessions(ctx, username, userSession.PublicID, logoutTriggerPasswordChange, oidc.NewLogoutScope(oidc.LogoutEventPasswordChange, oidc.LogoutFacts{Everywhere: requestBody.LogoutEverywhere}))
 
+	handleChangePasswordNotify(ctx, username)
+
+	if !complete {
+		ctx.SetStatusCode(http.StatusMultiStatus)
+		ctx.SetJSONWarning(messageIncompletePasswordChangeLogout)
+	}
+}
+
+func handleChangePasswordNotify(ctx *middlewares.AutheliaCtx, username string) {
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred retrieving user details")
@@ -170,14 +180,6 @@ func handleChangePasswordPOST(ctx *middlewares.AutheliaCtx, successful *bool) {
 		ctx.ReplyOK()
 
 		return
-	}
-}
-
-func destroyOtherSessions(ctx *middlewares.AutheliaCtx, username, pid string) {
-	if err := ctx.Providers.Session.DestroyByUsername(ctx, username, pid); err != nil {
-		ctx.GetLogger().WithError(err).
-			WithFields(map[string]any{"username": username}).
-			Error("User has changed their password but some of their other sessions could not be destroyed")
 	}
 }
 

@@ -8,7 +8,7 @@ import (
 	"bytes"
 	"crypto/sha1" //nolint:gosec // Usage is for collision avoidance not security.
 	"embed"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -451,7 +451,7 @@ func newLocalesListHandler() (handler func(ctx *middlewares.AutheliaCtx), err er
 		return nil, fmt.Errorf("error occurred initializing the locale list handler: error occurred loading embedded languages: %w", err)
 	}
 
-	data, err = json.Marshal(middlewares.OKResponse{Status: "OK", Data: localeInfo})
+	data, err = jsonv2.Marshal(middlewares.OKResponse{Status: "OK", Data: localeInfo}, jsonv2.Deterministic(true))
 	if err != nil {
 		return nil, fmt.Errorf("error occurred initializing the locale list handler: error occurred marshaling the locale list: %w", err)
 	}

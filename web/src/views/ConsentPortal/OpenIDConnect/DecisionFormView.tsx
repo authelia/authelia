@@ -97,7 +97,7 @@ function DecisionFormView({ state, userInfo }: Props) {
             getConsentResponse(flowID, subflow)
                 .then((r) => {
                     setResponse(r);
-                    setClaims(r.claims || []);
+                    setClaims(r.claims);
                 })
                 .catch((error) => {
                     setError(error);
@@ -386,6 +386,7 @@ function DecisionFormView({ state, userInfo }: Props) {
                         ) : (
                             <DecisionFormPreConfiguration
                                 pre_configuration={response.pre_configuration}
+                                pre_configuration_lifespan={response.pre_configuration_lifespan}
                                 checked={preConfigure}
                                 onChangePreConfiguration={setPreConfigure}
                             />

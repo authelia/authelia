@@ -1023,10 +1023,76 @@ paths:
       security:
         - authelia_auth: []
   /api/logout:
+    get:
+      operationId: getLogout
+      tags:
+        - Authentication
+      summary: Pending Logout
+      description: >
+        Reports whether the OpenID Connect RP-Initiated Logout 1.0 request of the given flow is awaiting the
+        confirmation of the user, in which case the user must be asked to confirm the logout before the POST request to
+        this endpoint is made with the flow. A request whose id_token_hint identifies a session or user other than the
+        one logged in is not pending, and is reported as a mismatch.
+      parameters:
+        - in: query
+          name: flow_id
+          required: false
+          description: >
+            The identifier of the OpenID Connect RP-Initiated Logout 1.0 request, given to the logout page by the
+            redirect from the end session endpoint. A request is only reported or cancelled for its own flow.
+          schema:
+            type: string
+            format: uuid
+            examples:
+              - '8c6f6e2a-5b3e-4f0a-9d1c-2e7b3a4f5c6d'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/handlers.logoutPendingResponseBody'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+    delete:
+      operationId: deleteLogout
+      tags:
+        - Authentication
+      summary: Cancel Pending Logout
+      description: >
+        Cancels the OpenID Connect RP-Initiated Logout 1.0 request of the given flow awaiting the confirmation of the
+        user. The user remains logged in and the Relying Party is not redirected to.
+      parameters:
+        - in: query
+          name: flow_id
+          required: false
+          description: >
+            The identifier of the OpenID Connect RP-Initiated Logout 1.0 request, given to the logout page by the
+            redirect from the end session endpoint. A request is only reported or cancelled for its own flow.
+          schema:
+            type: string
+            format: uuid
+            examples:
+              - '8c6f6e2a-5b3e-4f0a-9d1c-2e7b3a4f5c6d'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+      security:
+        - authelia_auth: []
     post:
       operationId: postLogout
       summary: Logout
-      description: The logout endpoint allows a user to logout and destroy a session.
+      description: >
+        The logout endpoint allows a user to logout and destroy a session. When the body carries the flow of an OpenID
+        Connect RP-Initiated Logout 1.0 request awaiting confirmation and that the user confirmed it, it is consumed,
+        and if it carried a post logout redirect URI the response includes where to redirect the user to. Without
+        either the session is destroyed but no Relying Party is redirected to.
       tags:
         - Authentication
       requestBody:
@@ -1038,6 +1104,15 @@ paths:
       responses:
         "200":
           description: Successful Operation
+          headers:
+            Clear-Site-Data:
+              schema:
+                type: string
+                examples:
+                  - '"cache"'
+              description: >
+                The types of data the browser is asked to clear, which are configured for each session cookie domain. It's
+                absent when none are configured or the session wasn't destroyed.
           content:
             application/json:
               schema:
@@ -1061,7 +1136,9 @@ paths:
       summary: Password Change
       description: >
         The password change endpoint validates the user session, validates, and changes the password.
-        The same session cookie must be used for all steps in this process.
+        The same session cookie must be used for all steps in this process. It requires an elevated session, and second
+        factor authentication when the user has a second factor method, unless the user must change their password to
+        sign in.
       tags:
         - Password Change
       requestBody:
@@ -1077,6 +1154,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The password was changed but some of the other sessions could not be ended, or the tokens
+            could not be revoked when logout_everywhere is true. The status is OK and the code is
+            password_change_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
         "400":
           description: Bad Request
           content:
@@ -1229,6 +1315,10 @@ paths:
         started by an administrator, subject to the token kinds accepted by the identity verification finish endpoint.
         The same session cookie must be used for all steps in this process.
 
+        The other sessions of the user are ended, and their access tokens and refresh tokens are revoked including those
+        granted offline access, unless the user has a second factor method. In that case the user can end them with the
+        user sessions logout endpoint after they sign in and perform second factor authentication.
+
         This endpoint is step 3 of 3 in the password reset process.
       tags:
         - Password Reset
@@ -1245,6 +1335,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The password was reset but the other sessions of the user were not ended, either as the user
+            must perform second factor authentication to end them or as some of them could not be ended. The code is
+            password_reset_logout_incomplete and the status is OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
         "403":
           description: Forbidden
           content:
@@ -1532,6 +1631,59 @@ paths:
                   - '403 Forbidden'
       security:
         - {}
+        - authelia_auth: []
+          csrf_token: []
+  /api/user/sessions/logout:
+    post:
+      operationId: postUserSessionsLogout
+      summary: User Sessions Logout
+      description: >
+        The user sessions logout endpoint ends every session of the user other than the current session, including their
+        OpenID Connect 1.0 sessions which sends the Back-Channel Logout requests. It requires an elevated session,
+        and second factor authentication when the user has a second factor method.
+      tags:
+        - User Information
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.UserSessionsLogout.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. Some of the sessions could not be ended or the refresh tokens could not be revoked. The status
+            is OK and the code is user_sessions_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+      security:
         - authelia_auth: []
           csrf_token: []
   /api/admin/session/elevation:
@@ -1918,8 +2070,10 @@ paths:
       operationId: postAdminUserPasswordChange
       summary: Change User Password
       description: >
-        The password change endpoint sets the password of a user without knowing their current password, ends every
-        session of the user, and emails the user if they have an email address. It applies whatever the
+        The password change endpoint sets the password of a user without knowing their current password, and emails
+        the user if they have an email address. With logout_everywhere it also ends every session of the user,
+        including their OpenID Connect 1.0 sessions which sends the Back-Channel Logout requests, and revokes every
+        access token and refresh token of the user including those granted offline access. It applies whatever the
         authentication_backend.password_change.disable option is. An administrator can't change their own password
         with it. It requires an elevated administrator session and user management to be enabled.
       tags:
@@ -1937,6 +2091,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The password was changed but some of the sessions could not be ended, or the tokens
+            could not be revoked when logout_everywhere is true. The status is OK and the code is
+            user_password_change_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
         "400":
           description: >
             Bad Request. The code is user_username_required, user_username_invalid, invalid_request or password_policy.
@@ -1965,6 +2128,73 @@ paths:
           $ref: '#/components/responses/admin.UserNotFound'
         "500":
           description: Internal Server Error. The code is password_change_failed or operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/users/{username}/sessions/logout:
+    parameters:
+      - $ref: '#/components/parameters/admin.username'
+    post:
+      operationId: postAdminUserSessionsLogout
+      summary: Sign Out User
+      description: >
+        The sessions logout endpoint ends every session of a user, including their OpenID Connect 1.0 sessions which
+        sends the Back-Channel Logout requests. With logout_everywhere it also revokes every access token and refresh
+        token of the user including those granted offline access. An administrator can't sign themselves out with it. It
+        requires an elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminUserSessionsLogout.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. Some of the sessions could not be ended, or the tokens could not be revoked when
+            logout_everywhere is true. The status is OK and the code is user_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          description: >
+            Bad Request. The code is user_username_required, user_username_invalid or invalid_request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code user_self_logout_forbidden
+            when the user is the account of the administrator making the request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
           content:
             application/json:
               schema:
@@ -4115,6 +4345,215 @@ paths:
         - oauth2_dpop: []
         {{- end }}
         - {}
+  /api/oidc/end-session:
+    get:
+      operationId: getOpenIDConnectEndSession
+      tags:
+        - OpenID Connect 1.0
+      summary: OpenID Connect 1.0 End Session Endpoint
+      description: >
+        This endpoint performs OpenID Connect RP-Initiated Logout 1.0 Requests.
+
+
+        The request is validated, the client is resolved from the client_id and/or id_token_hint parameters, and the
+        post_logout_redirect_uri parameter is matched against those registered for that client. No session is ended by
+        this endpoint; the validated request is stored, and the End-User is redirected to the logout
+        page with the flow_id of the request, where they must confirm the logout before it occurs. See
+        https://openid.net/specs/openid-connect-rpinitiated-1_0.html.
+      parameters:
+        - in: query
+          name: id_token_hint
+          required: false
+          description: >
+            RECOMMENDED. ID Token previously issued by the OP to the RP passed to the Logout Endpoint as a hint about
+            the End-User's current authenticated session with the Client. This is used as an indication of the identity
+            of the End-User that the RP is requesting be logged out by the OP. The OP need not be listed as an audience
+            of the ID Token when it is used as an id_token_hint value. An expired ID Token is accepted.
+          schema:
+            type: string
+            examples:
+              - 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjdjMDdjZDdhIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20vIiwic3ViIjoiOWNiYTMyYTAtNjNhMi00MmQ1LTgzZWItZGZjNzU4OGEyMjIiLCJhdWQiOiJhcHAiLCJleHAiOjE1MTQ3OTc5NDIsImlhdCI6MTUxNDc5Nzg5Mn0.ZAQsJbGCJ2yPLkPCApjEMaGJHDFKbXHJQqMRSAFRGRE'
+        - in: query
+          name: logout_hint
+          required: false
+          description: >
+            OPTIONAL. Hint to the Authorization Server about the End-User that is logging out. The value and meaning of
+            this parameter is left up to the OP's discretion. For instance, the value might contain an email address,
+            phone number, username, or session identifier pertaining to the RP's session with the OP for the End-User.
+          schema:
+            type: string
+            examples:
+              - 'john'
+        - in: query
+          name: client_id
+          required: false
+          description: >
+            OPTIONAL. OAuth 2.0 Client Identifier valid at the Authorization Server. When both client_id and
+            id_token_hint are present they must identify the same client. The client_id parameter is required when the
+            post_logout_redirect_uri parameter is used without the id_token_hint parameter.
+          schema:
+            type: string
+            examples:
+              - 'app'
+        - in: query
+          name: post_logout_redirect_uri
+          required: false
+          description: >
+            OPTIONAL. URI to which the RP is requesting that the End-User's User Agent be redirected after a logout has
+            been performed. This URI MUST exactly match one of the Post-Logout Redirection URI values for the Client
+            pre-registered at the OP, with the matching performed as described in Section 6.2.1 of [RFC3986] (Simple
+            String Comparison). The use of this parameter requires either the client_id or id_token_hint parameter.
+          schema:
+            type: string
+            format: uri
+            examples:
+              - 'https://app.{{ .Domain | default "example.com" }}/logged-out'
+        - in: query
+          name: state
+          required: false
+          description: >
+            OPTIONAL. Opaque value used by the RP to maintain state between the logout request and the callback to the
+            endpoint specified by the post_logout_redirect_uri parameter. If included in the logout request, the OP
+            passes this value back to the RP using the state parameter when redirecting the User Agent back to the RP.
+          schema:
+            type: string
+            examples:
+              - 'oV84Vsy7wyCgRk2h4aZBmXZq4q3g2f'
+        - in: query
+          name: ui_locales
+          required: false
+          description: >
+            Not Supported: End-User's preferred languages and scripts for the user interface, represented as a
+            space-separated list of BCP47 [RFC5646] language tag values, ordered by preference.
+          schema:
+            type: string
+      responses:
+        "302":
+          description: >
+            Found. Both successful and unsuccessful requests are redirected; errors are never redirected to an
+            unvalidated post logout redirect URI.
+          headers:
+            Location:
+              schema:
+                type: string
+              description: >
+                Redirection location for the logout confirmation flow, or the consent completion flow which displays
+                the error when the request could not be processed.
+        "500":
+          description: Internal Server Error
+      security:
+        - {}
+    post:
+      operationId: postOpenIDConnectEndSession
+      tags:
+        - OpenID Connect 1.0
+      summary: OpenID Connect 1.0 End Session Endpoint
+      description: >
+        This endpoint performs OpenID Connect RP-Initiated Logout 1.0 Requests.
+
+
+        The request is validated and stored, and the User Agent is redirected to the logout page with a flow id the
+        logout page uses to ask the End-User to confirm the logout. The session of the End-User is not used by this
+        endpoint, as the session cookie is not sent with a cross-site POST, nor with any cross-site request when it has
+        the SameSite attribute set to Strict. The request is instead checked against the session when the End-User
+        confirms the logout. See https://openid.net/specs/openid-connect-rpinitiated-1_0.html.
+      requestBody:
+        description: RP-Initiated Logout Request Parameters.
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/openid.spec.RPInitiatedLogoutRequest'
+      responses:
+        "302":
+          description: >
+            Found. The request could not be processed and the User Agent is redirected to the consent completion flow
+            which displays the error; errors are never redirected to an unvalidated post logout redirect URI.
+          headers:
+            Location:
+              schema:
+                type: string
+              description: The consent completion flow which displays the error.
+        "303":
+          description: See Other. The request was stored and the User Agent is redirected to the logout page.
+          headers:
+            Location:
+              schema:
+                type: string
+              description: The logout page with the flow id of the request in the query.
+        "500":
+          description: Internal Server Error
+      security:
+        - {}
+  /api/oidc/check-session:
+    get:
+      operationId: getOpenIDConnectCheckSession
+      tags:
+        - OpenID Connect 1.0
+      summary: OpenID Connect 1.0 Check Session IFrame
+      description: >
+        This endpoint serves the OpenID Connect Session Management 1.0 OP iframe, which a client loads in order to detect
+        that the login state of the End-User changed. It only exists when session management is enabled. See
+        https://openid.net/specs/openid-connect-session-1_0.html#OPiframe.
+      responses:
+        "200":
+          description: OK
+          content:
+            text/html:
+              schema:
+                type: string
+                description: The OP iframe.
+        "404":
+          description: >
+            Not Found. Session management is not enabled, or the host is not one which Authelia is configured for.
+      security:
+        - {}
+  /api/oidc/check-session/origin:
+    get:
+      operationId: getOpenIDConnectCheckSessionOrigin
+      tags:
+        - OpenID Connect 1.0
+      summary: OpenID Connect 1.0 Check Session Origin Validation
+      description: >
+        This endpoint is used by the OpenID Connect Session Management 1.0 OP iframe to determine if the origin of a
+        message is an origin of the client. It only exists when session management is enabled.
+      parameters:
+        - in: query
+          name: client_id
+          required: true
+          description: The identifier of the client.
+          schema:
+            type: string
+        - in: query
+          name: origin
+          required: true
+          description: The origin of the message.
+          schema:
+            type: string
+            examples:
+              - 'https://app.{{ .Domain | default "example.com" }}'
+      responses:
+        "204":
+          description: No Content. The origin is an origin of the client.
+        "400":
+          description: Bad Request. A required parameter is absent.
+        "403":
+          description: Forbidden. The client is unknown, or the origin is not an origin of the client.
+        "404":
+          description: Not Found. Session management is not enabled.
+        "429":
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 0
+              description: The number of seconds to wait before the request can be retried.
+      security:
+        - {}
   /api/oidc/consent:
     get:
       operationId: getOpenIDConnectConsent
@@ -4830,11 +5269,20 @@ components:
           type: string
           format: uuid
           description: >
-            The flow ID of an OpenID Connect 1.0 consent flow being continued by another user. The subject of the
-            consent session is cleared when it belongs to the user being logged out.
+            The flow of the OpenID Connect RP-Initiated Logout 1.0 request the user confirmed, or of an OpenID Connect
+            1.0 consent flow being continued by another user. Only when it matches the pending logout request and the
+            user confirmed it is that request consumed and its post logout redirect URI returned. Otherwise the subject
+            of the consent session is cleared when it belongs to the user being logged out.
           pattern: '^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$'
           examples:
             - '3ebcfbc5-b0fd-4ee0-9d3c-080ae1e7298c'
+        confirmed:
+          type: boolean
+          description: >
+            Whether the user confirmed the OpenID Connect RP-Initiated Logout 1.0 request of the flow. A request which
+            wasn't confirmed is not consumed, and the user is logged out without it.
+          examples:
+            - true
     handlers.logoutResponseBody:
       type: object
       properties:
@@ -4849,6 +5297,78 @@ components:
               type: boolean
               examples:
                 - true
+            redirectURL:
+              description: >
+                The validated post logout redirect URI of the OpenID Connect RP-Initiated Logout 1.0 request which was
+                consumed, including the state. When present the user must be redirected to it rather than the target
+                URL.
+              type: string
+              format: uri
+              examples:
+                - 'https://app.{{ .Domain | default "example.com" }}/logged-out?state=oV84Vsy7wyCgRk2h4aZBmXZq4q3g2f'
+            otherDomains:
+              description: >
+                True when the user was signed in and there are other session cookie domains configured, which the user
+                may still be signed in to as each has a session of its own. Omitted otherwise.
+              type: boolean
+              examples:
+                - true
+            frontChannelLogoutURIs:
+              description: >
+                The OpenID Connect Front-Channel Logout 1.0 URIs of the clients which participated in the ended
+                sessions. Each must be loaded in a hidden iframe before the user is redirected so each client can log
+                the user out. Omitted when there are none.
+              type: array
+              items:
+                type: string
+                format: uri
+              examples:
+                - - 'https://app.{{ .Domain | default "example.com" }}/logout?iss=https%3A%2F%2Fauth.{{ .Domain | default "example.com" }}&sid=4c8d0f3e-2a1b-4c5d-9e6f-7a8b9c0d1e2f'
+    handlers.logoutPendingResponseBody:
+      type: object
+      properties:
+        status:
+          type: string
+          examples:
+            - OK
+        data:
+          type: object
+          properties:
+            pending:
+              description: Whether an OpenID Connect RP-Initiated Logout 1.0 request is awaiting confirmation.
+              type: boolean
+              examples:
+                - true
+            mismatch:
+              description: >
+                Whether the request identifies a session or user other than the one logged in, in which case it is not
+                honored. Omitted when it does not.
+              type: boolean
+              examples:
+                - false
+            clientID:
+              description: The identifier of the client which requested the logout, if known.
+              type: string
+              examples:
+                - 'app'
+            clientName:
+              description: The name of the client which requested the logout, if known.
+              type: string
+              examples:
+                - 'Example App'
+            redirectHost:
+              description: The host the user is redirected to after the logout. Omitted when they aren't redirected.
+              type: string
+              examples:
+                - 'app.{{ .Domain | default "example.com" }}'
+            returnURL:
+              description: >
+                The site of the client which requested the logout, which the user can return to if they cancel the
+                logout. Omitted when the client isn't known or isn't a website.
+              type: string
+              format: uri
+              examples:
+                - 'https://app.{{ .Domain | default "example.com" }}/'
     handlers.HealthVerboseResponse:
       type: object
       description: >
@@ -4932,6 +5452,14 @@ components:
           type: string
           examples:
             - new_password456
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Revokes every access token and refresh token of the user including those granted offline access. The other
+            sessions of the user are always ended, which sends the Back-Channel Logout requests. The current session
+            isn't ended, the client must use the logout endpoint afterwards which also performs the Front-Channel
+            Logout.
     {{- end }}
     {{- if .PasswordResetStart }}
     handlers.PasswordResetStep1RequestBody:
@@ -5088,6 +5616,7 @@ components:
             - 'operation_failed'
             - 'password_backend_complexity'
             - 'password_change_failed'
+            - 'password_change_logout_incomplete'
             - 'password_incorrect'
             - 'password_policy'
             - 'password_reset_failed'
@@ -5109,6 +5638,7 @@ components:
             - 'user_modify_failed'
             - 'user_no_email'
             - 'user_not_found'
+            - 'user_password_change_logout_incomplete'
             - 'user_password_modify_unsupported'
             - 'user_password_reset_email_failed'
             - 'user_self_delete_forbidden'
@@ -5175,8 +5705,10 @@ components:
         code:
           type: string
           enum:
+            - 'password_change_logout_incomplete'
             - 'user_create_incomplete'
             - 'user_delete_incomplete'
+            - 'user_password_change_logout_incomplete'
           examples:
             - 'user_delete_incomplete'
         message:
@@ -5321,7 +5853,7 @@ components:
             - 'groups'
         multiple:
           type: boolean
-          description: Indicates the attribute accepts several values. Omitted when false.
+          description: Indicates the attribute accepts several values.
     handlers.AdminNameRule:
       type: object
       description: The rule a username or group name must satisfy.
@@ -5345,8 +5877,9 @@ components:
     handlers.AdminUser:
       type: object
       description: >
-        A user. Properties are omitted when empty. The attribute names are the names used by the user fields endpoint
-        and the update mask.
+        A user. Properties are omitted when empty, except for the username, display name, email addresses, groups, and
+        the second factor methods which are always included. The attribute names are the names used by the user fields
+        endpoint and the update mask.
       properties:
         username:
           type: string
@@ -5488,6 +6021,21 @@ components:
         password:
           type: string
           format: password
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Ends every session of the user, including their OpenID Connect 1.0 sessions which sends the Back-Channel
+            Logout requests, and revokes every access token and refresh token of the user including those granted
+            offline access.
+    handlers.AdminUserSessionsLogout.Request:
+      type: object
+      properties:
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Revokes every access token and refresh token of the user including those granted offline access.
     handlers.AdminGroups.Response:
       type: object
       properties:
@@ -5608,6 +6156,11 @@ components:
             can_skip_second_factor:
               description: Indicates if the user is capable of satisfying the 2FA rule to skip the One-Time Code.
               type: boolean
+            require_second_factor_sessions:
+              description: >
+                Indicates if the user must perform 2FA to change their password or end their other sessions, even when the
+                elevation doesn't require it.
+              type: boolean
             factor_knowledge:
               description: Indicates if the knowledge factor of 2FA has been satisfied.
               type: boolean
@@ -5639,6 +6192,16 @@ components:
           description: The One-Time Code sent to the users email address.
           type: string
     {{- if .TOTP }}
+    handlers.UserSessionsLogout.Request:
+      type: object
+      properties:
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Revokes every access token and refresh token of the user including those granted offline access. The current
+            session isn't ended, the client must use the logout endpoint afterwards which also performs the
+            Front-Channel Logout.
     handlers.TOTPOptions:
       type: object
       properties:
@@ -6492,6 +7055,33 @@ components:
               type: boolean
               examples:
                 - true
+            pre_configuration_lifespan:
+              description: >
+                The number of seconds the consent is remembered for when the user chooses to. It's absent when the consent
+                can't be remembered.
+              type: integer
+              examples:
+                - 604800
+            access_mode:
+              description: >
+                When the access of the client ends if the user provides consent. The access continues after the user logs
+                out when it's offline, continues until the user logs out when it's online, and can't be refreshed when it's
+                token. It's absent when the client isn't requesting an access token.
+              type: string
+              enum:
+                - 'offline'
+                - 'online'
+                - 'token'
+              examples:
+                - 'offline'
+            access_lifespan:
+              description: >
+                The number of seconds which applies to the access_mode, which is the longest the access can be refreshed
+                for when it's offline, how long an access token can remain valid after the user logs out when it's online,
+                and the lifespan of the access token when it's token. It's absent when there is no limit.
+              type: integer
+              examples:
+                - 7776000
     openid.request.consent.body:
       description: The consent decision submitted by the user during the consent workflow.
       type: object
@@ -7118,6 +7708,9 @@ components:
         - 'request_uri_parameter_supported'
         - 'require_request_uri_registration'
         - 'claims_parameter_supported'
+        - 'end_session_endpoint'
+        - 'backchannel_logout_supported'
+        - 'backchannel_logout_session_supported'
       properties:
         acr_values_supported:
           description:
@@ -7140,14 +7733,23 @@ components:
             If omitted, the default value is false.
           type: boolean
           examples:
-            - false
+            - true
         backchannel_logout_supported:
           description: >
             Boolean value specifying whether the OP supports back-channel logout, with true indicating support. If
             omitted, the default value is false.
           type: boolean
           examples:
-            - false
+            - true
+        check_session_iframe:
+          description: >
+            URL of an OP iframe that supports cross-origin communications for session state information with the RP
+            Client, using the HTML5 postMessage API. Only present when session management is enabled. See Also: OpenID
+            Connect Session Management 1.0: https://openid.net/specs/openid-connect-session-1_0.html
+          type: string
+          format: uri
+          examples:
+            - '{{ .BaseURL | default "https://auth.example.com/" }}api/oidc/check-session'
         claims_parameter_supported:
           description: >
             Boolean value specifying whether the OP supports use of the claims parameter, with true indicating support.
@@ -7247,6 +7849,15 @@ components:
             - - 'page'
           items:
             $ref: '#/components/schemas/openid.spec.DisplayType'
+        end_session_endpoint:
+          description: >
+            URL at the OP to which an RP can perform a redirect to request that the End-User be logged out at the OP.
+            See Also: OpenID Connect RP-Initiated Logout 1.0:
+            https://openid.net/specs/openid-connect-rpinitiated-1_0.html
+          type: string
+          format: uri
+          examples:
+            - '{{ .BaseURL | default "https://auth.example.com/" }}api/oidc/end-session'
         frontchannel_logout_session_supported:
           description: >
             Boolean value specifying whether the OP can pass iss (issuer) and sid (session ID) query parameters to
@@ -8946,6 +9557,61 @@ components:
             The DPoP proof presented at the token endpoint must be signed by this key.
           examples:
             - '0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I'
+          type: string
+    openid.spec.RPInitiatedLogoutRequest:
+      type: object
+      properties:
+        id_token_hint:
+          description: >
+            RECOMMENDED. ID Token previously issued by the OP to the RP passed to the Logout Endpoint as a hint
+            about the End-User's current authenticated session with the Client. This is used as an indication of
+            the identity of the End-User that the RP is requesting be logged out by the OP. The OP need not be
+            listed as an audience of the ID Token when it is used as an id_token_hint value. An expired ID Token
+            is accepted.
+          examples:
+            - 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjdjMDdjZDdhIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20vIiwic3ViIjoiOWNiYTMyYTAtNjNhMi00MmQ1LTgzZWItZGZjNzU4OGEyMjIiLCJhdWQiOiJhcHAiLCJleHAiOjE1MTQ3OTc5NDIsImlhdCI6MTUxNDc5Nzg5Mn0.ZAQsJbGCJ2yPLkPCApjEMaGJHDFKbXHJQqMRSAFRGRE'
+          type: string
+        logout_hint:
+          description: >
+            OPTIONAL. Hint to the Authorization Server about the End-User that is logging out. The value and
+            meaning of this parameter is left up to the OP's discretion. For instance, the value might contain
+            an email address, phone number, username, or session identifier pertaining to the RP's session with
+            the OP for the End-User.
+          examples:
+            - 'john'
+          type: string
+        client_id:
+          description: >
+            OPTIONAL. OAuth 2.0 Client Identifier valid at the Authorization Server. When both client_id and
+            id_token_hint are present they must identify the same client. The client_id parameter is required
+            when the post_logout_redirect_uri parameter is used without the id_token_hint parameter.
+          examples:
+            - 'app'
+          type: string
+        post_logout_redirect_uri:
+          description: >
+            OPTIONAL. URI to which the RP is requesting that the End-User's User Agent be redirected after a
+            logout has been performed. This URI MUST exactly match one of the Post-Logout Redirection URI values
+            for the Client pre-registered at the OP, with the matching performed as described in Section 6.2.1
+            of [RFC3986] (Simple String Comparison). The use of this parameter requires either the client_id or
+            id_token_hint parameter.
+          examples:
+            - 'https://app.{{ .Domain | default "example.com" }}/logged-out'
+          type: string
+          format: uri
+        state:
+          description: >
+            OPTIONAL. Opaque value used by the RP to maintain state between the logout request and the callback
+            to the endpoint specified by the post_logout_redirect_uri parameter. If included in the logout
+            request, the OP passes this value back to the RP using the state parameter when redirecting the User
+            Agent back to the RP.
+          examples:
+            - 'oV84Vsy7wyCgRk2h4aZBmXZq4q3g2f'
+          type: string
+        ui_locales:
+          description: >
+            Not Supported: End-User's preferred languages and scripts for the user interface, represented as a
+            space-separated list of BCP47 [RFC5646] language tag values, ordered by preference.
           type: string
     openid.spec.SubjectIdentifier:
       description: >

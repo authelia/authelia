@@ -90,7 +90,7 @@ func TestBuildCSP(t *testing.T) {
 				codeCSPValuesCommon,
 				codeCSPValuesProduction,
 			},
-			"default-src 'self'; base-uri 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'",
+			"default-src 'self'; base-uri 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; script-src 'self'; style-src 'self' 'nonce-${NONCE}'",
 		},
 		{
 			"ShouldParseDevelopment",
@@ -99,7 +99,7 @@ func TestBuildCSP(t *testing.T) {
 				codeCSPValuesCommon,
 				codeCSPValuesDevelopment,
 			},
-			"default-src 'self' 'unsafe-eval'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'none'; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; style-src 'self' 'nonce-${NONCE}'",
+			"default-src 'self' 'unsafe-eval'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src ${OIDC_CLIENT_FRONTCHANNEL_LOGOUT_URIS}; img-src 'self' data:${OIDC_CLIENT_LOGO_URIS}; object-src 'none'; style-src 'self' 'nonce-${NONCE}'",
 		},
 	}
 

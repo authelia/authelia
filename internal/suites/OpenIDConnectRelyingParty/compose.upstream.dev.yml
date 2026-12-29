@@ -26,12 +26,35 @@ services:
     volumes:
       - './example/compose/authelia/resources:/resources'
       - '../..:/app:cached'
+      - 'authelia-upstream-frontend:/app/internal/server/public_html'
       - '${GOPATH}:/go:cached'
       - './OpenIDConnectRelyingParty/upstream/configuration.yml:/config/configuration.yml'
       - './OpenIDConnectRelyingParty/upstream/users.yml:/config/users.yml'
       - './common/pki:/pki'
       - './common/pki/public.crt:/certs/public.crt'
       - './common/pki/ca.public.crt:/certs/ca.public.crt'
+    depends_on:
+      authelia-upstream-frontend:
+        condition: 'service_completed_successfully'
+    networks:
+      authelianet: {}
+  # The portal of the external provider can't be the hot reloaded one, as that belongs to the instance under test. It's built
+  # once into a volume instead, which leaves the placeholders of the working directory alone.
+  authelia-upstream-frontend:
+    cpus: 4
+    build:
+      context: 'example/compose/authelia'
+      dockerfile: 'Dockerfile.frontend'
+      args:
+        USER_ID: '${USER_ID}'
+        GROUP_ID: '${GROUP_ID}'
+    command: ['sh', '-c', 'pnpm install --ignore-scripts --frozen-lockfile && pnpm build']
+    working_dir: '/app'
+    volumes:
+      - '../../web:/app'
+      - '~/.local/share/pnpm/store:/app/.pnpm-store'
+      - '/app/node_modules'
+      - 'authelia-upstream-frontend:/internal/server/public_html'
     networks:
       authelianet: {}
   authelia-backend:
@@ -40,4 +63,6 @@ services:
     depends_on:
       authelia-upstream-backend:
         condition: 'service_started'
+volumes:
+  authelia-upstream-frontend: {}
 ...

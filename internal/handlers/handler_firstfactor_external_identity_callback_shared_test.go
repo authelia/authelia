@@ -80,9 +80,9 @@ func TestFirstFactorExternalIdentitySharedCallbackGET(t *testing.T) {
 			defer mock.Close()
 
 			if tc.Shared {
-				mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartySharedProviders(server.URL+"/token", key, identity.ResponseModeQuery)
+				mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartySharedProviders(t, server, "/token", key, identity.ResponseModeQuery)
 			} else {
-				mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
+				mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, "/token", key, false)
 			}
 
 			if tc.Delivery {
@@ -94,7 +94,7 @@ func TestFirstFactorExternalIdentitySharedCallbackGET(t *testing.T) {
 
 			mock.Ctx.Request.SetHost("login.example.com:8080")
 
-			setTestExternalIdentityFlow(t, mock)
+			setTestExternalIdentityFlow(t, mock, identity.ResponseModeQuery, tc.Shared)
 
 			if tc.Linked {
 				setupTestOpenIDConnectCallbackLinked(mock)
@@ -103,9 +103,9 @@ func TestFirstFactorExternalIdentitySharedCallbackGET(t *testing.T) {
 			observed := requests.Load()
 
 			if tc.Delivery {
-				FirstFactorExternalIdentitySharedCallbackGET(mock.Ctx)
+				testExternalIdentityCallbackGET(mock, true)
 			} else {
-				FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+				testExternalIdentityCallbackGET(mock, false)
 			}
 
 			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
@@ -144,7 +144,7 @@ func TestFirstFactorExternalIdentitySharedCallbackFormPostRelay(t *testing.T) {
 
 			defer mock.Close()
 
-			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartySharedProviders(server.URL+"/token", key, identity.ResponseModeFormPost)
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartySharedProviders(t, server, "/token", key, identity.ResponseModeFormPost)
 
 			values := url.Values{"code": {"the-code"}, "state": {"the-state"}}
 
@@ -173,7 +173,7 @@ func TestFirstFactorExternalIdentitySharedCallbackFormPostRelay(t *testing.T) {
 
 			assert.Contains(t, body, `action="https://login.example.com:8080/api/identity/callback"`)
 			assert.Contains(t, body, `name="iss" value="https://op.example.com"`)
-			assert.Contains(t, body, `name="external_identity_relay" value="true"`)
+			assert.Contains(t, body, `name="external_identity_relay" value="form_post"`)
 		})
 	}
 }

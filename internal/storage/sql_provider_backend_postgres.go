@@ -179,6 +179,9 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 
 	provider.sqlCountStaleOAuth2ConsentSessions = provider.db.Rebind(provider.sqlCountStaleOAuth2ConsentSessions)
 	provider.sqlDeleteStaleOAuth2ConsentSessions = provider.db.Rebind(provider.sqlDeleteStaleOAuth2ConsentSessions)
+	provider.sqlDeleteExpiredOAuth2ConsentSessions = provider.db.Rebind(provider.sqlDeleteExpiredOAuth2ConsentSessions)
+	provider.sqlDeleteExpiredOAuth2DeviceCodeSessions = provider.db.Rebind(provider.sqlDeleteExpiredOAuth2DeviceCodeSessions)
+	provider.sqlDeleteExpiredOAuth2PushedAuthorizationSessions = provider.db.Rebind(provider.sqlDeleteExpiredOAuth2PushedAuthorizationSessions)
 	provider.sqlUpdateOAuth2ConsentSessionGranted = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionGranted)
 	provider.sqlUpdateOAuth2ConsentSessionBinding = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionBinding)
 	provider.sqlUpdateOAuth2ConsentSessionSubjectClear = provider.db.Rebind(provider.sqlUpdateOAuth2ConsentSessionSubjectClear)
@@ -270,6 +273,12 @@ func NewPostgreSQLProvider(config *schema.Configuration, caCertPool *x509.CertPo
 	provider.sqlInsertOAuth2DPoPNonce = provider.db.Rebind(provider.sqlInsertOAuth2DPoPNonce)
 	provider.sqlSelectOAuth2DPoPNonce = provider.db.Rebind(provider.sqlSelectOAuth2DPoPNonce)
 	provider.sqlDeleteExpiredOAuth2DPoPNonces = provider.db.Rebind(provider.sqlDeleteExpiredOAuth2DPoPNonces)
+
+	provider.sqlInsertOAuth2SessionID = provider.db.Rebind(provider.sqlInsertOAuth2SessionID)
+	provider.sqlSelectOAuth2SessionIDBySector = provider.db.Rebind(provider.sqlSelectOAuth2SessionIDBySector)
+	provider.sqlSelectOAuth2SessionIDBySessionID = provider.db.Rebind(provider.sqlSelectOAuth2SessionIDBySessionID)
+	provider.sqlSelectOAuth2SessionIDsOldest = provider.db.Rebind(provider.sqlSelectOAuth2SessionIDsOldest)
+	provider.sqlOAuth2Logout = newSQLOAuth2LogoutQueries(provider.name, provider.db.Rebind)
 
 	provider.schema = config.Storage.PostgreSQL.Schema
 

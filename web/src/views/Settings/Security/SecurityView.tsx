@@ -2,15 +2,19 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useState } from "react";
 
+import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@components/UI/Button";
 import { Card } from "@components/UI/Card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@components/UI/Tooltip";
+import { SecuritySubRoute, SettingsRoute } from "@constants/Routes";
+import { SignOut } from "@constants/SearchParams";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useConfiguration } from "@hooks/Configuration";
+import { usePortalSearch } from "@hooks/QueryParam";
 import { useAutheliaState } from "@hooks/State";
 import { useUserInfoGET } from "@hooks/UserInfo";
 import { Configuration } from "@models/Configuration";
@@ -18,6 +22,7 @@ import { UserSessionElevation, getUserSessionElevation } from "@services/UserSes
 import IdentityVerificationDialog from "@views/Settings/Common/IdentityVerificationDialog";
 import SecondFactorDialog from "@views/Settings/Common/SecondFactorDialog";
 import ChangePasswordDialog from "@views/Settings/Security/ChangePasswordDialog";
+import SignOutSessionsDialog from "@views/Settings/Security/SignOutSessionsDialog";
 
 interface PasswordChangeButtonProps {
     configuration: Configuration | undefined;
@@ -61,12 +66,18 @@ const SettingsView = function () {
     const [dialogIVOpening, setDialogIVOpening] = useState(false);
     const [dialogPWChangeOpen, setDialogPWChangeOpen] = useState(false);
     const [dialogPWChangeOpening, setDialogPWChangeOpening] = useState(false);
+    const [dialogSignOutOpen, setDialogSignOutOpen] = useState(false);
+    const [dialogSignOutOpening, setDialogSignOutOpening] = useState(false);
     const { data: configuration, error: fetchConfigurationError } = useConfiguration();
+    const navigate = useNavigate();
+    const search = usePortalSearch();
+    const signOutRequested = search[SignOut] !== undefined && userInfo !== undefined;
 
     const handleResetStateOpening = () => {
         setDialogSFOpening(false);
         setDialogIVOpening(false);
         setDialogPWChangeOpening(false);
+        setDialogSignOutOpening(false);
     };
 
     const handleResetState = useCallback(() => {
@@ -74,12 +85,20 @@ const SettingsView = function () {
 
         setElevation(undefined);
         setDialogPWChangeOpen(false);
+        setDialogSignOutOpen(false);
     }, []);
 
-    const handleOpenChangePWDialog = useCallback(() => {
-        handleResetStateOpening();
-        setDialogPWChangeOpen(true);
-    }, []);
+    const handleElevated = useCallback(() => {
+        setElevation(undefined);
+
+        if (dialogPWChangeOpening) {
+            handleResetStateOpening();
+            setDialogPWChangeOpen(true);
+        } else if (dialogSignOutOpening) {
+            handleResetStateOpening();
+            setDialogSignOutOpen(true);
+        }
+    }, [dialogPWChangeOpening, dialogSignOutOpening]);
 
     const handleSFDialogClosed = (ok: boolean, changed: boolean) => {
         if (!ok) {
@@ -97,10 +116,7 @@ const SettingsView = function () {
                         const isElevatedFromRefresh =
                             refreshedElevation.elevated || refreshedElevation.skip_second_factor;
                         if (isElevatedFromRefresh) {
-                            setElevation(undefined);
-                            if (dialogPWChangeOpening) {
-                                handleOpenChangePWDialog();
-                            }
+                            handleElevated();
                         } else {
                             setDialogIVOpening(true);
                         }
@@ -113,10 +129,7 @@ const SettingsView = function () {
         } else {
             const isElevated = elevation && (elevation.elevated || elevation.skip_second_factor);
             if (isElevated) {
-                setElevation(undefined);
-                if (dialogPWChangeOpening) {
-                    handleOpenChangePWDialog();
-                }
+                handleElevated();
             } else {
                 setDialogIVOpening(true);
             }
@@ -139,12 +152,9 @@ const SettingsView = function () {
                 return;
             }
 
-            setElevation(undefined);
-            if (dialogPWChangeOpening) {
-                handleOpenChangePWDialog();
-            }
+            handleElevated();
         },
-        [dialogPWChangeOpening, handleOpenChangePWDialog, handleResetState],
+        [handleElevated, handleResetState],
     );
 
     const handleIVDialogOpened = () => {
@@ -152,7 +162,11 @@ const SettingsView = function () {
     };
 
     const handleElevationRefresh = async () => {
-        const result = await getUserSessionElevation();
+        const current = await getUserSessionElevation();
+        // Both of the actions on this page end the other sessions of the user, which a second factor method always protects.
+        const result = current?.require_second_factor_sessions
+            ? { ...current, can_skip_second_factor: false, require_second_factor: true }
+            : current;
         setElevation(result);
         return result;
     };
@@ -165,9 +179,31 @@ const SettingsView = function () {
 
     const handleChangePassword = () => {
         setDialogPWChangeOpening(true);
+        setDialogSignOutOpening(false);
 
         handleElevation();
     };
+
+    const handleSignOutSessions = () => {
+        setDialogSignOutOpening(true);
+        setDialogPWChangeOpening(false);
+
+        handleElevation();
+    };
+
+    const handleSignOutRequested = useEffectEvent(() => {
+        const remaining = Object.fromEntries(Object.entries(search).filter(([key]) => key !== SignOut));
+
+        navigate({ replace: true, search: remaining, to: `${SettingsRoute}${SecuritySubRoute}` })
+            .then(handleSignOutSessions)
+            .catch(console.error);
+    });
+
+    useEffect(() => {
+        if (signOutRequested) {
+            handleSignOutRequested();
+        }
+    }, [signOutRequested]);
 
     useEffect(() => {
         if (fetchUserInfoError) {
@@ -200,6 +236,7 @@ const SettingsView = function () {
                     handleResetState();
                 }}
             />
+            <SignOutSessionsDialog open={dialogSignOutOpen} setClosed={handleResetState} />
 
             <div className="flex items-start justify-center h-screen pt-16">
                 <Card className="flex items-center justify-center h-auto">
@@ -219,9 +256,9 @@ const SettingsView = function () {
                                 </p>
                                 <div className="flex items-center">
                                     <p className="mr-2">{translate("Email")}:</p>
-                                    <p>{userInfo?.emails?.[0] || ""}</p>
+                                    <p>{userInfo?.emails[0] || ""}</p>
                                 </div>
-                                {userInfo?.emails && userInfo.emails.length > 1 && (
+                                {userInfo && userInfo.emails.length > 1 && (
                                     <ul className="p-0 pl-8 w-full">
                                         {" "}
                                         {userInfo.emails.slice(1).map((email: string) => (
@@ -240,6 +277,14 @@ const SettingsView = function () {
                                 translate={translate}
                                 handleChangePassword={handleChangePassword}
                             />
+                            <Button
+                                id="sign-out-sessions-button"
+                                variant="outline"
+                                className="mt-2 p-2 w-full"
+                                onClick={handleSignOutSessions}
+                            >
+                                {translate("Sign Out Other Sessions")}
+                            </Button>
                         </div>
                     </div>
                 </Card>

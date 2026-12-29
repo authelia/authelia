@@ -20,7 +20,7 @@ const ExternalIdentityLinkItem = function (props: Props) {
 
     // A link whose signature could not be verified is listed only so it can be removed. It can't be used to sign in, and
     // none of the values which describe the external account are returned for it.
-    const invalid = link.invalid === true;
+    const invalid = link.invalid;
 
     return (
         <CredentialItem

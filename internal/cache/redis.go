@@ -218,11 +218,15 @@ func (r *Redis) SessionGet(ctx context.Context, issuer, id string) (record sessi
 }
 
 // SessionGetByPublicID implements the Provider interface. The public id index is maintained separately from the session
-// it refers to, so it's only trusted when that session still records the public id.
+// it refers to, so it's only trusted when that session still records the public id. As the index is only updated once a
+// session which moved to a new id has been saved under it, a session which was moved is looked up at the id it moved
+// to. A session whose move is still in progress, as it's not yet saved under that id, is returned without any data, as
+// it may not be treated as absent. Every read is performed by a script for the same reason as SessionGet, as a session
+// which is missing from a replica which lags behind may not be treated as absent either.
 func (r *Redis) SessionGetByPublicID(ctx context.Context, issuer, pid string) (record session.Record, err error) {
 	var id string
 
-	if id, err = r.client.Get(ctx, getSessionPublicKey(issuer, pid)).Result(); err != nil {
+	if id, err = redisSessionGetPublicID.Run(ctx, r.client, []string{getSessionPublicKey(issuer, pid)}).Text(); err != nil {
 		if errors.Is(err, redis.Nil) {
 			return nil, nil
 		}
@@ -232,17 +236,33 @@ func (r *Redis) SessionGetByPublicID(ctx context.Context, issuer, pid string) (r
 
 	var values []any
 
-	if values, err = r.client.HMGet(ctx, getSessionKey(issuer, id), redisSessionFieldData, redisSessionFieldPID).Result(); err != nil {
+	if values, err = r.sessionGetPublicIDFields(ctx, issuer, id); err != nil {
 		return nil, err
 	}
 
-	data, recorded := getRedisValue[string](values, 0), getRedisValue[string](values, 1)
+	data, recorded, moved := getRedisValue[string](values, 0), getRedisValue[string](values, 1), getRedisValue[string](values, 2)
+
+	if len(data) == 0 && len(moved) != 0 {
+		if values, err = r.sessionGetPublicIDFields(ctx, issuer, moved); err != nil {
+			return nil, err
+		}
+
+		id, data, recorded = moved, getRedisValue[string](values, 0), getRedisValue[string](values, 1)
+
+		if len(data) == 0 && len(getRedisValue[string](values, 3)) == 0 {
+			return session.NewRecord(id, nil), nil
+		}
+	}
 
 	if len(data) == 0 || recorded != pid {
 		return nil, nil
 	}
 
 	return session.NewRecord(id, []byte(data)), nil
+}
+
+func (r *Redis) sessionGetPublicIDFields(ctx context.Context, issuer, id string) (values []any, err error) {
+	return redisSessionGetPublicIDFields.Run(ctx, r.client, []string{getSessionKey(issuer, id)}).Slice()
 }
 
 // SessionGetIDsByUsername returns the signatures of every unexpired session belonging to the given username and issuer.
@@ -269,7 +289,11 @@ func (r *Redis) SessionGetIDsByUsername(ctx context.Context, issuer, username st
 
 // SessionSave implements the Provider interface. The session is saved by a script so that the save is discarded
 // atomically when the session was moved to a new id after the caller retrieved it, as saving it would restore the
-// session under the id it was moved from. The indexes which refer to the session are updated once it's saved.
+// session under the id it was moved from. The indexes which refer to the session are updated once it's saved, which is
+// a separate step the session may be moved between. The public id index is therefore only written when it's missing or
+// already refers to this id, so a save which completes after the session was moved doesn't point the index back at
+// the id it was moved from, and neither index is ever shortened, so saves which complete out of order leave both at the
+// later expiration.
 func (r *Redis) SessionSave(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, data []byte) (err error) {
 	return r.sessionSaveAndIndex(ctx, issuer, id, pid, username, expiration, false, nil, data)
 }
@@ -289,7 +313,7 @@ func (r *Redis) sessionSaveAndIndex(ctx context.Context, issuer, id, pid, userna
 		return err
 	}
 
-	if err = r.sessionIndex(ctx, issuer, id, pid, username, expiration); err != nil {
+	if err = r.sessionIndexSaved(ctx, issuer, id, pid, username, expiration); err != nil {
 		return err
 	}
 
@@ -373,7 +397,8 @@ func (r *Redis) SessionDelete(ctx context.Context, issuer, id, pid, username str
 // SessionChangeID moves a session to a new id. The session at the old id is atomically replaced with a marker recording
 // the new id, which discards any later save of the old id, before the session is written to the new id. The data is
 // written rather than the old key being renamed, as the caller reseals the session against the id it is stored under,
-// and the old and new keys are in different slots of a cluster. A session which no longer exists is not recreated, and
+// and the old and new keys are in different slots of a cluster. The public id index is overwritten unconditionally, as
+// only the move knows the id the session is now stored under. A session which no longer exists is not recreated, and
 // session.ErrSessionSuperseded is returned instead.
 func (r *Redis) SessionChangeID(ctx context.Context, issuer, oldID, id, pid, username string, expiration time.Duration, data []byte) (err error) {
 	var (
@@ -462,6 +487,22 @@ func (r *Redis) sessionIndex(ctx context.Context, issuer, id, pid, username stri
 	return nil
 }
 
+func (r *Redis) sessionIndexSaved(ctx context.Context, issuer, id, pid, username string, expiration time.Duration) (err error) {
+	if pid != "" {
+		if err = redisSessionIndexPublicID.Run(ctx, r.client, []string{getSessionPublicKey(issuer, pid)}, id, getSessionIndexExpiration(expiration).Milliseconds()).Err(); err != nil {
+			return fmt.Errorf("error updating the session public id index: %w", err)
+		}
+	}
+
+	if username != "" {
+		if err = redisSessionIndexUsername.Run(ctx, r.client, []string{getSessionUserKey(issuer, username)}, id, getSessionScoreArgument(expiration)).Err(); err != nil {
+			return fmt.Errorf("error updating the session username index: %w", err)
+		}
+	}
+
+	return nil
+}
+
 func (r *Redis) sessionTouchIndex(ctx context.Context, issuer, id, pid, username string, expiration time.Duration) (err error) {
 	if pid != "" {
 		if err = redisSessionTouchPublicID.Run(ctx, r.client, []string{getSessionPublicKey(issuer, pid)}, id, getSessionIndexExpiration(expiration).Milliseconds()).Err(); err != nil {
@@ -540,6 +581,14 @@ func getSessionScore(expiration time.Duration) (score float64) {
 	}
 
 	return float64(time.Now().Add(expiration).Unix())
+}
+
+func getSessionScoreArgument(expiration time.Duration) (score string) {
+	if expiration <= 0 {
+		return redisScoreMaximum
+	}
+
+	return strconv.FormatFloat(getSessionScore(expiration), 'f', -1, 64)
 }
 
 func getSessionScoreNow() (score string) {

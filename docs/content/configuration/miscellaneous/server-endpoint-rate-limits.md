@@ -98,6 +98,34 @@ server:
             requests: 5
           - period: '1 hour'
             requests: 15
+      openid_connect_authorization:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '10 seconds'
+            requests: 60
+          - period: '1 minute'
+            requests: 200
+      external_identity_start:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 10
+          - period: '10 minutes'
+            requests: 30
+          - period: '1 hour'
+            requests: 60
+      external_identity_callback:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 20
+          - period: '10 minutes'
+            requests: 60
+          - period: '1 hour'
+            requests: 120
       openid_connect_token:
         enable: true
         ipv6_mask: 64
@@ -147,6 +175,30 @@ server:
           - period: '1 hour'
             requests: 100
       openid_connect_revocation:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 30
+          - period: '2 minutes'
+            requests: 40
+          - period: '10 minutes'
+            requests: 50
+          - period: '1 hour'
+            requests: 100
+      openid_connect_end_session:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 30
+          - period: '2 minutes'
+            requests: 40
+          - period: '10 minutes'
+            requests: 50
+          - period: '1 hour'
+            requests: 100
+      openid_connect_check_session:
         enable: true
         ipv6_mask: 64
         buckets:
@@ -269,6 +321,31 @@ This limit also applies to the administrator elevation, which is counted separat
 
 See [Common Options](#common-options) for the individual options for this section.
 
+### openid_connect_authorization
+
+Configures the rate limiter which applies to the
+[OpenID Connect 1.0 Authorization Endpoint](../../integration/openid-connect/introduction.md#discoverable-endpoints).
+Only requests which store a new consent session for a user who isn't authenticated are counted and refused, so users who
+are already authenticated or who are returning to an existing flow are not affected. As browsers don't send the session
+cookie with a cross-site `POST`, every authorization request made using the `POST` method is considered to be from a user
+who isn't authenticated.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### external_identity_start
+
+Configures the rate limiter which applies to the endpoint which starts a sign in with an
+[external provider](../first-factor/external-identity.md).
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### external_identity_callback
+
+Configures the rate limiter which applies to the [Redirect URI](../first-factor/external-identity.md#redirect-uri) an
+external provider returns the user to. Each sign in uses two of the permitted requests, as Authelia relays the first.
+
+See [Common Options](#common-options) for the individual options for this section.
+
 ### openid_connect_token
 
 Configures the rate limiter which applies to the
@@ -301,6 +378,24 @@ See [Common Options](#common-options) for the individual options for this sectio
 
 Configures the rate limiter which applies to the
 [OpenID Connect 1.0 Revocation Endpoint](../../integration/openid-connect/introduction.md#discoverable-endpoints).
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_end_session
+
+Configures the rate limiter which applies to the
+[OpenID Connect RP-Initiated Logout 1.0 End Session Endpoint](../../integration/openid-connect/openid-connect-1.0-sessions.md#rp-initiated-logout).
+Every request counts towards the limit, as every request which is accepted stores a pending logout until it expires.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_check_session
+
+Configures the rate limiter which applies to the endpoint the
+[OpenID Connect Session Management 1.0](../../integration/openid-connect/openid-connect-1.0-sessions.md#session-management)
+iframe uses to determine if the origin of a message is an origin of the client. Only requests where the origin is not
+validated count towards the limit, so it limits attempts to guess the origins of a client without affecting the clients
+which use the iframe.
 
 See [Common Options](#common-options) for the individual options for this section.
 

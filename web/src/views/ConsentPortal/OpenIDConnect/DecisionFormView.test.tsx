@@ -101,10 +101,10 @@ const userInfo = { display_name: "Test User", emails: ["test@example.com"], grou
 
 const response = (overrides: Partial<any> = {}) => ({
     audience: [],
-    claims: null,
+    claims: [],
     client_description: "Test Client",
     client_id: "test-client",
-    essential_claims: null,
+    essential_claims: [],
     pre_configuration: false,
     require_login: false,
     resource: [],
@@ -272,8 +272,8 @@ it("omits the audience section when the audience is empty", async () => {
     expect(document.getElementById("openid-consent-audience")).not.toBeInTheDocument();
 });
 
-it("omits the resource section when the resource is null", async () => {
-    await renderLoaded(response({ resource: null }));
+it("omits the resource section when the resource is empty", async () => {
+    await renderLoaded(response({ resource: [] }));
 
     expect(document.getElementById("openid-consent-resource")).not.toBeInTheDocument();
 });

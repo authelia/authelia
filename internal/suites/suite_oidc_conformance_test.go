@@ -116,6 +116,22 @@ func (s *OIDCConformanceSuite) TestRelyingPartyConfig() {
 	s.assertPlan(conformance.NameRelyingPartyConfig)
 }
 
+func (s *OIDCConformanceSuite) TestRPInitiatedLogout() {
+	s.assertPlan(conformance.NameRPInitiatedLogout)
+}
+
+func (s *OIDCConformanceSuite) TestBackChannelLogout() {
+	s.assertPlan(conformance.NameBackChannelLogout)
+}
+
+func (s *OIDCConformanceSuite) TestFrontChannelLogout() {
+	s.assertPlan(conformance.NameFrontChannelLogout)
+}
+
+func (s *OIDCConformanceSuite) TestSessionManagement() {
+	s.assertPlan(conformance.NameSessionManagement)
+}
+
 func TestOIDCConformanceSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")
@@ -148,6 +164,10 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 		conformance.NameRelyingPartyBasic:         {"oidcc-client-basic-certification-test-plan", true, "conformance-rp-basic", 0},
 		conformance.NameRelyingPartyBasicFormPost: {"oidcc-client-formpost-basic-certification-test-plan", true, "conformance-rp-basic-form-post", 0},
 		conformance.NameRelyingPartyConfig:        {"oidcc-client-config-certification-test-plan", true, "conformance-rp-config", 3},
+		conformance.NameRPInitiatedLogout:         {"oidcc-rp-initiated-logout-certification-test-plan", true, "", 0},
+		conformance.NameBackChannelLogout:         {"oidcc-backchannel-rp-initiated-logout-certification-test-plan", true, "", 0},
+		conformance.NameFrontChannelLogout:        {"oidcc-frontchannel-rp-initiated-logout-certification-test-plan", true, "", 0},
+		conformance.NameSessionManagement:         {"oidcc-session-management-certification-test-plan", true, "", 0},
 	}
 
 	require.Len(t, plans, len(expected))
@@ -169,10 +189,12 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 
 	require.NotEmpty(t, ids)
 
-	providers := map[string]schema.AuthenticationBackendExternalIdentityProvider{}
+	providers := map[string]*schema.AuthenticationBackendIdentityProvidersClientOAuth2{}
 
-	for _, provider := range clients.AuthenticationBackend.ExternalIdentity.Providers {
-		providers[provider.ID] = provider
+	for id, client := range clients.AuthenticationBackend.IdentityProviders.Clients {
+		require.NotNil(t, client.OAuth2)
+
+		providers[id] = client.OAuth2
 	}
 
 	for _, plan := range plans {
@@ -216,8 +238,14 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 
 		if want.variant {
 			require.NotNilf(t, plan.Variant, "the '%s' profile lost its variant", plan.Name)
-			assert.Equal(t, "discovery", plan.Variant.ServerMetadata)
 			assert.Equal(t, "static_client", plan.Variant.ClientRegistration)
+
+			if plan.Name == conformance.NameRPInitiatedLogout || plan.Name == conformance.NameBackChannelLogout || plan.Name == conformance.NameFrontChannelLogout || plan.Name == conformance.NameSessionManagement {
+				assert.Empty(t, plan.Variant.ServerMetadata, "the logout plan fixes the server metadata itself and rejects it being set again")
+				assert.Equal(t, "code", plan.Variant.ResponseType, "the logout plan does not fix the response type itself")
+			} else {
+				assert.Equal(t, "discovery", plan.Variant.ServerMetadata)
+			}
 		} else {
 			assert.Nilf(t, plan.Variant, "the '%s' profile gained a variant", plan.Name)
 		}

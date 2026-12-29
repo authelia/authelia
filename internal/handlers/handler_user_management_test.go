@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,6 +40,8 @@ func TestDeleteUserDELETE(t *testing.T) {
 	cookies := map[string][]byte{}
 
 	destroyed := 0
+
+	var rp *testBackChannelLogoutRP
 
 	testCases := []struct {
 		Name     string
@@ -181,6 +184,85 @@ func TestDeleteUserDELETE(t *testing.T) {
 					"error":     "sessions not destroyed",
 				})
 				mock.AssertLogEntryAdvanced(t, 1, logrus.InfoLevel, "User was deleted by admin", map[string]any{"admin": "admin", "username": "john", "remote_ip": "0.0.0.0"})
+			},
+		},
+		{
+			Name:     "ShouldEndTheOpenIDConnectSessions",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK"}`, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+			},
+		},
+		{
+			Name:     "ShouldDestroyTheSessionsBeforeEndingTheOpenIDConnectSessions",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				setupTestOIDCLogoutProvider(t, mock)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				before := destroyed
+
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+
+				mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").DoAndReturn(func(_ context.Context, _ string) ([]model.OAuth2SessionID, error) {
+					assert.Equal(t, before+1, destroyed)
+
+					return nil, nil
+				})
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+			},
+		},
+		{
+			Name:     "ShouldReturnMultiStatusWhenTheOpenIDConnectSessionsCanNotBeEnded",
+			Username: "john",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, true)
+
+				mock.UserProviderMock.EXPECT().
+					GetUser("john").
+					Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+
+				mock.UserProviderMock.EXPECT().DeleteUser("john").Return(nil)
+
+				expectDeleteUserData(mock)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","code":"user_delete_incomplete","message":"The user has been deleted but some of their data could not be removed."}`, string(mock.Ctx.Response.Body()))
+				assert.Empty(t, rp.Received())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User was deleted but some of their data could not be removed", map[string]any{
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+					"error":     "error ending the OpenID Connect sessions",
+				})
 			},
 		},
 		{
@@ -725,7 +807,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username"],"supported_attributes":{"username":{"type":"text","multiple":false}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -735,7 +817,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","display_name","mail"],"supported_attributes":{"birthdate":{"type":"date"},"country":{"type":"text"},"display_name":{"type":"text"},"family_name":{"type":"text"},"gender":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"text","multiple":true},"locale":{"type":"text"},"locality":{"type":"text"},"mail":{"type":"email"},"middle_name":{"type":"text"},"nickname":{"type":"text"},"password":{"type":"password"},"phone_extension":{"type":"text"},"phone_number":{"type":"tel"},"picture":{"type":"url"},"postal_code":{"type":"text"},"profile":{"type":"url"},"region":{"type":"text"},"street_address":{"type":"text"},"username":{"type":"text"},"website":{"type":"url"},"zoneinfo":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","display_name","mail"],"supported_attributes":{"birthdate":{"type":"date","multiple":false},"country":{"type":"text","multiple":false},"display_name":{"type":"text","multiple":false},"family_name":{"type":"text","multiple":false},"gender":{"type":"text","multiple":false},"given_name":{"type":"text","multiple":false},"groups":{"type":"text","multiple":true},"locale":{"type":"text","multiple":false},"locality":{"type":"text","multiple":false},"mail":{"type":"email","multiple":false},"middle_name":{"type":"text","multiple":false},"nickname":{"type":"text","multiple":false},"password":{"type":"password","multiple":false},"phone_extension":{"type":"text","multiple":false},"phone_number":{"type":"tel","multiple":false},"picture":{"type":"url","multiple":false},"postal_code":{"type":"text","multiple":false},"profile":{"type":"url","multiple":false},"region":{"type":"text","multiple":false},"street_address":{"type":"text","multiple":false},"username":{"type":"text","multiple":false},"website":{"type":"url","multiple":false},"zoneinfo":{"type":"text","multiple":false}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -747,7 +829,7 @@ func TestUserManagementAttributesGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","family_name","mail"],"supported_attributes":{"display_name":{"type":"text"},"family_name":{"type":"text"},"given_name":{"type":"text"},"groups":{"type":"groups","multiple":true},"mail":{"type":"email"},"password":{"type":"password"},"username":{"type":"text"}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%\u0026'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, `{"status":"OK","data":{"required_attributes":["username","password","family_name","mail"],"supported_attributes":{"display_name":{"type":"text","multiple":false},"family_name":{"type":"text","multiple":false},"given_name":{"type":"text","multiple":false},"groups":{"type":"groups","multiple":true},"mail":{"type":"email","multiple":false},"password":{"type":"password","multiple":false},"username":{"type":"text","multiple":false}},"username_rule":{"pattern":"^[a-zA-Z0-9._-]{1,100}$","email_pattern":"^[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+(?:\\.[a-zA-Z0-9+_~!#$%&'*/=?^{|}-]+)*@(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z0-9-]+$","min_length":1,"max_length":100},"group_rule":{"pattern":"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]{0,98}[a-zA-Z0-9._-])?$","min_length":1,"max_length":100}}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 	}
@@ -804,7 +886,7 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
-					"error": "unable to parse body: unexpected end of JSON input",
+					"error": "unable to parse body: jsontext: unexpected EOF",
 				})
 			},
 		},
@@ -817,7 +899,7 @@ func TestNewUserPOST(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to create user: unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
@@ -1556,7 +1638,7 @@ func TestChangeUserPATCH(t *testing.T) {
 				mock.AssertKO(t, middlewares.ErrorMessageInvalidRequest, fasthttp.StatusBadRequest)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to modify user 'john': unable to parse request body", map[string]any{
-					"error": "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error": "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
@@ -2202,10 +2284,14 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 	destroyed := 0
 
+	var rp *testBackChannelLogoutRP
+
 	bodyOK := `{"status":"OK"}`
 	bodyPolicyRejected := `{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`
 	bodyForbidden := `{"status":"KO","code":"user_self_password_change_forbidden","message":"An administrator cannot change their own password here. Use the password change in the user settings."}`
+	bodyIncomplete := `{"status":"OK","code":"user_password_change_logout_incomplete","message":"The password has been changed but some of the user's sessions could not be signed out."}`
 	password := `{"password":"Sup3rS3cret!Passw0rd"}`
+	everywhere := `{"password":"Sup3rS3cret!Passw0rd","logout_everywhere":true}`
 
 	john := func(emails ...string) *authentication.UserDetailsExtended {
 		return &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john", DisplayName: "John", Emails: emails}}
@@ -2238,7 +2324,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to change password for user: unable to parse request body", map[string]any{
 					"username": "john",
-					"error":    "unable to parse body: invalid character 'o' in literal null (expecting 'u')",
+					"error":    "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1",
 				})
 			},
 		},
@@ -2333,7 +2419,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 		},
 		{
 			Name: "ShouldNotDestroySessionsWhenChangeFails",
-			Body: password,
+			Body: everywhere,
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(errors.New("backend unavailable"))
@@ -2356,6 +2442,102 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
+			Name: "ShouldEndTheSessionsWithoutRevokingOfflineRefreshTokensWhenNotLoggingOutEverywhere",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+			},
+		},
+		{
+			Name: "ShouldWarnWhenTheSessionsCanNotBeDestroyedWhenNotLoggingOutEverywhere",
+			Body: password,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, 1, destroyed)
+			},
+		},
+		{
+			Name: "ShouldEndTheOpenIDConnectSessions",
+			Body: everywhere,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+			},
+		},
+		{
+			Name: "ShouldWarnWhenTheRefreshTokensCanNotBeRevoked",
+			Body: everywhere,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, false)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(errors.New("connection refused")).Times(oidcLogoutEndAttempts)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
+				assert.Len(t, rp.Received(), 1)
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the refresh tokens, access tokens, and remembered consent of user 'john': their access tokens and offline refresh tokens remain usable until they expire", map[string]any{
+					"error": "connection refused",
+				})
+			},
+		},
+		{
+			Name: "ShouldWarnWhenTheOpenIDConnectSessionsCanNotBeEnded",
+			Body: everywhere,
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				rp = setupTestUserManagementOIDCLogout(t, mock, true)
+
+				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
+				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
+				mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				oidcBackChannelLogoutDeliveries.Wait()
+
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
+				assert.Empty(t, rp.Received())
+
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User's password was changed but some of their OpenID Connect sessions could not be ended", map[string]any{
+					"username":  "john",
+					"admin":     "admin",
+					"remote_ip": "0.0.0.0",
+				})
 			},
 		},
 		{
@@ -2451,7 +2633,7 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 		},
 		{
 			Name: "ShouldDestroyTargetSessions",
-			Body: password,
+			Body: everywhere,
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				for _, s := range []struct{ domain, username string }{{"example.com", "john"}, {"example2.com", "john"}, {"example2.com", "fred"}, {"example.com", "admin"}} {
 					strategy, err := mock.Ctx.Providers.Session.GetStrategy(s.domain)
@@ -2489,8 +2671,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 			},
 		},
 		{
-			Name: "ShouldAnswerOKAndLogErrorWhenSessionDestructionFails",
-			Body: password,
+			Name: "ShouldWarnAndLogErrorWhenSessionDestructionFails",
+			Body: everywhere,
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().GetUser("john").Return(john(), nil)
 				mock.UserProviderMock.EXPECT().UpdatePassword("john", "Sup3rS3cret!Passw0rd").Return(nil)
@@ -2498,8 +2680,8 @@ func TestAdminChangePasswordPOST(t *testing.T) {
 				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: &destroyed}
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.Equal(t, bodyOK, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, bodyIncomplete, string(mock.Ctx.Response.Body()))
 				assert.Equal(t, 1, destroyed)
 
 				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "User's password was changed but some of their sessions could not be destroyed", map[string]any{
@@ -2747,6 +2929,115 @@ func TestValidateUpdateMask(t *testing.T) {
 	}
 }
 
+func TestAdminLogoutUserPOST(t *testing.T) {
+	const (
+		complete   = `{"status":"OK"}`
+		incomplete = `{"status":"OK","code":"user_logout_incomplete","message":"Some of the user's sessions could not be signed out."}`
+		others     = `{"logout_everywhere":false}`
+		everywhere = `{"logout_everywhere":true}`
+	)
+
+	testCases := []struct {
+		name           string
+		username       string
+		body           string
+		userErr        error
+		failSessions   bool
+		failEnd        bool
+		revoke         bool
+		revokeErr      error
+		expectedCode   int
+		expected       string
+		expectedKO     *middlewares.ErrorMessage
+		expectedEnded  bool
+		expectedLogged bool
+	}{
+		{name: "ShouldEndTheSessionsAndKeepOfflineAccess", username: "john", body: others, expectedCode: fasthttp.StatusOK, expected: complete, expectedEnded: true, expectedLogged: true},
+		{name: "ShouldEndTheSessionsAndRevokeOfflineAccess", username: "john", body: everywhere, revoke: true, expectedCode: fasthttp.StatusOK, expected: complete, expectedEnded: true, expectedLogged: true},
+		{name: "ShouldWarnWhenTheSessionsCanNotBeDestroyed", username: "john", body: others, failSessions: true, expectedCode: fasthttp.StatusMultiStatus, expected: incomplete},
+		{name: "ShouldWarnWhenTheOpenIDConnectSessionsCanNotBeEnded", username: "john", body: others, failEnd: true, expectedCode: fasthttp.StatusMultiStatus, expected: incomplete, expectedEnded: true},
+		{name: "ShouldWarnWhenOfflineAccessCanNotBeRevoked", username: "john", body: everywhere, revoke: true, revokeErr: errors.New("connection refused"), expectedCode: fasthttp.StatusMultiStatus, expected: incomplete, expectedEnded: true},
+		{name: "ShouldForbidTheAdministratorsOwnAccount", username: "admin", body: everywhere, expectedCode: fasthttp.StatusForbidden, expectedKO: &middlewares.ErrorMessageUserSelfLogoutForbidden},
+		{name: "ShouldReturnNotFound", username: "john", body: others, userErr: authentication.ErrUserNotFound, expectedCode: fasthttp.StatusNotFound, expectedKO: &middlewares.ErrorMessageUserNotFound},
+		{name: "ShouldReturnErrorWhenTheUserCanNotBeRetrieved", username: "john", body: others, userErr: errors.New("backend unavailable"), expectedCode: fasthttp.StatusInternalServerError, expectedKO: &middlewares.ErrorMessageOperationFailed},
+		{name: "ShouldRejectMalformedBody", username: "john", body: "not json", expectedCode: fasthttp.StatusBadRequest, expectedKO: &middlewares.ErrorMessageInvalidRequest},
+		{name: "ShouldRequireUsername", body: others, expectedCode: fasthttp.StatusBadRequest, expectedKO: &middlewares.ErrorMessageUserUsernameRequired},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.SetLogLevel(logrus.InfoLevel)
+
+			var rp *testBackChannelLogoutRP
+
+			if tc.expectedKO == nil {
+				rp = setupTestUserManagementOIDCLogout(t, mock, tc.failEnd)
+			}
+
+			other := newTestOtherSession(t, mock, "john")
+
+			if tc.failSessions {
+				mock.Ctx.Providers.Session = &failingSessionProvider{Provider: mock.Ctx.Providers.Session, calls: new(int)}
+			}
+
+			admin, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			admin.Username = "admin"
+
+			require.NoError(t, mock.Ctx.SaveSession(&admin))
+
+			if tc.username != "" {
+				mock.Ctx.SetUserValue("username", tc.username)
+
+				mock.UserProviderMock.EXPECT().GetUser(tc.username).Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: tc.username}}, tc.userErr)
+			}
+
+			if tc.revoke {
+				call := mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), "john").Return(tc.revokeErr)
+
+				if tc.revokeErr != nil {
+					call.Times(oidcLogoutEndAttempts)
+				}
+			}
+
+			mock.Ctx.Request.SetBodyString(tc.body)
+
+			AdminLogoutUserPOST(mock.Ctx)
+
+			oidcBackChannelLogoutDeliveries.Wait()
+
+			if tc.expectedKO != nil {
+				mock.AssertKO(t, *tc.expectedKO, tc.expectedCode)
+			} else {
+				assert.Equal(t, tc.expectedCode, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, tc.expected, string(mock.Ctx.Response.Body()))
+				assert.Equal(t, tc.failEnd, len(rp.Received()) == 0)
+			}
+
+			if tc.expectedEnded {
+				assert.Empty(t, other())
+			} else {
+				assert.Equal(t, "john", other())
+			}
+
+			entry := findLogEntry(mock, "User was signed out by admin")
+
+			if tc.expectedLogged {
+				require.NotNil(t, entry)
+				assert.Equal(t, "admin", entry.Data["admin"])
+				assert.Equal(t, "john", entry.Data["username"])
+				assert.Equal(t, tc.revoke, entry.Data["everywhere"])
+			} else {
+				assert.Nil(t, entry)
+			}
+		})
+	}
+}
+
 type failingSessionProvider struct {
 	session.Provider
 
@@ -2757,6 +3048,34 @@ func (p *failingSessionProvider) DestroyByUsername(_ context.Context, _ string, 
 	*p.calls++
 
 	return errors.New("sessions not destroyed")
+}
+
+func setupTestUserManagementOIDCLogout(t *testing.T, mock *mocks.MockAutheliaCtx, failEnd bool) (rp *testBackChannelLogoutRP) {
+	t.Helper()
+
+	rp = newTestBackChannelLogoutRP(t)
+
+	setupTestOIDCLogoutProvider(t, mock, schema.IdentityProvidersOpenIDConnectClient{ID: "notified", BackChannelLogoutURI: rp.URL})
+
+	provider, err := mock.Ctx.GetSessionProvider()
+	require.NoError(t, err)
+
+	issuer := provider.GetIssuer()
+
+	mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").Return([]model.OAuth2SessionID{{Issuer: issuer, PublicID: "john-session"}}, nil)
+
+	if failEnd {
+		mock.StorageMock.EXPECT().EndOAuth2Session(gomock.Any(), issuer, "john-session", gomock.Any()).Return(nil, errors.New("connection refused")).Times(oidcLogoutEndAttempts)
+
+		return rp
+	}
+
+	subject, err := mock.Ctx.Providers.OpenIDConnect.GetSubject(mock.Ctx, "", "john")
+	require.NoError(t, err)
+
+	setupTestBackChannelLogoutStore(mock, issuer, "john-session", testBackChannelLogoutParticipant{sid: uuid.Must(uuid.NewRandom()).String(), clientID: "notified", subject: subject.String()})
+
+	return rp
 }
 
 func expectDeleteUserData(mock *mocks.MockAutheliaCtx) {

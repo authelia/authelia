@@ -575,6 +575,23 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 
 	base.SetTimeout(config.Timeout)
 
+	scheme := ldapAddressScheme(options.Address)
+	startTLS := config.StartTLS && scheme != schema.AddressSchemeLDAPS
+
+	// StartTLS must be the first operation on the connection. Servers reject it while they consider another operation
+	// outstanding, which may be the case for a short time after the client receives the response to that operation.
+	if tls != nil && startTLS {
+		start = time.Now()
+
+		if err = base.StartTLS(tls); err != nil {
+			_ = base.Close()
+
+			return nil, fmt.Errorf("error occurred performing starttls: %w", err)
+		}
+
+		log.WithField("rtt", time.Since(start)).Trace("Performed LDAP starttls")
+	}
+
 	var discovery LDAPDiscovery
 	if discovery, err = ldapGetFeatureSupportFromClient(base); err != nil {
 		log.WithError(err).Trace("Error occurred discovering critical information about server. This may result in reduced functionality or other failures, and is fundamentally not supported.")
@@ -585,26 +602,11 @@ func ldapDialBindOpts(log *logrus.Entry, config *schema.AuthenticationBackendLDA
 		discovery:      discovery,
 	}
 
-	scheme := ldapAddressScheme(options.Address)
-	startTLS := config.StartTLS && scheme != schema.AddressSchemeLDAPS
-
 	// The configured address is reported once by the startup check, so only referrals are reported per connection.
 	if !startTLS && scheme == schema.AddressSchemeLDAP && discovery.Extensions.TLS && options.Address != config.Address.String() {
 		log.WithField("address", options.Address).Warn("Your LDAP Server advertises support for StartTLS but it is not being used. We strongly " +
 			"recommend using the scheme 'ldaps://' or enabling the StartTLS option to secure connections with your " +
 			"LDAP Server.")
-	}
-
-	if tls != nil && startTLS {
-		start = time.Now()
-
-		if err = client.StartTLS(tls); err != nil {
-			_ = client.Close()
-
-			return nil, fmt.Errorf("error occurred performing starttls: %w", err)
-		}
-
-		log.WithField("rtt", time.Since(start)).Trace("Performed LDAP starttls")
 	}
 
 	// TODO: Add additional bind logic here, such as MD5Bind, NTLMBind, NTLMUnauthenticatedBind, etc.

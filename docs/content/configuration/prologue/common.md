@@ -395,6 +395,12 @@ buffers:
 
 Configures the maximum request size. The default of 4096 is generally sufficient for most use cases.
 
+A notable exception is when OpenID Connect 1.0 clients present Access Tokens or ID Tokens signed with an ML-DSA
+algorithm. See the
+[access_token_signed_response_alg](../identity-providers/openid-connect/clients.md#access_token_signed_response_alg) and
+[id_token_signed_response_alg](../identity-providers/openid-connect/clients.md#id_token_signed_response_alg) client
+options for more information.
+
 #### write
 
 {{< confkey type="integer" default="4096" required="no" >}}

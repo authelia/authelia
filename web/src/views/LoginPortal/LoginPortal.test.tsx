@@ -31,6 +31,7 @@ import type { Configuration } from "@models/Configuration";
 import type { UserInfo } from "@models/UserInfo";
 import { parseSearch, stringifySearch } from "@root/router/Search";
 import { checkSafeRedirection } from "@services/SafeRedirection";
+import { hasSignedOutNotice, setSignedOutNotice } from "@services/SignedOutNotice";
 import type { AutheliaState } from "@services/State";
 import { mockQueryResult } from "@utils/Testing";
 import LoginPortal, {
@@ -118,6 +119,7 @@ vi.mock("@views/LoginPortal/FirstFactor/FirstFactorForm", () => ({
             data-disabled={String(props.disabled)}
             data-openid-connect-login={String(props.externalIdentityLogin)}
             data-external-identity-link={props.externalIdentityLink ?? ""}
+            data-signed-out={String(props.signedOut)}
         >
             <button data-testid="ff-start" onClick={() => props.onAuthenticationStart()} />
             <button data-testid="ff-stop" onClick={() => props.onAuthenticationStop()} />
@@ -1171,4 +1173,54 @@ it("refuses to render a login view outside the login portal route", () => {
     );
 
     consoleError.mockRestore();
+});
+
+describe("signed out notice", () => {
+    const unauthenticated = { authentication_level: 0, factor_knowledge: false, username: "" };
+
+    beforeEach(() => {
+        globalThis.sessionStorage.clear();
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated));
+    });
+
+    it("is shown after a sign out", async () => {
+        setSignedOutNotice();
+
+        await renderLoginPortal();
+
+        expect(await screen.findByTestId("first-factor-form")).toHaveAttribute("data-signed-out", "true");
+    });
+
+    it("is kept when the page is loaded again before the form is shown", async () => {
+        setSignedOutNotice();
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult<AutheliaState>(undefined));
+
+        const { unmount } = await renderLoginPortal();
+
+        expect(screen.queryByTestId("first-factor-form")).not.toBeInTheDocument();
+        unmount();
+
+        vi.mocked(useAutheliaState).mockReturnValue(mockQueryResult(unauthenticated));
+        await renderLoginPortal();
+
+        expect(await screen.findByTestId("first-factor-form")).toHaveAttribute("data-signed-out", "true");
+    });
+
+    it("isn't shown without a sign out", async () => {
+        await renderLoginPortal();
+
+        expect(await screen.findByTestId("first-factor-form")).toHaveAttribute("data-signed-out", "false");
+    });
+
+    it("is discarded when the user is signed in", async () => {
+        setSignedOutNotice();
+        vi.mocked(useAutheliaState).mockReturnValue(
+            mockQueryResult({ authentication_level: 1, factor_knowledge: true, username: "test" }),
+        );
+
+        await renderLoginPortal();
+
+        expect(screen.queryByTestId("first-factor-form")).not.toBeInTheDocument();
+        expect(hasSignedOutNotice()).toBe(false);
+    });
 });

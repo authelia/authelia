@@ -6,9 +6,9 @@ package commands
 
 import (
 	"bufio"
-	"bytes"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -25,9 +25,11 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/configuration/validator"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -73,6 +75,23 @@ func (ctx *CmdCtx) ConfigValidateUserBackendRunE(_ *cobra.Command, _ []string) (
 	if !ctx.config.Administration.IsUserManagementEnabled() {
 		validator.ValidateAuthenticationBackendUserManagement(ctx.config, ctx.cconfig.validator)
 	}
+
+	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
+		return usersJoinErrors(errs)
+	}
+
+	return nil
+}
+
+// ConfigValidateSessionRunE validates the config of the sessions and the cache they may be stored in.
+func (ctx *CmdCtx) ConfigValidateSessionRunE(_ *cobra.Command, _ []string) (err error) {
+	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
+		return usersJoinErrors(errs)
+	}
+
+	validator.ValidateSession(ctx.config, ctx.cconfig.validator)
+
+	validator.ValidateCache(ctx.config, ctx.cconfig.validator)
 
 	if errs := ctx.cconfig.validator.Errors(); len(errs) != 0 {
 		return usersJoinErrors(errs)
@@ -127,6 +146,61 @@ func (ctx *CmdCtx) usersCloseProviders(err error) error {
 
 	if len(errs) == 1 {
 		return err
+	}
+
+	return errors.Join(errs...)
+}
+
+// usersLoadSessionProvider loads the session provider, which must be done after the storage schema has been checked. The
+// sessions of the server can't be reached when they're stored in its memory, in which case it ends them itself.
+func (ctx *CmdCtx) usersLoadSessionProvider(cmd *cobra.Command) (err error) {
+	if ctx.providers.Session != nil {
+		return nil
+	}
+
+	if ctx.config.Session.Storage == schema.SessionStorageCache {
+		ctx.providers.Cache = middlewares.NewCacheProvider(ctx.config, ctx.trusted)
+
+		if err = ctx.providers.Cache.StartupCheck(); err != nil {
+			return fmt.Errorf("error occurred initializing the cache: %w", err)
+		}
+
+		if ctx.config.Cache.Redis == nil && ctx.config.Cache.RedisSentinel == nil && ctx.config.Cache.RedisCluster == nil {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), usersSessionMemoryWarning)
+		}
+	}
+
+	if err = ctx.providers.Finalize(ctx); err != nil {
+		return fmt.Errorf("error occurred initializing the session provider: %w", err)
+	}
+
+	return nil
+}
+
+func (ctx *CmdCtx) usersLogoutDeleted(username string) (err error) {
+	config := ctx.config.IdentityProviders.OIDC
+
+	logout := &oidc.UserLogout{
+		Storage:       ctx.providers.StorageProvider,
+		Sessions:      ctx.providers.Session,
+		OpenIDConnect: config != nil,
+		Attempts:      oidc.UserLogoutAttempts,
+		Schedule: func() model.OAuth2SessionLogoutTaskSchedule {
+			return oidc.NewLogoutCollectorSchedule(config, ctx.GetClock().Now())
+		},
+	}
+
+	result := logout.End(ctx, username, oidc.NewLogoutScope(oidc.LogoutEventUserDeleted, oidc.LogoutFacts{}))
+
+	var errs []error
+
+	if result.Sessions != nil {
+		errs = append(errs, fmt.Errorf("error ending the sessions: %w", result.Sessions))
+	}
+
+	// The online refresh tokens which couldn't be revoked are revoked with the data of the user.
+	if !result.CompleteOpenIDConnect() {
+		errs = append(errs, fmt.Errorf("error ending the OpenID Connect sessions: %w", errors.Join(result.OpenIDConnect...)))
 	}
 
 	return errors.Join(errs...)
@@ -433,11 +507,8 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 
 			var m map[string]any
 
-			if raw, err = json.Marshal(&users[i]); err == nil {
-				decoder := json.NewDecoder(bytes.NewReader(raw))
-				decoder.UseNumber()
-
-				err = decoder.Decode(&m)
+			if raw, err = jsonv2.Marshal(&users[i], jsontext.AllowInvalidUTF8(true)); err == nil {
+				err = jsonv2.Unmarshal(raw, &m, utils.WithJSONNumbers())
 			}
 
 			if err != nil {
@@ -447,11 +518,7 @@ func FormatUserOutput(w io.Writer, users []authentication.UserDetailsExtended, f
 			out[i] = utils.StripEmpty(m)
 		}
 
-		encoder := json.NewEncoder(w)
-		encoder.SetIndent("", "  ")
-		encoder.SetEscapeHTML(false)
-
-		if err = encoder.Encode(out); err != nil {
+		if err = utils.WriteJSON(w, out, jsontext.WithIndent("  ")); err != nil {
 			return fmt.Errorf("error occurred encoding users as JSON: %w", err)
 		}
 
@@ -699,7 +766,7 @@ func usersAddFromJSON(cmd *cobra.Command) (user *authentication.UserDetailsExten
 
 	user = &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{}}
 
-	if err = json.Unmarshal(data, user); err != nil {
+	if err = jsonv2.Unmarshal(data, user); err != nil {
 		return nil, fmt.Errorf("error parsing user JSON: %w", err)
 	}
 
@@ -725,9 +792,9 @@ var (
 )
 
 func usersCheckJSONKeys(data []byte) (err error) {
-	var raw map[string]json.RawMessage
+	var raw map[string]jsontext.Value
 
-	if err = json.Unmarshal(data, &raw); err != nil {
+	if err = jsonv2.Unmarshal(data, &raw); err != nil {
 		return err
 	}
 
@@ -740,16 +807,16 @@ func usersCheckJSONKeys(data []byte) (err error) {
 		return nil
 	}
 
-	var rawAddress map[string]json.RawMessage
+	var rawAddress map[string]jsontext.Value
 
-	if err = json.Unmarshal(address, &rawAddress); err != nil {
+	if err = jsonv2.Unmarshal(address, &rawAddress); err != nil {
 		return fmt.Errorf("invalid %s: %w", authentication.AttributeAddress, err)
 	}
 
 	return usersCheckKeys(rawAddress, usersJSONAddressKeys, authentication.PrefixAttributeAddress)
 }
 
-func usersCheckKeys(raw map[string]json.RawMessage, known []string, prefix string) error {
+func usersCheckKeys(raw map[string]jsontext.Value, known []string, prefix string) error {
 	unknown := make([]string, 0, len(raw))
 
 	for key := range raw {
@@ -1131,6 +1198,11 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 
 		username = details.Username
 
+		// This is done before the user is deleted, as nothing is changed when the sessions can't be reached.
+		if err = ctx.usersLoadSessionProvider(cmd); err != nil {
+			return err
+		}
+
 		if err = ctx.usersConfirmDeletion(cmd, fmt.Sprintf("This will delete the user '%s' from the authentication backend and all data stored for them, this is not reversible, type '%s' and press return to continue: ", username, usersDeleteConfirmation), fmt.Sprintf("cancelling deletion of user '%s' as it was not confirmed", username)); err != nil {
 			return err
 		}
@@ -1143,7 +1215,10 @@ func (ctx *CmdCtx) UsersDeleteRunE() func(cmd *cobra.Command, args []string) (er
 
 		ctx.usersWarnFileWatchDisabled(cmd)
 
-		if err = storage.DeleteUserData(ctx, ctx.providers.StorageProvider, username, model.NullIP{}); err != nil {
+		if err = errors.Join(
+			ctx.usersLogoutDeleted(username),
+			storage.DeleteUserData(ctx, ctx.providers.StorageProvider, username, model.NullIP{}),
+		); err != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Error occurred deleting data for user '%s': %v\n", username, err)
 
 			return err
@@ -1176,11 +1251,7 @@ func (ctx *CmdCtx) UsersGroupsListRunE() func(cmd *cobra.Command, args []string)
 
 		switch format {
 		case cmdFlagValueFormatJSON:
-			encoder := json.NewEncoder(cmd.OutOrStdout())
-			encoder.SetIndent("", "  ")
-			encoder.SetEscapeHTML(false)
-
-			return encoder.Encode(groups)
+			return utils.WriteJSON(cmd.OutOrStdout(), groups, jsontext.WithIndent("  "), jsontext.AllowInvalidUTF8(true))
 		default:
 			return utils.RenderTable(cmd.OutOrStdout(), []string{"Group"}, func() [][]string {
 				rows := make([][]string, len(groups))
