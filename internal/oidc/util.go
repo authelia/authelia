@@ -636,6 +636,8 @@ func getSectorIdentifierURICache(ctx ClientContext, cache map[string][]string, s
 		return nil, fmt.Errorf("error occurred making request to '%s' for the sector identifier document: %w", sectorURI, err)
 	}
 
+	defer resp.Body.Close()
+
 	if err = json.UnmarshalRead(resp.Body, &redirectURIs); err != nil {
 		return nil, fmt.Errorf("error occurred decoding request from '%s' with the sector identifier document: %w", sectorURI, err)
 	}
