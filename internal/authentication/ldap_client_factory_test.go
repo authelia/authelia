@@ -921,14 +921,16 @@ func TestLDAPDialBindOptsStartTLS(t *testing.T) {
 			calls := []any{
 				mockDialer.EXPECT().DialURL(tc.dial, gomock.Any()).Return(mockClient, nil),
 				mockClient.EXPECT().SetTimeout(gomock.Any()),
-				NewRootDSESearchRequest(mockClient, nil),
 			}
 
 			if tc.expected {
 				calls = append(calls, mockClient.EXPECT().StartTLS(gomock.Not(gomock.Nil())).Return(nil))
 			}
 
-			calls = append(calls, mockClient.EXPECT().Bind("cn=admin,dc=example,dc=com", "password").Return(nil))
+			calls = append(calls,
+				NewRootDSESearchRequest(mockClient, nil),
+				mockClient.EXPECT().Bind("cn=admin,dc=example,dc=com", "password").Return(nil),
+			)
 
 			gomock.InOrder(calls...)
 
@@ -950,6 +952,35 @@ func TestLDAPDialBindOptsStartTLS(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLDAPDialBindOptsShouldNotSearchWhenStartTLSFails(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	config := &schema.AuthenticationBackendLDAP{
+		Address:  testLDAPAddress,
+		User:     "cn=admin,dc=example,dc=com",
+		Password: "password",
+		StartTLS: true,
+	}
+
+	mockDialer := NewMockLDAPClientDialer(ctrl)
+	mockClient := NewMockLDAPClient(ctrl)
+
+	gomock.InOrder(
+		mockDialer.EXPECT().DialURL(testLDAPURL, gomock.Any()).Return(mockClient, nil),
+		mockClient.EXPECT().SetTimeout(gomock.Any()),
+		mockClient.EXPECT().StartTLS(gomock.Not(gomock.Nil())).Return(errors.New("tls handshake failed")),
+		mockClient.EXPECT().Close().Return(nil),
+	)
+
+	logger, _ := test.NewNullLogger()
+
+	client, err := ldapDialBindOpts(logger.WithFields(nil), config, mockDialer, &tls.Config{}, nil, ldapClientFactoryOptions(config))
+
+	assert.Nil(t, client)
+	assert.EqualError(t, err, "error occurred performing starttls: tls handshake failed")
 }
 
 func TestLDAPUserProviderLogStartupCheckDiscoveryStartTLS(t *testing.T) {
