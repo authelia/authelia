@@ -167,6 +167,33 @@ func TestOAuth2AuthorizationGET(t *testing.T) {
 		assert.NotEmpty(t, location.Query().Get("flow_id"))
 	})
 
+	t.Run("ShouldRefuseAnUnsignedRequestObjectByDefault", func(t *testing.T) {
+		mock := mocks.NewMockAutheliaCtx(t)
+		defer mock.Close()
+
+		config := newTestOIDCConfig(t)
+		config.Clients = []schema.IdentityProvidersOpenIDConnectClient{newTestOIDCAuthorizationCodeClient(t)}
+
+		setupTestOIDCProvider(t, mock, config)
+
+		values := newTestOIDCAuthorizationValues()
+		values.Set("request", newTestUnsignedRequestObject(t, values))
+
+		rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+		OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+		require.Equal(t, http.StatusSeeOther, rw.Code)
+
+		location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+
+		require.NoError(t, err)
+
+		assert.Equal(t, "invalid_request_object", location.Query().Get("error"))
+		assert.Empty(t, location.Query().Get("flow_id"))
+		assert.Contains(t, mock.Hook.LastEntry().Message, "was not explicitly registered with a 'request_object_signing_alg' value of 'none'")
+	})
+
 	t.Run("ShouldRequireTheTypeHeaderOfASignedRequestObject", func(t *testing.T) {
 		mock := mocks.NewMockAutheliaCtx(t)
 		defer mock.Close()
@@ -1471,6 +1498,57 @@ func TestOAuth2AuthorizationGETPromptNoneWithConsentID(t *testing.T) {
 			assert.Empty(t, location.Query().Get("flow_id"))
 
 			AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), regexpAuthorizationPromptNoneConsent, nil)
+		})
+	}
+}
+
+func TestOAuth2AuthorizationGETShouldWarnAboutCodeInjection(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     url.Values
+		expected bool
+	}{
+		{"ShouldWarnWithoutPKCEOrNonce", nil, true},
+		{"ShouldNotWarnWithNonce", url.Values{oidc.FormParameterNonce: []string{"abcdefghijklmnopqrstuvwxyz"}}, false},
+		{"ShouldNotWarnWithPKCE", url.Values{oidc.FormParameterCodeChallenge: []string{"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}, "code_challenge_method": []string{oidc.PKCEChallengeMethodSHA256}}, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			client := newTestOIDCAuthorizationCodeClient(t)
+			client.ConsentMode = "implicit"
+
+			setupTestOIDCAuthorizationCodeFlow(t, mock, client)
+
+			mock.StorageMock.EXPECT().SaveOAuth2RequestReplay(gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+
+			us := newTestOIDCUserSession(1)
+
+			require.NoError(t, mock.Ctx.SaveSession(&us))
+
+			values := newTestOIDCAuthorizationValues()
+
+			maps.Copy(values, tc.have)
+
+			rw, r := newTestOAuth2Request(t, fasthttp.MethodGet, testOIDCAuthorizationEndpoint, values)
+
+			OAuth2AuthorizationGET(mock.Ctx, rw, r)
+
+			location, err := url.Parse(rw.Header().Get(fasthttp.HeaderLocation))
+			require.NoError(t, err)
+
+			require.NotEmpty(t, location.Query().Get(testOIDCFormParameterCode), location.Query().Get("error_description"))
+
+			var warned bool
+
+			for _, entry := range mock.Hook.AllEntries() {
+				warned = warned || strings.Contains(entry.Message, "was issued an authorization code without the 'code_challenge' or 'nonce' parameters")
+			}
+
+			assert.Equal(t, tc.expected, warned)
 		})
 	}
 }

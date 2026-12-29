@@ -106,7 +106,11 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 
 		data := &bytes.Buffer{}
 
-		if err = t.Execute(data, opts.CommonData(ctx.BasePath(), baseURL, domain, nonce, lang, logoOverride, rememberMe, passkeyLogin, csrfCookieName)); err != nil {
+		common := opts.CommonData(ctx.BasePath(), baseURL, domain, nonce, lang, logoOverride, rememberMe, passkeyLogin, csrfCookieName)
+
+		common.LogoutConfirm = strconv.FormatBool(isLogoutConfirmRequired(ctx))
+
+		if err = t.Execute(data, common); err != nil {
 			ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
 			ctx.Logger.WithError(err).Errorf("Error occurred rendering template")
 
@@ -333,6 +337,14 @@ type TemplatedFileOptions struct {
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
 }
 
+// isLogoutConfirmRequired returns true if the request is for the logout page and another site caused it, in which case
+// the user must confirm the logout as otherwise any site could sign them out. An application on the same site as the
+// portal, such as one protected by it, isn't another site. A browser which doesn't send the header isn't asked to
+// confirm as there is no way to determine what caused the request.
+func isLogoutConfirmRequired(ctx *middlewares.AutheliaCtx) bool {
+	return isOIDCLogoutPath(string(ctx.Path())) && bytes.EqualFold(ctx.Request.Header.PeekBytes(headerSecFetchSite), headerValueSecFetchSiteCrossSite)
+}
+
 // CommonData returns a TemplatedFileCommonData with the dynamic options. The rememberMe, passkeyLogin, and
 // csrfCookieName values override the static options when they're not empty, i.e. when the request resolved to a
 // session cookie domain.
@@ -419,6 +431,7 @@ type TemplatedFileCommonData struct {
 	CSPNonce               string
 	Language               string
 	LogoOverride           string
+	LogoutConfirm          string
 	CSRFCookieName         string
 	DuoSelfEnrollment      string
 	PasskeyLogin           string

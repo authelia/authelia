@@ -4225,7 +4225,7 @@
             }
           ],
           "title": "Refresh Token Maximum Lifespan",
-          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value."
+          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value and a negative value applies no limit."
         },
         "refresh_token_grace_period": {
           "oneOf": [
@@ -4440,7 +4440,7 @@
             }
           ],
           "title": "Refresh Token Maximum Lifespan",
-          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 applies no limit."
+          "description": "The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the default value and a negative value applies no limit."
         },
         "refresh_token_grace_period": {
           "oneOf": [
@@ -6482,6 +6482,11 @@
           "title": "Session Elevation Finish",
           "description": "Configures the rate limiter which applies to the Elevated Session endpoint which consumes the code for the elevated session flow."
         },
+        "openid_connect_authorization": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "OpenID Connect Authorization",
+          "description": "Configures the rate limiter which applies to the OpenID Connect 1.0 Authorization Endpoint. Only requests which store a new consent session for an unauthenticated user count towards the limit."
+        },
         "openid_connect_token": {
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "OpenID Connect Token",
@@ -7031,6 +7036,23 @@
           "$ref": "#/$defs/SessionCookieAnchorRemoteIP",
           "title": "Anchor Remote IP",
           "description": "Destroys sessions for this session cookie configuration when they're used from a remote IP outside of the network they were created from."
+        },
+        "clear_site_data": {
+          "items": {
+            "type": "string",
+            "enum": [
+              "cache",
+              "cookies",
+              "storage"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true,
+          "title": "Clear Site Data",
+          "description": "The types of data the browser is asked to clear for this session cookie configuration when the user logs out, using the Clear-Site-Data header. An empty list disables the header.",
+          "default": [
+            "cache"
+          ]
         }
       },
       "additionalProperties": false,

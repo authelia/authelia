@@ -1750,6 +1750,16 @@
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_HEALTH_IPV6_MASK"
   },
   {
+    "path": "server.endpoints.rate_limits.openid_connect_authorization.enable",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_AUTHORIZATION_ENABLE"
+  },
+  {
+    "path": "server.endpoints.rate_limits.openid_connect_authorization.ipv6_mask",
+    "secret": false,
+    "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_AUTHORIZATION_IPV6_MASK"
+  },
+  {
     "path": "server.endpoints.rate_limits.openid_connect_check_session.enable",
     "secret": false,
     "env": "AUTHELIA_SERVER_ENDPOINTS_RATE_LIMITS_OPENID_CONNECT_CHECK_SESSION_ENABLE"

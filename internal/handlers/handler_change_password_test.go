@@ -119,7 +119,7 @@ func TestChangePasswordPOST(t *testing.T) {
 			Expected:       "",
 			ExpectedStatus: fasthttp.StatusOK,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "failed to update user password changed date for user 'john'", map[string]any{"error": "metadata failed"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "failed to update user password changed date for user 'john'", map[string]any{"error": "metadata failed"})
 			},
 		},
 		{
@@ -175,7 +175,7 @@ func TestChangePasswordPOST(t *testing.T) {
 				require.NoError(t, err)
 				assert.Nil(t, us.Elevations.Admin)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password change", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "Error occurred revoking the administrator session elevation after the password change", map[string]any{"username": testUsername, "error": "error revoking the administrator session elevation record: storage unavailable"})
 			},
 		},
 		{
@@ -282,7 +282,7 @@ func TestChangePasswordPOST_ShouldSucceedWithValidCredentials(t *testing.T) {
 
 	ChangePasswordPOST(nil)(mock.Ctx)
 
-	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
+	mock.AssertLogEntryAdvanced(t, 2, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }
@@ -357,7 +357,11 @@ func TestChangePasswordPOST_ShouldDestroyTheOtherSessions(t *testing.T) {
 
 			ChangePasswordPOST(nil)(mock.Ctx)
 
-			assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			if tc.Failing {
+				assert.Equal(t, fasthttp.StatusMultiStatus, mock.Ctx.Response.StatusCode())
+			} else {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+			}
 
 			provider, err := mock.Ctx.GetSessionProvider()
 			require.NoError(t, err)
@@ -383,7 +387,7 @@ func TestChangePasswordPOST_ShouldDestroyTheOtherSessions(t *testing.T) {
 			if tc.Failing {
 				assert.Equal(t, 1, destroyed)
 
-				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "User has changed their password but some of their other sessions could not be destroyed", map[string]any{"username": testUsername, "error": "sessions not destroyed"})
+				mock.AssertLogEntryAdvanced(t, 1, logrus.ErrorLevel, "Some of the other sessions of the user could not be destroyed", map[string]any{"username": testUsername, "error": "sessions not destroyed"})
 
 				return
 			}
@@ -428,8 +432,9 @@ func TestChangePasswordPOST_ShouldLogoutTheOtherSessions(t *testing.T) {
 		{Name: "ShouldWarnWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", Everywhere: true, FailEnd: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
 		{Name: "ShouldSucceedWithoutOpenIDConnect", Everywhere: true, Disabled: true, Status: fasthttp.StatusOK},
 		{Name: "ShouldOnlyEndTheOtherSessionsUnlessRequested", Status: fasthttp.StatusOK, Delivered: 1},
-		{Name: "ShouldNotWarnUnlessRequestedWhenTheSessionsCanNotBeLoaded", FailLoad: true, Status: fasthttp.StatusOK},
-		{Name: "ShouldNotWarnUnlessRequestedWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", FailEnd: true, Status: fasthttp.StatusOK, Delivered: 1},
+		{Name: "ShouldWarnWithoutLogoutEverywhereWhenTheSessionsCanNotBeLoaded", FailLoad: true, Status: fasthttp.StatusMultiStatus, Body: incomplete},
+		{Name: "ShouldWarnWithoutLogoutEverywhereWhenTheOtherSessionsCanNotBeDestroyed", FailSessions: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
+		{Name: "ShouldWarnWithoutLogoutEverywhereWhenTheOtherOpenIDConnectSessionsCanNotBeEnded", FailEnd: true, Status: fasthttp.StatusMultiStatus, Body: incomplete, Delivered: 1},
 		{Name: "ShouldSucceedUnlessRequestedWithoutOpenIDConnect", Disabled: true, Status: fasthttp.StatusOK},
 	}
 
@@ -472,11 +477,11 @@ func TestChangePasswordPOST_ShouldLogoutTheOtherSessions(t *testing.T) {
 				}
 
 				if tc.FailRevoke > 0 {
-					mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(errors.New("connection refused")).Times(tc.FailRevoke)
+					mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), testUsername).Return(errors.New("connection refused")).Times(tc.FailRevoke)
 				}
 
 				if tc.Everywhere && tc.FailRevoke < oidcLogoutEndAttempts {
-					mock.StorageMock.EXPECT().RevokeOAuth2RefreshTokenSessionsByUsername(gomock.Any(), testUsername).Return(nil)
+					mock.StorageMock.EXPECT().RevokeOAuth2SessionsByUsername(gomock.Any(), testUsername).Return(nil)
 				}
 			}
 
@@ -1200,7 +1205,7 @@ func TestChangePasswordPOST_ShouldSucceedButLogErrorWhenUserHasNoEmail(t *testin
 
 	ChangePasswordPOST(nil)(mock.Ctx)
 
-	mock.AssertLogEntryAdvanced(t, 1, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
+	mock.AssertLogEntryAdvanced(t, 2, logrus.DebugLevel, "User has changed their password", map[string]any{"username": testUsername})
 
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 }

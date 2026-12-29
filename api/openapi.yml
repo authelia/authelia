@@ -1032,7 +1032,7 @@ paths:
         Reports whether the OpenID Connect RP-Initiated Logout 1.0 request of the given flow is awaiting the
         confirmation of the user, in which case the user must be asked to confirm the logout before the POST request to
         this endpoint is made with the flow. A request whose id_token_hint identifies a session or user other than the
-        one logged in results in an error.
+        one logged in is not pending, and is reported as a mismatch.
       parameters:
         - in: query
           name: flow_id
@@ -1104,6 +1104,15 @@ paths:
       responses:
         "200":
           description: Successful Operation
+          headers:
+            Clear-Site-Data:
+              schema:
+                type: string
+                examples:
+                  - '"cache"'
+              description: >
+                The types of data the browser is asked to clear, which are configured for each session cookie domain. It's
+                absent when none are configured or the session wasn't destroyed.
           content:
             application/json:
               schema:
@@ -1127,7 +1136,9 @@ paths:
       summary: Password Change
       description: >
         The password change endpoint validates the user session, validates, and changes the password.
-        The same session cookie must be used for all steps in this process.
+        The same session cookie must be used for all steps in this process. It requires an elevated session, and second
+        factor authentication when the user has a second factor method, unless the user must change their password to
+        sign in.
       tags:
         - Password Change
       requestBody:
@@ -1145,8 +1156,8 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "207":
           description: >
-            Multi-Status. The password was changed but some of the sessions could not be ended or the refresh tokens
-            could not be revoked. Only returned when logout_everywhere is true. The status is OK and the code is
+            Multi-Status. The password was changed but some of the other sessions could not be ended, or the tokens
+            could not be revoked when logout_everywhere is true. The status is OK and the code is
             password_change_logout_incomplete.
           content:
             application/json:
@@ -1304,6 +1315,10 @@ paths:
         started by an administrator, subject to the token kinds accepted by the identity verification finish endpoint.
         The same session cookie must be used for all steps in this process.
 
+        The other sessions of the user are ended, and their access tokens and refresh tokens are revoked including those
+        granted offline access, unless the user has a second factor method. In that case the user can end them with the
+        user sessions logout endpoint after they sign in and perform second factor authentication.
+
         This endpoint is step 3 of 3 in the password reset process.
       tags:
         - Password Reset
@@ -1320,6 +1335,15 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. The password was reset but the other sessions of the user were not ended, either as the user
+            must perform second factor authentication to end them or as some of them could not be ended. The code is
+            password_reset_logout_incomplete and the status is OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
         "403":
           description: Forbidden
           content:
@@ -1607,6 +1631,59 @@ paths:
                   - '403 Forbidden'
       security:
         - {}
+        - authelia_auth: []
+          csrf_token: []
+  /api/user/sessions/logout:
+    post:
+      operationId: postUserSessionsLogout
+      summary: User Sessions Logout
+      description: >
+        The user sessions logout endpoint ends every session of the user other than the current session, including their
+        OpenID Connect 1.0 sessions which sends the Back-Channel Logout requests. It requires an elevated session,
+        and second factor authentication when the user has a second factor method.
+      tags:
+        - User Information
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.UserSessionsLogout.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. Some of the sessions could not be ended or the refresh tokens could not be revoked. The status
+            is OK and the code is user_sessions_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.Elevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+      security:
         - authelia_auth: []
           csrf_token: []
   /api/admin/session/elevation:
@@ -1996,7 +2073,7 @@ paths:
         The password change endpoint sets the password of a user without knowing their current password, and emails
         the user if they have an email address. With logout_everywhere it also ends every session of the user,
         including their OpenID Connect 1.0 sessions which sends the Back-Channel Logout requests, and revokes every
-        refresh token of the user including those granted offline access. It applies whatever the
+        access token and refresh token of the user including those granted offline access. It applies whatever the
         authentication_backend.password_change.disable option is. An administrator can't change their own password
         with it. It requires an elevated administrator session and user management to be enabled.
       tags:
@@ -2016,8 +2093,8 @@ paths:
                 $ref: '#/components/schemas/middlewares.Response.OK'
         "207":
           description: >
-            Multi-Status. The password was changed but some of the sessions could not be ended or the refresh tokens
-            could not be revoked. Only returned when logout_everywhere is true. The status is OK and the code is
+            Multi-Status. The password was changed but some of the sessions could not be ended, or the tokens
+            could not be revoked when logout_everywhere is true. The status is OK and the code is
             user_password_change_logout_incomplete.
           content:
             application/json:
@@ -2051,6 +2128,73 @@ paths:
           $ref: '#/components/responses/admin.UserNotFound'
         "500":
           description: Internal Server Error. The code is password_change_failed or operation_failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+      security:
+        - authelia_auth: []
+          csrf_token: []
+  /api/admin/users/{username}/sessions/logout:
+    parameters:
+      - $ref: '#/components/parameters/admin.username'
+    post:
+      operationId: postAdminUserSessionsLogout
+      summary: Sign Out User
+      description: >
+        The sessions logout endpoint ends every session of a user, including their OpenID Connect 1.0 sessions which
+        sends the Back-Channel Logout requests. With logout_everywhere it also revokes every access token and refresh
+        token of the user including those granted offline access. An administrator can't sign themselves out with it. It
+        requires an elevated administrator session and user management to be enabled.
+      tags:
+        - Administration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/handlers.AdminUserSessionsLogout.Request'
+      responses:
+        "200":
+          description: Successful Operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.OK'
+        "207":
+          description: >
+            Multi-Status. Some of the sessions could not be ended, or the tokens could not be revoked when
+            logout_everywhere is true. The status is OK and the code is user_logout_incomplete.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.Warning'
+        "400":
+          description: >
+            Bad Request. The code is user_username_required, user_username_invalid or invalid_request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/middlewares.Response.KO'
+        "403":
+          description: >
+            Forbidden. Either the elevation body, a plain 403, or a coded body with the code user_self_logout_forbidden
+            when the user is the account of the administrator making the request.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/middlewares.Response.AdminElevation'
+                  - $ref: '#/components/schemas/middlewares.Response.KO'
+            text/plain:
+              schema:
+                type: string
+                examples:
+                  - '403 Forbidden'
+        "404":
+          $ref: '#/components/responses/admin.UserNotFound'
+        "500":
+          description: Internal Server Error. The code is operation_failed.
           content:
             application/json:
               schema:
@@ -5162,6 +5306,13 @@ components:
               format: uri
               examples:
                 - 'https://app.{{ .Domain | default "example.com" }}/logged-out?state=oV84Vsy7wyCgRk2h4aZBmXZq4q3g2f'
+            otherDomains:
+              description: >
+                True when the user was signed in and there are other session cookie domains configured, which the user
+                may still be signed in to as each has a session of its own. Omitted otherwise.
+              type: boolean
+              examples:
+                - true
             frontChannelLogoutURIs:
               description: >
                 The OpenID Connect Front-Channel Logout 1.0 URIs of the clients which participated in the ended
@@ -5188,6 +5339,13 @@ components:
               type: boolean
               examples:
                 - true
+            mismatch:
+              description: >
+                Whether the request identifies a session or user other than the one logged in, in which case it is not
+                honored. Omitted when it does not.
+              type: boolean
+              examples:
+                - false
             clientID:
               description: The identifier of the client which requested the logout, if known.
               type: string
@@ -5198,6 +5356,19 @@ components:
               type: string
               examples:
                 - 'Example App'
+            redirectHost:
+              description: The host the user is redirected to after the logout. Omitted when they aren't redirected.
+              type: string
+              examples:
+                - 'app.{{ .Domain | default "example.com" }}'
+            returnURL:
+              description: >
+                The site of the client which requested the logout, which the user can return to if they cancel the
+                logout. Omitted when the client isn't known or isn't a website.
+              type: string
+              format: uri
+              examples:
+                - 'https://app.{{ .Domain | default "example.com" }}/'
     handlers.HealthVerboseResponse:
       type: object
       description: >
@@ -5285,9 +5456,10 @@ components:
           type: boolean
           default: false
           description: >
-            Revokes every refresh token of the user including those granted offline access. The other sessions of the
-            user are always ended, which sends the Back-Channel Logout requests. The current session isn't ended, the
-            client must use the logout endpoint afterwards which also performs the Front-Channel Logout.
+            Revokes every access token and refresh token of the user including those granted offline access. The other
+            sessions of the user are always ended, which sends the Back-Channel Logout requests. The current session
+            isn't ended, the client must use the logout endpoint afterwards which also performs the Front-Channel
+            Logout.
     {{- end }}
     {{- if .PasswordResetStart }}
     handlers.PasswordResetStep1RequestBody:
@@ -5854,7 +6026,16 @@ components:
           default: false
           description: >
             Ends every session of the user, including their OpenID Connect 1.0 sessions which sends the Back-Channel
-            Logout requests, and revokes every refresh token of the user including those granted offline access.
+            Logout requests, and revokes every access token and refresh token of the user including those granted
+            offline access.
+    handlers.AdminUserSessionsLogout.Request:
+      type: object
+      properties:
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Revokes every access token and refresh token of the user including those granted offline access.
     handlers.AdminGroups.Response:
       type: object
       properties:
@@ -5975,6 +6156,11 @@ components:
             can_skip_second_factor:
               description: Indicates if the user is capable of satisfying the 2FA rule to skip the One-Time Code.
               type: boolean
+            require_second_factor_sessions:
+              description: >
+                Indicates if the user must perform 2FA to change their password or end their other sessions, even when the
+                elevation doesn't require it.
+              type: boolean
             factor_knowledge:
               description: Indicates if the knowledge factor of 2FA has been satisfied.
               type: boolean
@@ -6006,6 +6192,16 @@ components:
           description: The One-Time Code sent to the users email address.
           type: string
     {{- if .TOTP }}
+    handlers.UserSessionsLogout.Request:
+      type: object
+      properties:
+        logout_everywhere:
+          type: boolean
+          default: false
+          description: >
+            Revokes every access token and refresh token of the user including those granted offline access. The current
+            session isn't ended, the client must use the logout endpoint afterwards which also performs the
+            Front-Channel Logout.
     handlers.TOTPOptions:
       type: object
       properties:
@@ -6859,6 +7055,33 @@ components:
               type: boolean
               examples:
                 - true
+            pre_configuration_lifespan:
+              description: >
+                The number of seconds the consent is remembered for when the user chooses to. It's absent when the consent
+                can't be remembered.
+              type: integer
+              examples:
+                - 604800
+            access_mode:
+              description: >
+                When the access of the client ends if the user provides consent. The access continues after the user logs
+                out when it's offline, continues until the user logs out when it's online, and can't be refreshed when it's
+                token. It's absent when the client isn't requesting an access token.
+              type: string
+              enum:
+                - 'offline'
+                - 'online'
+                - 'token'
+              examples:
+                - 'offline'
+            access_lifespan:
+              description: >
+                The number of seconds which applies to the access_mode, which is the longest the access can be refreshed
+                for when it's offline, how long an access token can remain valid after the user logs out when it's online,
+                and the lifespan of the access token when it's token. It's absent when there is no limit.
+              type: integer
+              examples:
+                - 7776000
     openid.request.consent.body:
       description: The consent decision submitted by the user during the consent workflow.
       type: object

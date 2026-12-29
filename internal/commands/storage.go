@@ -76,7 +76,7 @@ func newStorageCleanOAuth2Cmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		DisableAutoGenTag: true,
 	}
 
-	cmd.Flags().String(cmdFlagNameBefore, "", "only remove sessions which expired and were responded to before this duration ago")
+	cmd.Flags().String(cmdFlagNameBefore, "", "only remove sessions which expired before this duration ago")
 	cmd.Flags().Bool(cmdFlagNameDryRun, false, "report what would be removed without removing anything")
 
 	return cmd

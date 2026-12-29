@@ -1229,6 +1229,7 @@ func testAdminRoutesUsers() []string {
 		"PATCH /api/admin/users/{username}",
 		"DELETE /api/admin/users/{username}",
 		"POST /api/admin/users/{username}/password/change",
+		"POST /api/admin/users/{username}/sessions/logout",
 		"POST /api/admin/users/{username}/password/reset",
 	}
 }

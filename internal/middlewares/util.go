@@ -41,6 +41,21 @@ func SetContentTypeTextPlain(ctx *fasthttp.RequestCtx) {
 	ctx.SetContentTypeBytes(contentTypeTextPlain)
 }
 
+// NewCacheProvider provisions the cache provider based on the configuration provided. The provider only holds what this
+// process stores in it when no other is configured.
+func NewCacheProvider(config *schema.Configuration, caCertPool *x509.CertPool) (provider cache.Provider) {
+	switch {
+	case config.Cache.Redis != nil:
+		return cache.NewRedisStandalone(config.Cache.Redis, caCertPool)
+	case config.Cache.RedisSentinel != nil:
+		return cache.NewRedisSentinel(config.Cache.RedisSentinel, caCertPool)
+	case config.Cache.RedisCluster != nil:
+		return cache.NewRedisCluster(config.Cache.RedisCluster, caCertPool)
+	default:
+		return cache.NewMemory()
+	}
+}
+
 // NewProviders provisions all providers based on the configuration provided.
 func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (providers Providers, warns, errs []error) {
 	providers = NewProvidersBasic()
@@ -73,16 +88,7 @@ func NewProviders(config *schema.Configuration, caCertPool *x509.CertPool) (prov
 	providers.UserProvider = NewAuthenticationProvider(config, caCertPool)
 	providers.Duo = duo.New(config)
 
-	switch {
-	case config.Cache.Redis != nil:
-		providers.Cache = cache.NewRedisStandalone(config.Cache.Redis, caCertPool)
-	case config.Cache.RedisSentinel != nil:
-		providers.Cache = cache.NewRedisSentinel(config.Cache.RedisSentinel, caCertPool)
-	case config.Cache.RedisCluster != nil:
-		providers.Cache = cache.NewRedisCluster(config.Cache.RedisCluster, caCertPool)
-	default:
-		providers.Cache = cache.NewMemory()
-	}
+	providers.Cache = NewCacheProvider(config, caCertPool)
 
 	switch {
 	case config.Notifier.SMTP != nil:

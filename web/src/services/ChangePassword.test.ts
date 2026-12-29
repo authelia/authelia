@@ -3,28 +3,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { postPasswordChange, postPasswordChangeLogoutEverywhere } from "@services/ChangePassword";
-import { PostWithOptionalResponse, PostWithWarning } from "@services/Client";
+import { PostWithWarning } from "@services/Client";
 
 vi.mock("@services/Api", () => ({
     ChangePasswordPath: "/change-password",
 }));
 
 vi.mock("@services/Client", () => ({
-    PostWithOptionalResponse: vi.fn(),
     PostWithWarning: vi.fn(),
 }));
 
-it("calls PostWithOptionalResponse with correct data", async () => {
-    (PostWithOptionalResponse as any).mockResolvedValue("success");
+it("changes the password and returns the warning", async () => {
+    vi.mocked(PostWithWarning).mockResolvedValue({ warning: "password_change_logout_incomplete" });
 
-    const result = await postPasswordChange("user", "old", "new");
+    await expect(postPasswordChange("user", "old", "new")).resolves.toEqual({
+        warning: "password_change_logout_incomplete",
+    });
 
-    expect(PostWithOptionalResponse).toHaveBeenCalledWith("/change-password", {
+    expect(PostWithWarning).toHaveBeenCalledWith("/change-password", {
         new_password: "new",
         old_password: "old",
         username: "user",
     });
-    expect(result).toBe("success");
 });
 
 it("requests a logout everywhere and returns the warning", async () => {

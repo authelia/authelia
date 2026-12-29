@@ -692,6 +692,7 @@ func TestShouldRaiseErrorWhenOIDCServerClientBadValues(t *testing.T) {
 			clients: []schema.IdentityProvidersOpenIDConnectClient{
 				{
 					ID:                  "client-invalid-sector",
+					Scopes:              []string{oidc.ScopeOpenID},
 					Secret:              tOpenIDConnectPBKDF2ClientSecret,
 					AuthorizationPolicy: policyTwoFactor,
 					RedirectURIs: []string{
@@ -923,6 +924,7 @@ func TestShouldRaiseErrorWhenOIDCServerClientBadValues(t *testing.T) {
 				return []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "client-logo-https",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPBKDF2ClientSecret,
 						AuthorizationPolicy: policyTwoFactor,
 						RedirectURIs: []string{
@@ -1151,6 +1153,7 @@ func TestShouldWarnWhenOIDCClientLogoURIHostCantBeAllowedByCSP(t *testing.T) {
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "client-logo-ip",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPBKDF2ClientSecret,
 						AuthorizationPolicy: policyTwoFactor,
 						RedirectURIs:        []string{"https://google.com"},
@@ -1203,6 +1206,7 @@ func TestShouldWarnOnceWhenOIDCClientLogoURIIsNotImage(t *testing.T) {
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "client-logo-one",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPBKDF2ClientSecret,
 						AuthorizationPolicy: policyTwoFactor,
 						RedirectURIs:        []string{"https://google.com"},
@@ -1210,6 +1214,7 @@ func TestShouldWarnOnceWhenOIDCClientLogoURIIsNotImage(t *testing.T) {
 					},
 					{
 						ID:                  "client-logo-two",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPBKDF2ClientSecret,
 						AuthorizationPolicy: policyTwoFactor,
 						RedirectURIs:        []string{"https://google.com"},
@@ -1284,6 +1289,7 @@ func TestShouldNotErrorOnCertificateValid(t *testing.T) {
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "good_id",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPBKDF2ClientSecret,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -1313,6 +1319,7 @@ func TestShouldRaiseErrorOnCertificateNotValid(t *testing.T) {
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "good_id",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPBKDF2ClientSecret,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -1389,6 +1396,7 @@ func TestValidateIdentityProvidersOpenIDConnectMinimumParameterEntropy(t *testin
 						Clients: []schema.IdentityProvidersOpenIDConnectClient{
 							{
 								ID:                  "good_id",
+								Scopes:              []string{oidc.ScopeOpenID},
 								Secret:              tOpenIDConnectPBKDF2ClientSecret,
 								AuthorizationPolicy: "two_factor",
 								RedirectURIs: []string{
@@ -1468,6 +1476,7 @@ func TestValidateIdentityProvidersOpenIDConnectTokenExchangeMaxActorChainDepth(t
 						Clients: []schema.IdentityProvidersOpenIDConnectClient{
 							{
 								ID:                  "good_id",
+								Scopes:              []string{oidc.ScopeOpenID},
 								Secret:              tOpenIDConnectPBKDF2ClientSecret,
 								AuthorizationPolicy: "two_factor",
 								RedirectURIs: []string{
@@ -1503,6 +1512,7 @@ func TestValidateIdentityProvidersShouldRaiseErrorsOnInvalidClientTypes(t *testi
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "client-with-invalid-secret",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPlainTextClientSecret,
 						Public:              true,
 						AuthorizationPolicy: "two_factor",
@@ -1512,6 +1522,7 @@ func TestValidateIdentityProvidersShouldRaiseErrorsOnInvalidClientTypes(t *testi
 					},
 					{
 						ID:                  "client-with-bad-redirect-uri",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPBKDF2ClientSecret,
 						Public:              false,
 						AuthorizationPolicy: "two_factor",
@@ -1544,6 +1555,7 @@ func TestValidateIdentityProvidersShouldNotRaiseErrorsOnValidClientOptions(t *te
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "installed-app-client",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Public:              true,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -1552,6 +1564,7 @@ func TestValidateIdentityProvidersShouldNotRaiseErrorsOnValidClientOptions(t *te
 					},
 					{
 						ID:                  "client-with-https-scheme",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Public:              true,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -1560,6 +1573,7 @@ func TestValidateIdentityProvidersShouldNotRaiseErrorsOnValidClientOptions(t *te
 					},
 					{
 						ID:                  "client-with-loopback",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Public:              true,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -1568,6 +1582,7 @@ func TestValidateIdentityProvidersShouldNotRaiseErrorsOnValidClientOptions(t *te
 					},
 					{
 						ID:                  "client-with-pkce-mode-plain",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Public:              true,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -1577,6 +1592,7 @@ func TestValidateIdentityProvidersShouldNotRaiseErrorsOnValidClientOptions(t *te
 					},
 					{
 						ID:                  "client-with-pkce-mode-S256",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Public:              true,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -1605,6 +1621,7 @@ func TestValidateIdentityProvidersShouldRaiseWarningOnPlainTextClients(t *testin
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                  "client-with-invalid-secret_standard",
+						Scopes:              []string{oidc.ScopeOpenID},
 						Secret:              tOpenIDConnectPlainTextClientSecret,
 						AuthorizationPolicy: "two_factor",
 						RedirectURIs: []string{
@@ -2136,6 +2153,41 @@ func TestValidateOIDCClientRedirectURIsInsecure(t *testing.T) {
 			} else {
 				require.Len(t, validator.Warnings(), 1)
 				assert.EqualError(t, validator.Warnings()[0], tc.Expected)
+			}
+		})
+	}
+}
+
+func TestValidateOIDCClientsShouldWarnAboutDefaultScopes(t *testing.T) {
+	testCases := []struct {
+		name     string
+		have     []schema.IdentityProvidersOpenIDConnectClient
+		expected string
+	}{
+		{"ShouldNotWarnWhenConfigured", []schema.IdentityProvidersOpenIDConnectClient{{ID: "one", Scopes: []string{oidc.ScopeOpenID}}}, ""},
+		{"ShouldNotWarnForClientCredentials", []schema.IdentityProvidersOpenIDConnectClient{{ID: "one", GrantTypes: []string{oidc.GrantTypeClientCredentials}}}, ""},
+		{"ShouldWarnForOne", []schema.IdentityProvidersOpenIDConnectClient{{ID: "one"}, {ID: "two", Scopes: []string{oidc.ScopeOpenID}}}, "identity_providers: oidc: clients: option 'scopes' should only have the values a client requires but it's not configured for one or more clients so they're permitted the default values 'openid', 'groups', 'profile', and 'email', these clients have the following 'id' values 'one'"},
+		{"ShouldWarnOnceForSeveral", []schema.IdentityProvidersOpenIDConnectClient{{ID: "one"}, {ID: "two"}}, "identity_providers: oidc: clients: option 'scopes' should only have the values a client requires but it's not configured for one or more clients so they're permitted the default values 'openid', 'groups', 'profile', and 'email', these clients have the following 'id' values 'one' and 'two'"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			validator := schema.NewStructValidator()
+
+			validateOIDCClients(NewValidateCtx(), &schema.IdentityProvidersOpenIDConnect{Clients: tc.have}, validator)
+
+			var actual []string
+
+			for _, warning := range validator.Warnings() {
+				if strings.Contains(warning.Error(), "option 'scopes' should only have") {
+					actual = append(actual, warning.Error())
+				}
+			}
+
+			if tc.expected == "" {
+				assert.Empty(t, actual)
+			} else {
+				assert.Equal(t, []string{tc.expected}, actual)
 			}
 		})
 	}
@@ -7445,6 +7497,7 @@ func TestValidateOIDCClientEdwardsAlgorithms(t *testing.T) {
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
 						ID:                       "test",
+						Scopes:                   []string{oidc.ScopeOpenID},
 						Secret:                   tOpenIDConnectPBKDF2ClientSecret,
 						AuthorizationPolicy:      policyTwoFactor,
 						RedirectURIs:             []string{"https://client.example.com"},
@@ -7473,6 +7526,60 @@ func TestValidateOIDCClientEdwardsAlgorithms(t *testing.T) {
 			for i := range tc.warns {
 				assert.EqualError(t, warns[i], tc.warns[i])
 			}
+		})
+	}
+}
+
+func TestValidateLifespansRefreshTokenMaximum(t *testing.T) {
+	const day = time.Hour * 24
+
+	token := func(lifespan time.Duration) schema.IdentityProvidersOpenIDConnectLifespanToken {
+		return schema.IdentityProvidersOpenIDConnectLifespanToken{RefreshToken: lifespan}
+	}
+
+	testCases := []struct {
+		name           string
+		have           schema.IdentityProvidersOpenIDConnectLifespans
+		expected       time.Duration
+		expectedCustom time.Duration
+	}{
+		{"ShouldSetDefault", schema.IdentityProvidersOpenIDConnectLifespans{}, day * 90, 0},
+		{"ShouldNotOverrideConfigured", schema.IdentityProvidersOpenIDConnectLifespans{RefreshTokenMaximum: day}, day, 0},
+		{"ShouldAllowNoLimit", schema.IdentityProvidersOpenIDConnectLifespans{RefreshTokenMaximum: -1}, -1, 0},
+		{"ShouldNotShortenConfiguredLifespan", schema.IdentityProvidersOpenIDConnectLifespans{IdentityProvidersOpenIDConnectLifespanToken: token(day * 180)}, day * 180, 0},
+		{"ShouldApplyConfiguredToLongerLifespan", schema.IdentityProvidersOpenIDConnectLifespans{RefreshTokenMaximum: day, IdentityProvidersOpenIDConnectLifespanToken: token(day * 180)}, day, 0},
+		{
+			"ShouldAllowNoLimitForCustom",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {RefreshTokenMaximum: -1}}},
+			day * 90, -1,
+		},
+		{
+			"ShouldUseGlobalForCustomWithShorterLifespan",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {IdentityProvidersOpenIDConnectLifespanToken: token(day * 30)}}},
+			day * 90, 0,
+		},
+		{
+			"ShouldNotShortenConfiguredCustomLifespan",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {IdentityProvidersOpenIDConnectLifespanToken: token(day * 365)}}},
+			day * 90, day * 365,
+		},
+		{
+			"ShouldNotShortenConfiguredCustomGrantLifespan",
+			schema.IdentityProvidersOpenIDConnectLifespans{Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{"custom": {Grants: schema.IdentityProvidersOpenIDConnectLifespanGrants{RefreshToken: token(day * 120)}}}},
+			day * 90, day * 120,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.Configuration{IdentityProviders: schema.IdentityProviders{OIDC: &schema.IdentityProvidersOpenIDConnect{Lifespans: tc.have}}}
+			validator := schema.NewStructValidator()
+
+			validateOIDCLifespans(config, validator)
+
+			assert.Empty(t, validator.Errors())
+			assert.Equal(t, tc.expected, config.IdentityProviders.OIDC.Lifespans.RefreshTokenMaximum)
+			assert.Equal(t, tc.expectedCustom, config.IdentityProviders.OIDC.Lifespans.Custom["custom"].RefreshTokenMaximum)
 		})
 	}
 }
@@ -7522,26 +7629,6 @@ func TestValidateLifespans(t *testing.T) {
 			},
 			[]string{"custom"},
 			nil,
-		},
-		{
-			"ShouldRaiseErrorOnNegativeRefreshTokenMaximum",
-			&schema.Configuration{
-				IdentityProviders: schema.IdentityProviders{
-					OIDC: &schema.IdentityProvidersOpenIDConnect{
-						Lifespans: schema.IdentityProvidersOpenIDConnectLifespans{
-							RefreshTokenMaximum: -time.Hour,
-							Custom: map[string]schema.IdentityProvidersOpenIDConnectLifespan{
-								"custom": {RefreshTokenMaximum: -time.Minute},
-							},
-						},
-					},
-				},
-			},
-			[]string{"custom"},
-			[]string{
-				"identity_providers: oidc: lifespans: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '-1h0m0s'",
-				"identity_providers: oidc: lifespans: custom: custom: option 'refresh_token_maximum' must be greater than or equal to 0 but it's configured as '-1m0s'",
-			},
 		},
 		{
 			"ShouldHandleRefreshTokenGracePeriod",
@@ -9080,6 +9167,7 @@ func TestValidateIdentityProvidersShouldValidateDPoPPolicyOptions(t *testing.T) 
 			for i := range clients {
 				clients[i].ID = "test"
 				clients[i].Secret = tOpenIDConnectPBKDF2ClientSecret
+				clients[i].Scopes = []string{oidc.ScopeOpenID}
 				clients[i].RedirectURIs = []string{"https://app.example.com"}
 			}
 
@@ -10653,6 +10741,7 @@ func TestValidateOIDCTokenExchange(t *testing.T) {
 						Clients: []schema.IdentityProvidersOpenIDConnectClient{
 							{
 								ID:                  "good_id",
+								Scopes:              []string{oidc.ScopeOpenID},
 								Secret:              tOpenIDConnectPBKDF2ClientSecret,
 								AuthorizationPolicy: "two_factor",
 								RedirectURIs:        []string{"https://google.com/callback"},

@@ -102,7 +102,7 @@ func newUsersDeleteCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 		Long:              cmdAutheliaUsersDeleteLong,
 		Example:           cmdAutheliaUsersDeleteExample,
 		Args:              cobra.ExactArgs(1),
-		PreRunE:           ctx.usersStoragePreRunE(),
+		PreRunE:           ctx.usersDeletePreRunE(),
 		RunE:              ctx.UsersDeleteRunE(),
 		DisableAutoGenTag: true,
 	}
@@ -200,6 +200,15 @@ func newUsersSchemaCmd(ctx *CmdCtx) (cmd *cobra.Command) {
 func (ctx *CmdCtx) usersStoragePreRunE() CobraRunECmd {
 	return ctx.ChainRunE(
 		ctx.ConfigValidateStorageRunE,
+		ctx.LoadProvidersStorageOnlyRunE,
+		ctx.usersLoadUserBackendPreRunE,
+	)
+}
+
+func (ctx *CmdCtx) usersDeletePreRunE() CobraRunECmd {
+	return ctx.ChainRunE(
+		ctx.ConfigValidateStorageRunE,
+		ctx.ConfigValidateSessionRunE,
 		ctx.LoadProvidersStorageOnlyRunE,
 		ctx.usersLoadUserBackendPreRunE,
 	)

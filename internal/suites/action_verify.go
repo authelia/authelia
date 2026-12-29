@@ -22,6 +22,22 @@ func (rs *RodSession) isVerifyIdentityShowing(t *testing.T, page *rod.Page, othe
 	return rs.CheckElementExistsLocatedByID(t, page, "dialog-verify-one-time-code")
 }
 
+func (rs *RodSession) doMaybeVerifySecondFactor(t *testing.T, page *rod.Page, username, otherwise string) {
+	rs.WaitElementLocatedBySelector(t, page, "#dialog-verify-second-factor, "+otherwise)
+
+	if !rs.CheckElementExistsLocatedByID(t, page, "dialog-verify-second-factor") {
+		return
+	}
+
+	button, err := page.ElementR("#dialog-verify-second-factor button", "/^One-Time Password$/i")
+	require.NoError(t, err)
+	require.NoError(t, button.Click("left", 1))
+
+	rs.doValidateTOTP(t, page, username)
+
+	rs.WaitElementLocatedBySelector(t, page, otherwise)
+}
+
 func (rs *RodSession) doMaybeVerifyIdentity(t *testing.T, page *rod.Page, otherwise string) {
 	if !rs.isVerifyIdentityShowing(t, page, otherwise) {
 		return

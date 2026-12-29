@@ -852,17 +852,10 @@ const (
 		SET binding = ?
 		WHERE id = ? AND binding = '' AND responded_at IS NULL;`
 
-	// Queries for cleaning stale OAuth 2.0 consent sessions. A session is stale once it has expired and the user has
-	// responded to it: the response is what makes it finished, and the expiry is what makes it safe to remove. Rows
-	// which have never been responded to are left alone as a flow may still be in progress against them. The expiry is
-	// only the deadline for the consent decision, so rows which an access token or refresh token that may still be valid
-	// references are left alone too, otherwise the cascade would remove it. The expiry of a token is only stored in its
-	// encrypted session data, so a token is treated as valid while it is active, has not been revoked, and was issued
-	// after the given time.
 	queryFmtCountStaleOAuth2ConsentSessions = `
 		SELECT COUNT(*)
 		FROM %[1]s
-		WHERE expires_at IS NOT NULL AND expires_at < ? AND responded_at IS NOT NULL AND responded_at < ?
+		WHERE expires_at IS NOT NULL AND expires_at < ? AND (responded_at IS NULL OR responded_at < ?)
 			AND NOT EXISTS (
 				SELECT 1
 				FROM %[2]s
@@ -878,7 +871,7 @@ const (
 
 	queryFmtDeleteStaleOAuth2ConsentSessions = `
 		DELETE FROM %[1]s
-		WHERE expires_at IS NOT NULL AND expires_at < ? AND responded_at IS NOT NULL AND responded_at < ?
+		WHERE expires_at IS NOT NULL AND expires_at < ? AND (responded_at IS NULL OR responded_at < ?)
 			AND NOT EXISTS (
 				SELECT 1
 				FROM %[2]s
@@ -891,6 +884,50 @@ const (
 				WHERE %[3]s.challenge_id = %[1]s.challenge_id AND %[3]s.active = TRUE AND %[3]s.revoked = FALSE
 					AND %[3]s.requested_at > ?
 			);`
+
+	queryFmtDeleteStaleOAuth2SessionsSQLite = `
+		DELETE FROM %[4]s
+		WHERE challenge_id IN (
+			SELECT challenge_id
+			FROM %[1]s
+			WHERE expires_at IS NOT NULL AND expires_at < ? AND (responded_at IS NULL OR responded_at < ?)
+				AND NOT EXISTS (
+					SELECT 1
+					FROM %[2]s
+					WHERE %[2]s.challenge_id = %[1]s.challenge_id AND %[2]s.active = TRUE AND %[2]s.revoked = FALSE
+						AND %[2]s.requested_at > ?
+				)
+				AND NOT EXISTS (
+					SELECT 1
+					FROM %[3]s
+					WHERE %[3]s.challenge_id = %[1]s.challenge_id AND %[3]s.active = TRUE AND %[3]s.revoked = FALSE
+						AND %[3]s.requested_at > ?
+				)
+		);`
+
+	queryFmtDeleteExpiredOAuth2ConsentSessions = `
+		DELETE FROM %s
+		WHERE responded_at IS NULL AND expires_at <= ?;`
+
+	queryFmtDeleteExpiredOAuth2ConsentSessionsSQLite = `
+		DELETE FROM %s
+		WHERE responded_at IS NULL AND julianday(expires_at) <= julianday(?);`
+
+	queryFmtDeleteExpiredOAuth2DeviceCodeSessions = `
+		DELETE FROM %s
+		WHERE active = TRUE AND revoked = FALSE AND requested_at <= ?;`
+
+	queryFmtDeleteExpiredOAuth2DeviceCodeSessionsSQLite = `
+		DELETE FROM %s
+		WHERE active = TRUE AND revoked = FALSE AND julianday(requested_at) <= julianday(?);`
+
+	queryFmtDeleteExpiredOAuth2PushedAuthorizationSessions = `
+		DELETE FROM %s
+		WHERE revoked = FALSE AND requested_at <= ?;`
+
+	queryFmtDeleteExpiredOAuth2PushedAuthorizationSessionsSQLite = `
+		DELETE FROM %s
+		WHERE revoked = FALSE AND julianday(requested_at) <= julianday(?);`
 
 	queryFmtSelectOAuth2Session = `
 		SELECT id, challenge_id, request_id, client_id, session_id, signature, subject, requested_at,
@@ -1011,6 +1048,16 @@ const (
 			SELECT session_id FROM %[3]s WHERE revoked = FALSE AND subject IN (SELECT identifier FROM %[4]s WHERE username = ?)
 		)
 		ORDER BY id;`
+
+	queryFmtSelectOAuth2Usernames = `
+		SELECT DISTINCT username
+		FROM %[4]s
+		WHERE identifier IN (
+			SELECT subject FROM %[2]s WHERE sid IN (SELECT sid FROM %[1]s)
+		) OR identifier IN (
+			SELECT subject FROM %[3]s WHERE revoked = FALSE
+		)
+		ORDER BY username;`
 
 	queryFmtSelectOAuth2SessionIDIDsBySessionID = `
 		SELECT id
@@ -1472,8 +1519,6 @@ const (
 		FROM %s
 		WHERE time < ?;`
 
-	// The nested derived table is required by MySQL which does not permit LIMIT directly within an IN subquery, nor
-	// a subquery referencing the table being deleted from unless it is materialized.
 	queryFmtDeleteAuthenticationLogsBatch = `
 		DELETE FROM %s
 		WHERE id IN (

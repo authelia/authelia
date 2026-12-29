@@ -46,6 +46,8 @@ type SessionCookie struct {
 
 	AnchorRemoteIP *SessionCookieAnchorRemoteIP `koanf:"anchor_remote_ip" yaml:"anchor_remote_ip,omitempty" toml:"anchor_remote_ip,omitempty" json:"anchor_remote_ip,omitempty" jsonschema:"title=Anchor Remote IP" jsonschema_description:"Destroys sessions for this session cookie configuration when they're used from a remote IP outside of the network they were created from."`
 
+	ClearSiteData []string `koanf:"clear_site_data" yaml:"clear_site_data,omitempty" toml:"clear_site_data,omitempty" json:"clear_site_data,omitempty" jsonschema:"default=cache,uniqueItems,enum=cache,enum=cookies,enum=storage,title=Clear Site Data" jsonschema_description:"The types of data the browser is asked to clear for this session cookie configuration when the user logs out, using the Clear-Site-Data header. An empty list disables the header."`
+
 	Legacy bool `yaml:"-" toml:"-" json:"-"`
 }
 
@@ -62,6 +64,9 @@ var DefaultSessionCookieAnchorRemoteIP = SessionCookieAnchorRemoteIP{
 	IPv4Mask: 32,
 	IPv6Mask: 64,
 }
+
+// DefaultSessionCookieClearSiteData is the default types of data the browser is asked to clear when the user logs out.
+var DefaultSessionCookieClearSiteData = []string{ClearSiteDataCache}
 
 // DefaultSessionConfiguration is the default session configuration.
 var DefaultSessionConfiguration = Session{

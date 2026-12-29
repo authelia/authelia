@@ -100,6 +100,7 @@ vi.mock("@views/Settings/TwoFactorAuthentication/OneTimePasswordPanel", () => ({
         <div data-testid="otp-panel" data-has-info={props.info !== undefined}>
             <button data-testid="otp-refresh" onClick={() => props.handleRefreshState()} />
             <button data-testid="otp-register-success" onClick={() => props.onRegistrationSuccess?.()} />
+            <button data-testid="otp-deleted" onClick={() => props.onDeleted?.()} />
         </div>
     ),
 }));
@@ -121,8 +122,26 @@ vi.mock("@views/Settings/TwoFactorAuthentication/WebAuthnCredentialsPanel", () =
         <div data-testid="webauthn-panel" data-has-info={props.info !== undefined}>
             <button data-testid="webauthn-refresh" onClick={() => props.handleRefreshState()} />
             <button data-testid="webauthn-register-success" onClick={() => props.onRegistrationSuccess?.()} />
+            <button data-testid="webauthn-deleted" onClick={() => props.onDeleted?.()} />
         </div>
     ),
+}));
+
+vi.mock("@views/Settings/TwoFactorAuthentication/RecoveryCodesPanel", () => ({
+    default: (props: any) => (
+        <div data-testid="recovery-codes-panel">
+            <button data-testid="recovery-codes-generated" onClick={() => props.onGenerated?.()} />
+        </div>
+    ),
+}));
+
+vi.mock("@views/Settings/TwoFactorAuthentication/SignOutSuggestionDialog", () => ({
+    default: (props: { open: boolean; setClosed: () => void }) =>
+        props.open ? (
+            <div data-testid="sign-out-suggestion">
+                <button data-testid="sign-out-suggestion-dismiss" onClick={() => props.setClosed()} />
+            </div>
+        ) : null,
 }));
 
 const mockRedirectDialogProps = vi.fn();
@@ -374,6 +393,9 @@ describe("redirect after enrollment", () => {
         render(<TwoFactorAuthenticationView />);
 
         fireEvent.click(screen.getByTestId("otp-register-success"));
+        expect(screen.queryByTestId("redirect-dialog")).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId("sign-out-suggestion-dismiss"));
 
         expect(screen.getByTestId("redirect-dialog")).toBeInTheDocument();
     });
@@ -384,6 +406,9 @@ describe("redirect after enrollment", () => {
         render(<TwoFactorAuthenticationView />);
 
         fireEvent.click(screen.getByTestId("webauthn-register-success"));
+        expect(screen.queryByTestId("redirect-dialog")).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId("sign-out-suggestion-dismiss"));
 
         expect(screen.getByTestId("redirect-dialog")).toBeInTheDocument();
     });
@@ -394,6 +419,7 @@ describe("redirect after enrollment", () => {
         render(<TwoFactorAuthenticationView />);
 
         fireEvent.click(screen.getByTestId("otp-register-success"));
+        fireEvent.click(screen.getByTestId("sign-out-suggestion-dismiss"));
 
         expect(screen.queryByTestId("redirect-dialog")).not.toBeInTheDocument();
     });
@@ -443,6 +469,8 @@ describe("redirect after enrollment", () => {
         mocks.userInfoFetchedAfterMount = true;
         rerender(<TwoFactorAuthenticationView />);
 
+        fireEvent.click(screen.getByTestId("sign-out-suggestion-dismiss"));
+
         expect(screen.getByTestId("redirect-dialog")).toBeInTheDocument();
     });
 
@@ -452,13 +480,17 @@ describe("redirect after enrollment", () => {
         render(<TwoFactorAuthenticationView />);
 
         fireEvent.click(screen.getByTestId("otp-register-success"));
+        fireEvent.click(screen.getByTestId("sign-out-suggestion-dismiss"));
         expect(screen.getByTestId("redirect-dialog")).toBeInTheDocument();
 
         mockRedirectDialogProps.mockClear();
 
         fireEvent.click(screen.getByTestId("webauthn-register-success"));
 
-        expect(mockRedirectDialogProps).not.toHaveBeenCalled();
+        expect(mockRedirectDialogProps).toHaveBeenLastCalledWith(expect.objectContaining({ open: false }));
+
+        fireEvent.click(screen.getByTestId("sign-out-suggestion-dismiss"));
+
         expect(screen.getByTestId("redirect-dialog")).toBeInTheDocument();
     });
 
@@ -473,6 +505,35 @@ describe("redirect after enrollment", () => {
         mocks.userInfo = { ...userInfo, has_totp: false, has_webauthn: false };
         rerender(<TwoFactorAuthenticationView />);
 
+        fireEvent.click(screen.getByTestId("sign-out-suggestion-dismiss"));
+
         expect(screen.getByTestId("redirect-dialog")).toBeInTheDocument();
+    });
+});
+
+describe("sign out suggestion", () => {
+    it("isn't shown until something changes", () => {
+        render(<TwoFactorAuthenticationView />);
+
+        fireEvent.click(screen.getByTestId("otp-refresh"));
+        fireEvent.click(screen.getByTestId("webauthn-refresh"));
+        fireEvent.click(screen.getByTestId("options-refresh"));
+
+        expect(screen.queryByTestId("sign-out-suggestion")).not.toBeInTheDocument();
+    });
+
+    it.each([
+        "otp-register-success",
+        "otp-deleted",
+        "webauthn-register-success",
+        "webauthn-deleted",
+        "recovery-codes-generated",
+    ])("is shown after %s", (id) => {
+        mocks.configuration = { ...bothMethods, recovery_codes_disabled: false };
+
+        render(<TwoFactorAuthenticationView />);
+        fireEvent.click(screen.getByTestId(id));
+
+        expect(screen.getByTestId("sign-out-suggestion")).toBeInTheDocument();
     });
 });

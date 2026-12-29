@@ -146,6 +146,7 @@ func TestHandlerRouterShouldRequireCSRFTokenForEveryStateChangingAPIRoute(t *tes
 		"POST /api/admin/session/elevation",
 		"POST /api/admin/users",
 		"POST /api/admin/users/{username}/password/change",
+		"POST /api/admin/users/{username}/sessions/logout",
 		"POST /api/admin/users/{username}/password/reset",
 		"PUT /api/admin/session/elevation",
 	})

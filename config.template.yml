@@ -1066,6 +1066,14 @@ session:
         ## The prefix length of the network when the remote IP is an IPv6 address.
         # ipv6_mask: 64
 
+      ## The types of data the browser is asked to clear when the user logs out, using the Clear-Site-Data header.
+      ## Possible options are 'cache', 'cookies', or 'storage'. An empty list disables the header.
+      ## Note: 'cookies' clears the cookies of every application on the same registrable domain, not only of Authelia.
+      ##
+      ## Please read https://www.authelia.com/c/session#clear_site_data
+      # clear_site_data:
+        # - 'cache'
+
       ## Sets the Cookie SameSite value. Possible options are none, lax, or strict.
       ## Please read https://www.authelia.com/c/session#same_site
       # same_site: 'lax'
@@ -1809,8 +1817,8 @@ session:
     ## SECURITY NOTICE: It's not recommended changing this option and values below 8 are strongly discouraged.
     # minimum_parameter_entropy: 8
 
-    ## SECURITY NOTICE: It's not recommended changing this option, and highly discouraged to have it set to 'never'
-    ## for security reasons.
+    ## SECURITY NOTICE: It's recommended to set this option to 'always' for new installations, though clients which
+    ## don't support PKCE will not work. It's highly discouraged to have it set to 'never' for security reasons.
     # enforce_pkce: 'public_clients_only'
 
     ## SECURITY NOTICE: It's not recommended changing this option. We encourage you to read the documentation and fully
@@ -1894,8 +1902,9 @@ session:
       # refresh_token: '90 minutes'
 
       ## Configures the maximum lifespan of the refresh tokens of a single authorization grant measured from when the
-      ## first refresh token of the grant is issued. The value 0 applies no maximum.
-      # refresh_token_maximum: 0
+      ## first refresh token of the grant is issued. The value 0 uses the default and a negative value such as -1
+      ## applies no maximum.
+      # refresh_token_maximum: '90 days'
 
       ## Configures how long a rotated refresh token remains redeemable after it is first redeemed, which allows a
       ## client to retry a refresh token request whose response it did not receive. The value 0 disables the grace
@@ -2190,7 +2199,7 @@ session:
         ## The strategy used to match requested resource indicators for this client. Defaults to the provider strategy.
         # resource_strategy: ''
 
-        ## Scopes this client is allowed to request.
+        ## Scopes this client is allowed to request. It's recommended to only configure the scopes the client requires.
         # scopes:
           # - 'openid'
           # - 'groups'

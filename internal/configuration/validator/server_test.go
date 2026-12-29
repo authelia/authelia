@@ -19,8 +19,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-const unexistingFilePath = "/tmp/unexisting_file"
-
 func TestShouldSetDefaultServerValues(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := &schema.Configuration{}
@@ -126,6 +124,13 @@ func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 						{Period: schema.DefaultIdentityValidation.ElevatedSession.ElevationLifespan * 1, Requests: 3},
 						{Period: schema.DefaultIdentityValidation.ElevatedSession.ElevationLifespan * 2, Requests: 5},
 						{Period: schema.DefaultIdentityValidation.ElevatedSession.ElevationLifespan * 6, Requests: 15},
+					},
+				},
+				OpenIDConnectAuthorization: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 10 * time.Second, Requests: 60},
+						{Period: 1 * time.Minute, Requests: 200},
 					},
 				},
 				OpenIDConnectToken: schema.ServerEndpointRateLimit{
@@ -334,6 +339,9 @@ func TestValidateRateLimitIPv6Mask(t *testing.T) {
 		}},
 		{"session_elevation_finish", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
 			return &limits.SessionElevationFinish
+		}},
+		{"openid_connect_authorization", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
+			return &limits.OpenIDConnectAuthorization
 		}},
 		{"openid_connect_token", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
 			return &limits.OpenIDConnectToken

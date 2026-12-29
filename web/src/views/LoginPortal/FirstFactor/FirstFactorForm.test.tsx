@@ -7,6 +7,7 @@ import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { postFirstFactor } from "@services/Password";
+import { hasSignedOutNotice, setSignedOutNotice } from "@services/SignedOutNotice";
 import FirstFactorForm from "@views/LoginPortal/FirstFactor/FirstFactorForm";
 
 const mocks = vi.hoisted(() => ({
@@ -124,6 +125,7 @@ const defaultProps = {
     rememberMe: false,
     resetPassword: false,
     resetPasswordCustomURL: "",
+    signedOut: false,
 };
 
 function renderForm(props: Partial<typeof defaultProps> = {}) {
@@ -227,6 +229,21 @@ describe("rendering", () => {
         expect(screen.getByTestId("external-identity-link-notice")).toHaveAttribute("data-provider", "google");
         expect(screen.queryByTestId("external-identity-form")).not.toBeInTheDocument();
         expect(screen.getByTestId("login-layout")).toHaveAttribute("data-title", "Sign in to link your account");
+    });
+
+    it("says the user has been signed out once", () => {
+        setSignedOutNotice();
+
+        renderForm({ signedOut: true });
+
+        expect(screen.getByRole("status")).toHaveTextContent("You have been signed out");
+        expect(hasSignedOutNotice()).toBe(false);
+    });
+
+    it("doesn't say the user has been signed out otherwise", () => {
+        renderForm();
+
+        expect(screen.queryByText("You have been signed out")).not.toBeInTheDocument();
     });
 
     it("renders reset password link when enabled", () => {

@@ -24,6 +24,7 @@ interface Props {
     info?: UserInfo;
     config: null | undefined | UserInfoTOTPConfiguration;
     handleRefreshState: () => void;
+    onDeleted?: () => void;
     onRegistrationSuccess?: () => void;
 }
 
@@ -218,6 +219,7 @@ const OneTimePasswordPanel = function (props: Props) {
                     handleResetState();
                     props.handleRefreshState();
                 }}
+                onDeleted={props.onDeleted}
             />
             <Card id={"one-time-password-panel"} data-loading={props.config === undefined ? "true" : "false"}>
                 <CardContent className="grid grid-cols-12 gap-4 p-4">

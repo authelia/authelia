@@ -579,7 +579,8 @@ inactive.
 
 {{< confkey type="list(string)" default="openid,groups,profile,email" required="no" >}}
 
-A list of scopes to allow this client to consume. See
+A list of scopes to allow this client to consume. We recommend configuring only the scopes the client requires, and a
+warning is logged at startup for the clients which use the default. See
 [scope definitions](../../../integration/openid-connect/openid-connect-1.0-claims.md#scope-definitions) for more information. The
 documentation for the application you are trying to configure [OpenID Connect 1.0] for will likely have a list of scopes
 or claims required which can be matched with the above guide.
@@ -1871,8 +1872,8 @@ Prior to v4.40.0 this option was only validated when the [jwks](#jwks) option wa
 set this option without the keys or plaintext [client_secret](#client_secret) it requires now fail to start.
 {{< /callout >}}
 
-The JWT signing algorithm accepted for request objects. When not configured any supported algorithm is accepted,
-including unsigned request objects unless signed request objects are required.
+The JWT signing algorithm accepted for request objects. When not configured any supported algorithm is accepted except
+for `none`, i.e. unsigned request objects are refused.
 
 The `none` value permits unsigned request objects. The `HS256`, `HS384`, and `HS512` values require a plaintext
 [client_secret](#client_secret). All other values require the [jwks_uri](#jwks_uri) or [jwks](#jwks) option, and when

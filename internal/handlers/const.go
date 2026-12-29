@@ -33,6 +33,11 @@ const (
 	passwordMaxLength = schema.PasswordMaxLength
 )
 
+const (
+	oauth2RequestBodyMaxBytes = 64 << 10
+	oauth2RequestFormMaxBytes = 64<<10 - 1
+)
+
 var (
 	headerAuthorization   = []byte(fasthttp.HeaderAuthorization)
 	headerWWWAuthenticate = []byte(fasthttp.HeaderWWWAuthenticate)
@@ -123,8 +128,10 @@ var (
 	messageUnableToRegisterSecurityKey           = middlewares.ErrorMessageWebAuthnRegisterFailed
 	messageSecurityKeyDuplicateName              = middlewares.ErrorMessageWebAuthnDuplicateName
 	messageUnableToResetPassword                 = middlewares.ErrorMessagePasswordResetFailed
+	messageIncompletePasswordResetLogout         = middlewares.ErrorMessagePasswordResetLogoutIncomplete
 	messageUnableToChangePassword                = middlewares.ErrorMessagePasswordChangeFailed
 	messageIncompletePasswordChangeLogout        = middlewares.ErrorMessagePasswordChangeLogoutIncomplete
+	messageIncompleteUserSessionsLogout          = middlewares.ErrorMessageUserSessionsLogoutIncomplete
 	messageIncorrectPassword                     = middlewares.ErrorMessagePasswordIncorrect
 	messageMFAValidationFailed                   = middlewares.ErrorMessageMFAValidationFailed
 	messagePasswordWeak                          = middlewares.ErrorMessagePasswordPolicy
@@ -159,6 +166,8 @@ var (
 	messageUpdateMaskInvalid                     = middlewares.ErrorMessageUserUpdateMaskInvalid
 	messagePasswordModifyUnsupported             = middlewares.ErrorMessageUserPasswordModifyUnsupported
 	messageUserSelfResetForbidden                = middlewares.ErrorMessageUserSelfResetForbidden
+	messageUserSelfLogoutForbidden               = middlewares.ErrorMessageUserSelfLogoutForbidden
+	messageIncompleteUserLogout                  = middlewares.ErrorMessageUserLogoutIncomplete
 	messageUserNoEmail                           = middlewares.ErrorMessageUserNoEmail
 	messageUnableToSendPasswordResetEmail        = middlewares.ErrorMessageUserPasswordResetEmailFailed
 	messageGroupNotFound                         = middlewares.ErrorMessageGroupNotFound
@@ -201,13 +210,15 @@ const (
 
 	logFmtConsentPrefix = logFmtAuthorizationPrefix + "using consent mode '%s' "
 
-	logFmtErrConsentParseChallengeID = logFmtConsentPrefix + "could not be processed: error occurred parsing the consent id (challenge) '%s': %+v"
-	logFmtErrConsentPreConfLookup    = logFmtConsentPrefix + "had error looking up pre-configured consent sessions: %+v"
-	logFmtErrConsentPreConfRowsClose = logFmtConsentPrefix + "had error closing rows while looking up pre-configured consent sessions: %+v"
-	logFmtErrConsentZeroID           = logFmtConsentPrefix + "could not be processed: the consent id had a zero value"
-	logFmtErrConsentCantGetSubject   = logFmtConsentPrefix + "could not be processed: error occurred retrieving subject identifier for user '%s' and sector identifier '%s': %+v"
-	logFmtErrConsentGenerateError    = logFmtConsentPrefix + "could not be processed: error occurred %s consent: %+v"
-	logFmtErrConsentMatchError       = logFmtConsentPrefix + "could not be processed: error occurred matching the consent session to the request"
+	logFmtErrConsentParseChallengeID     = logFmtConsentPrefix + "could not be processed: error occurred parsing the consent id (challenge) '%s': %+v"
+	logFmtErrConsentPreConfLookup        = logFmtConsentPrefix + "had error looking up pre-configured consent sessions: %+v"
+	logFmtErrConsentPreConfRowsClose     = logFmtConsentPrefix + "had error closing rows while looking up pre-configured consent sessions: %+v"
+	logFmtErrConsentZeroID               = logFmtConsentPrefix + "could not be processed: the consent id had a zero value"
+	logFmtErrConsentCantGetSubject       = logFmtConsentPrefix + "could not be processed: error occurred retrieving subject identifier for user '%s' and sector identifier '%s': %+v"
+	logFmtWarnAuthorizationCodeInjection = "Authorization Request with id '%s' on client with id '%s' was issued an authorization code without the 'code_challenge' or 'nonce' parameters, so the client can't detect a code which was injected into it: it's recommended to enable Proof Key for Code Exchange in the client, a future version may reject these requests by default"
+
+	logFmtErrConsentGenerateError = logFmtConsentPrefix + "could not be processed: error occurred %s consent: %+v"
+	logFmtErrConsentMatchError    = logFmtConsentPrefix + "could not be processed: error occurred matching the consent session to the request"
 
 	logFmtDbgConsentGenerate                  = logFmtConsentPrefix + "proceeding to generate a new consent session"
 	logFmtDbgConsentAuthenticationSufficiency = logFmtConsentPrefix + "authentication level '%s' is %s for client level '%s'"
@@ -350,6 +361,19 @@ const (
 	oidcEndSessionLifespan         = time.Minute * 5
 	oidcEndSessionMaxBodySize      = 1 << 20
 	oidcEndSessionMaxStateLength   = 2048
+)
+
+const headerClearSiteData = "Clear-Site-Data"
+
+const (
+	errDescriptionBearerTokenInvalid = "The access token is expired, revoked, malformed, or invalid for other reasons. The client can obtain a new access token and try again."
+)
+
+const (
+	logoutTriggerUser           = "user"
+	logoutTriggerClient         = "client"
+	logoutTriggerPasswordChange = "password_change"
+	logoutTriggerPasswordReset  = "password_reset"
 )
 
 var (

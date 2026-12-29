@@ -18,6 +18,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/templates"
@@ -409,14 +410,18 @@ func DeleteUserDELETE(ctx *middlewares.AutheliaCtx) {
 
 	ctx.Logger.WithFields(fields).Info("User was deleted by admin")
 
-	if !oidcLogoutOtherSessions(ctx, username, "") {
+	result := newUserLogout(ctx).End(ctx, username, oidc.NewLogoutScope(oidc.LogoutEventUserDeleted, oidc.LogoutFacts{}))
+
+	logoutLogOpenIDConnectErrors(ctx, username, result.OpenIDConnect)
+
+	if !result.CompleteOpenIDConnect() {
 		err = errUserOpenIDConnectSessionsNotEnded
 	}
 
 	if err = errors.Join(
+		result.Sessions,
 		err,
 		storage.DeleteUserData(ctx, ctx.Providers.StorageProvider, username, model.NewNullIP(ctx.RemoteIP())),
-		ctx.Providers.Session.DestroyByUsername(ctx, username),
 	); err != nil {
 		ctx.Logger.WithError(err).WithFields(fields).Error("User was deleted but some of their data could not be removed")
 
@@ -546,7 +551,7 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	recordUserPasswordChanged(ctx, username)
 
-	complete := adminChangePasswordLogout(ctx, userSession.Username, username, changePasswordRequestBody.LogoutEverywhere)
+	complete := adminLogoutUser(ctx, userSession.Username, username, "User's password was changed", oidc.NewLogoutScope(oidc.LogoutEventAdminPasswordChange, oidc.LogoutFacts{Everywhere: changePasswordRequestBody.LogoutEverywhere}))
 
 	userInfo := userDetails.UserDetails
 
@@ -591,29 +596,25 @@ func AdminChangePasswordPOST(ctx *middlewares.AutheliaCtx) {
 	adminChangePasswordReply(ctx, complete)
 }
 
-func adminChangePasswordLogout(ctx *middlewares.AutheliaCtx, admin, username string, everywhere bool) (complete bool) {
-	complete = true
+func adminLogoutUser(ctx *middlewares.AutheliaCtx, admin, username, event string, scope oidc.LogoutScope) (complete bool) {
+	result := newUserLogout(ctx).End(ctx, username, scope)
 
-	if err := ctx.Providers.Session.DestroyByUsername(ctx, username); err != nil {
-		ctx.Logger.WithError(err).
+	if result.Sessions != nil {
+		ctx.Logger.WithError(result.Sessions).
 			WithFields(newAdminAuditFields(ctx, admin, "username", username)).
-			Error("User's password was changed but some of their sessions could not be destroyed")
-
-		complete = false
+			Errorf("%s but some of their sessions could not be destroyed", event)
 	}
 
-	if !oidcLogoutOtherSessions(ctx, username, "") {
+	logoutLogOpenIDConnectErrors(ctx, username, result.OpenIDConnect)
+
+	if !result.CompleteOpenIDConnect() {
 		ctx.Logger.WithFields(newAdminAuditFields(ctx, admin, "username", username)).
-			Error("User's password was changed but some of their OpenID Connect sessions could not be ended")
-
-		complete = false
+			Errorf("%s but some of their OpenID Connect sessions could not be ended", event)
 	}
 
-	if everywhere && !oidcLogoutRevokeUser(ctx, username) {
-		complete = false
-	}
+	logoutLogTokensError(ctx, username, result.Tokens)
 
-	return complete
+	return result.Complete()
 }
 
 func adminChangePasswordReply(ctx *middlewares.AutheliaCtx, complete bool) {
@@ -625,6 +626,74 @@ func adminChangePasswordReply(ctx *middlewares.AutheliaCtx, complete bool) {
 
 	ctx.SetStatusCode(fasthttp.StatusMultiStatus)
 	ctx.SetJSONWarning(messageIncompleteUserPasswordChangeLogout)
+}
+
+// AdminLogoutUserPOST allows an administrator to end every session of a user.
+func AdminLogoutUserPOST(ctx *middlewares.AutheliaCtx) {
+	username, ok := getPathUsername(ctx)
+	if !ok {
+		return
+	}
+
+	userDetails, err := ctx.Providers.UserProvider.GetUser(username)
+	if err != nil {
+		if errors.Is(err, authentication.ErrUserNotFound) {
+			ctx.Logger.Debugf("User '%s' not found to sign them out", username)
+
+			ctx.SetStatusCode(fasthttp.StatusNotFound)
+			ctx.SetJSONError(messageUserNotFound)
+
+			return
+		}
+
+		ctx.Logger.WithError(err).Errorf("Unable to retrieve specified user '%s' to sign them out", username)
+
+		ctx.SetStatusCode(fasthttp.StatusInternalServerError)
+		ctx.SetJSONError(messageOperationFailed)
+
+		return
+	}
+
+	username = userDetails.Username
+
+	userSession, _ := ctx.GetSession()
+
+	if isActingAdministrator(userSession, username) {
+		ctx.Logger.WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
+			Debug("Unable to sign out user as it is the account of the administrator making the request")
+
+		ctx.SetStatusCode(fasthttp.StatusForbidden)
+		ctx.SetJSONError(messageUserSelfLogoutForbidden)
+
+		return
+	}
+
+	var body bodyPOSTUserSessionsLogout
+
+	if err = ctx.ParseBody(&body); err != nil {
+		ctx.Logger.WithError(err).
+			WithFields(newAdminAuditFields(ctx, userSession.Username, "username", username)).
+			Error("Unable to sign out user: unable to parse request body")
+
+		ctx.SetStatusCode(fasthttp.StatusBadRequest)
+		ctx.SetJSONError(messageInvalidRequest)
+
+		return
+	}
+
+	if !adminLogoutUser(ctx, userSession.Username, username, "User was signed out by admin", oidc.NewLogoutScope(oidc.LogoutEventAdmin, oidc.LogoutFacts{Everywhere: body.LogoutEverywhere})) {
+		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
+		ctx.SetJSONWarning(messageIncompleteUserLogout)
+
+		return
+	}
+
+	fields := newAdminAuditFields(ctx, userSession.Username, "username", username)
+	fields["everywhere"] = body.LogoutEverywhere
+
+	ctx.Logger.WithFields(fields).Info("User was signed out by admin")
+
+	ctx.ReplyOK()
 }
 
 // AdminResetPasswordPOST allows an administrator to reset a user's password and notify them by email.

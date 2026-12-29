@@ -136,6 +136,7 @@ const (
 	UserValueKeyRawURI
 	UserValueRateLimitExempt
 	UserValueKeyAuthzEndpoint
+	UserValueKeyRateLimiter
 	UserValueKeyExternalIdentityResponseModeFragment
 )
 

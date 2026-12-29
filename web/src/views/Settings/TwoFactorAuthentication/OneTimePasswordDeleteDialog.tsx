@@ -11,6 +11,7 @@ import DeleteDialog from "@views/Settings/TwoFactorAuthentication/DeleteDialog";
 interface Props {
     open: boolean;
     handleClose: () => void;
+    onDeleted?: () => void;
 }
 
 const OneTimePasswordDeleteDialog = function (props: Props) {
@@ -55,6 +56,7 @@ const OneTimePasswordDeleteDialog = function (props: Props) {
         );
 
         props.handleClose();
+        props.onDeleted?.();
     };
 
     return (

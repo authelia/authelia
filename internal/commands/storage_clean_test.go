@@ -117,7 +117,7 @@ func TestStorageCleanOAuth2RunE(t *testing.T) {
 			func(store *mocks.MockStorage) {
 				store.EXPECT().DeleteStaleOAuth2ConsentSessions(gomock.Any(), now, access, refresh).Return(3, nil)
 			},
-			"Removed 3 stale OpenID Connect 1.0 consent session(s) responded to and expired before 2026-09-10T12:00:00Z, along with the sessions which reference them.\n",
+			"Removed 3 stale OpenID Connect 1.0 consent session(s) which expired before 2026-09-10T12:00:00Z, along with the sessions which reference them.\n",
 			"",
 		},
 		{
@@ -126,7 +126,7 @@ func TestStorageCleanOAuth2RunE(t *testing.T) {
 			func(store *mocks.MockStorage) {
 				store.EXPECT().DeleteStaleOAuth2ConsentSessions(gomock.Any(), now.Add(-time.Hour*24*30), access, refresh).Return(1, nil)
 			},
-			"Removed 1 stale OpenID Connect 1.0 consent session(s) responded to and expired before 2026-08-11T12:00:00Z, along with the sessions which reference them.\n",
+			"Removed 1 stale OpenID Connect 1.0 consent session(s) which expired before 2026-08-11T12:00:00Z, along with the sessions which reference them.\n",
 			"",
 		},
 		{
@@ -135,7 +135,7 @@ func TestStorageCleanOAuth2RunE(t *testing.T) {
 			func(store *mocks.MockStorage) {
 				store.EXPECT().CountStaleOAuth2ConsentSessions(gomock.Any(), now, access, refresh).Return(5, nil)
 			},
-			"Dry run: 5 stale OpenID Connect 1.0 consent session(s) responded to and expired before 2026-09-10T12:00:00Z would be removed, along with the sessions which reference them.\n",
+			"Dry run: 5 stale OpenID Connect 1.0 consent session(s) which expired before 2026-09-10T12:00:00Z would be removed, along with the sessions which reference them.\n",
 			"",
 		},
 		{

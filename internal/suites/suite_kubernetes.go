@@ -113,7 +113,7 @@ func init() {
 		SetUp:           setup,
 		SetUpTimeout:    3 * time.Minute,
 		OnSetupTimeout:  displayKubernetesState,
-		TestTimeout:     2 * time.Minute,
+		TestTimeout:     5 * time.Minute,
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
 		Description:     "This suite has been created to test Authelia in a Kubernetes context and using Traefik as the ingress controller.",

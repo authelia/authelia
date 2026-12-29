@@ -25,6 +25,7 @@ export interface ReauthenticationRequirement {
 
 export interface UserSessionElevation {
     require_second_factor: boolean;
+    require_second_factor_sessions: boolean;
     skip_second_factor: boolean;
     can_skip_second_factor: boolean;
     factor_knowledge: boolean;

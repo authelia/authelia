@@ -55,6 +55,8 @@ The following protections have been considered:
   - Be presented via the `bearer` scheme in the header matching your server Authorization Endpoints configuration. See
     [Authorization Endpoint Configuration](#authorization-endpoint-configuration).
   - Not be expired, revoked, or otherwise invalid.
+  - Have been issued to a subject identifier which still belongs to the user, unless it was issued via the client
+    credentials grant.
   - Actually be an Access Token (tokens with the prefix `authelia_at_`, not tokens with the prefixes `authelia_rt_`
     or `authelia_ac_`).
 - Authorizations using this method have special specific processing rules when considering the access control rules:

@@ -74,6 +74,9 @@ var (
 	headerAcceptEncoding  = []byte(fasthttp.HeaderAcceptEncoding)
 	headerContentEncoding = []byte(fasthttp.HeaderContentEncoding)
 	headerVary            = []byte(fasthttp.HeaderVary)
+	headerSecFetchSite    = []byte("Sec-Fetch-Site")
+
+	headerValueSecFetchSiteCrossSite = []byte("cross-site")
 
 	headerValueCacheControlETaggedAssets = []byte("public, max-age=0, must-revalidate")
 	headerValueVaryAcceptEncoding        = []byte(fasthttp.HeaderAcceptEncoding)

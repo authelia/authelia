@@ -1324,11 +1324,109 @@ func TestRequireElevatedOrPasswordChangeRequired(t *testing.T) {
 			tc.setup(&userSession)
 			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
+			mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, "john").Return(model.UserInfo{}, nil).AnyTimes()
+
 			var reached bool
 
 			middlewares.RequireElevatedOrPasswordChangeRequired(func(ctx *middlewares.AutheliaCtx) { reached = true })(mock.Ctx)
 
 			assert.Equal(t, tc.expected, reached)
+		})
+	}
+}
+
+// An elevated session only proves access to the mailbox of the user, which must not be enough to end their other sessions
+// when they have a second factor method.
+func TestRequireElevatedSecondFactor(t *testing.T) {
+	testCases := []struct {
+		name         string
+		info         model.UserInfo
+		err          error
+		twoFactor    bool
+		notElevated  bool
+		configure    func(config *schema.Configuration)
+		expected     bool
+		secondFactor bool
+	}{
+		{name: "ShouldAdmitUserWithoutSecondFactor", expected: true},
+		{name: "ShouldRefuseUserWithoutSecondFactorWhoIsNotElevated", notElevated: true},
+		{name: "ShouldRefuseUserWithTOTP", info: model.UserInfo{HasTOTP: true}, secondFactor: true},
+		{name: "ShouldRefuseUserWithWebAuthn", info: model.UserInfo{HasWebAuthn: true}, secondFactor: true},
+		{name: "ShouldRefuseUserWithDuo", info: model.UserInfo{HasDuo: true}, secondFactor: true},
+		{name: "ShouldRefuseWhenTheSecondFactorMethodsCanNotBeLoaded", err: errors.New("bad conn"), secondFactor: true},
+		{name: "ShouldAdmitUserWhoUsedTheirSecondFactor", twoFactor: true, expected: true},
+		{name: "ShouldRefuseUserWhoUsedTheirSecondFactorAndIsNotElevated", twoFactor: true, notElevated: true},
+		{
+			name: "ShouldAdmitUserWhoUsedTheirSecondFactorAndIsNotElevatedWhenSkipped", twoFactor: true, notElevated: true, expected: true,
+			configure: func(config *schema.Configuration) {
+				config.IdentityValidation.ElevatedSession.SkipSecondFactor = true
+			},
+		},
+		{
+			name: "ShouldRefuseUserWithSecondFactorWhenSkipped", info: model.UserInfo{HasTOTP: true}, secondFactor: true,
+			configure: func(config *schema.Configuration) {
+				config.IdentityValidation.ElevatedSession.SkipSecondFactor = true
+			},
+		},
+		{
+			name: "ShouldAdmitUserWhenTheirSecondFactorMethodsAreDisabled", info: model.UserInfo{HasTOTP: true, HasWebAuthn: true, HasDuo: true}, expected: true,
+			configure: func(config *schema.Configuration) {
+				config.TOTP.Disable, config.WebAuthn.Disable, config.DuoAPI.Disable = true, true, true
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			mock.Ctx.Providers.Clock = &mock.Clock
+
+			if tc.configure != nil {
+				tc.configure(&mock.Ctx.Configuration)
+			}
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.Username = "john"
+			userSession.AuthenticationMethodRefs.UsernameAndPassword = true
+			userSession.AuthenticationMethodRefs.TOTP = tc.twoFactor
+
+			if !tc.notElevated {
+				userSession.Elevations.User = &session.Elevation{ID: 1, Expires: mock.Clock.Now().Add(time.Minute), RemoteIP: mock.Ctx.RemoteIP()}
+			}
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
+
+			if !tc.twoFactor {
+				mock.StorageMock.EXPECT().LoadUserInfo(mock.Ctx, "john").Return(tc.info, tc.err).Times(2)
+			}
+
+			for _, middleware := range []middlewares.AutheliaMiddleware{middlewares.RequireElevatedSecondFactor, middlewares.RequireElevatedOrPasswordChangeRequired} {
+				mock.Ctx.Response.Reset()
+
+				reached := false
+
+				middleware(func(ctx *middlewares.AutheliaCtx) { reached = true })(mock.Ctx)
+
+				assert.Equal(t, tc.expected, reached)
+
+				if tc.expected {
+					continue
+				}
+
+				assert.Equal(t, fasthttp.StatusForbidden, mock.Ctx.Response.StatusCode())
+
+				response := struct {
+					Data middlewares.ElevatedForbiddenResponse `json:"data"`
+				}{}
+
+				require.NoError(t, json.Unmarshal(mock.Ctx.Response.Body(), &response))
+				assert.Equal(t, tc.secondFactor, response.Data.SecondFactor)
+				assert.Equal(t, !tc.secondFactor, response.Data.Elevation)
+			}
 		})
 	}
 }

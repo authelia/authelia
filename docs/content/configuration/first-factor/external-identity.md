@@ -1320,6 +1320,21 @@ authentication, which may then refuse it. With the latter Authelia also doesn't 
 to enable for a provider which never includes the `auth_time` claim. The user is then asked for their Authelia password when an
 application requires a recent authentication.
 
+## Signing Out
+
+Signing out of Authelia only ends the user's session with Authelia and the applications which use it, see
+[OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md). It doesn't sign the user
+out of the external provider, and signing out of the external provider or having the account disabled there doesn't end
+the user's session with Authelia.
+
+As a result a user who signs out of Authelia, but who is still signed in to the external provider, may be able to sign
+in again by selecting the provider's button without entering a password. OpenID Connect 1.0 providers are asked to
+authenticate the user again by default, see [authorization_parameters](#authorization_parameters), but not every
+provider supports this. Users of a shared device should also sign out of the external provider.
+
+To stop a user from signing in, disable them in the
+[authentication backend](introduction.md) rather than only at the external provider.
+
 ## See Also
 
 - [External Identity integration](../../integration/external-identity/introduction.md) for step-by-step guides for

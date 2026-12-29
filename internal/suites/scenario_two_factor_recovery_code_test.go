@@ -186,6 +186,8 @@ func (s *TwoFactorRecoveryCodeScenario) doRegisterRecoveryCodes(t *testing.T, pa
 	doneBtn := s.WaitElementLocatedByID(t, page, "recovery-codes-done")
 	require.NoError(t, doneBtn.Click("left", 1))
 
+	s.doDismissSignOutSuggestion(t, page)
+
 	return codes
 }
 

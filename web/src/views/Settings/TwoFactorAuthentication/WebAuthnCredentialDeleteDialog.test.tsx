@@ -37,13 +37,22 @@ it("calls handleClose on successful deletion", async () => {
     vi.mocked(deleteUserWebAuthnCredential).mockResolvedValue({ data: { status: "OK" } } as any);
 
     const handleClose = vi.fn();
-    render(<WebAuthnCredentialDeleteDialog open={true} credential={credential} handleClose={handleClose} />);
+    const onDeleted = vi.fn();
+    render(
+        <WebAuthnCredentialDeleteDialog
+            open={true}
+            credential={credential}
+            handleClose={handleClose}
+            onDeleted={onDeleted}
+        />,
+    );
 
     await act(async () => {
         fireEvent.click(screen.getByText("Remove"));
     });
 
     expect(mockCreateSuccess).toHaveBeenCalledOnce();
+    expect(onDeleted).toHaveBeenCalledOnce();
     expect(handleClose).toHaveBeenCalledOnce();
 });
 
@@ -51,13 +60,22 @@ it("shows error notification when deletion fails with elevation required", async
     const { deleteUserWebAuthnCredential } = await import("@services/WebAuthn");
     vi.mocked(deleteUserWebAuthnCredential).mockResolvedValue({ data: { elevation: true, status: "KO" } } as any);
 
-    render(<WebAuthnCredentialDeleteDialog open={true} credential={credential} handleClose={vi.fn()} />);
+    const onDeleted = vi.fn();
+    render(
+        <WebAuthnCredentialDeleteDialog
+            open={true}
+            credential={credential}
+            handleClose={vi.fn()}
+            onDeleted={onDeleted}
+        />,
+    );
 
     await act(async () => {
         fireEvent.click(screen.getByText("Remove"));
     });
 
     expect(mockCreateError).toHaveBeenCalledOnce();
+    expect(onDeleted).not.toHaveBeenCalled();
 });
 
 it("does nothing when credential is undefined", async () => {

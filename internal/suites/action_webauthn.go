@@ -116,6 +116,8 @@ func (rs *RodSession) doWebAuthnCredentialMustDelete(t *testing.T, page *rod.Pag
 
 	rs.verifyNotificationDisplayed(t, page, "Successfully deleted the WebAuthn Credential")
 
+	rs.doDismissSignOutSuggestion(t, page)
+
 	rs.DeleteWebAuthnAuthenticatorCredentials()
 }
 
@@ -141,6 +143,8 @@ func (rs *RodSession) doWebAuthnCredentialRegister(t *testing.T, page *rod.Page,
 	rs.TypeElementLocatedByID(t, page, "webauthn-credential-description", description)
 	rs.ClickElementLocatedByID(t, page, "dialog-next")
 	rs.verifyNotificationDisplayed(t, page, "Successfully added the WebAuthn Credential")
+
+	rs.doDismissSignOutSuggestion(t, page)
 
 	rs.doWebAuthnUpdateCredentials(t, page)
 

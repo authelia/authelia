@@ -35,6 +35,7 @@ import { SecondFactorMethod } from "@models/Methods";
 import { UserInfo } from "@models/UserInfo";
 import { postExternalIdentityStart } from "@services/ExternalIdentity";
 import { checkSafeRedirection } from "@services/SafeRedirection";
+import { clearSignedOutNotice, hasSignedOutNotice } from "@services/SignedOutNotice";
 import { AuthenticationLevel } from "@services/State";
 import LoadingPage from "@views/LoadingPage/LoadingPage";
 import PasswordChangeRequiredForm from "@views/LoginPortal/PasswordChangeRequired/PasswordChangeRequiredForm";
@@ -85,6 +86,7 @@ const LoginPortal = function (props: Props) {
     const { createErrorNotification } = useNotifications();
     const [firstFactorDisabled, setFirstFactorDisabled] = useState(true);
     const [broadcastRedirect, setBroadcastRedirect] = useState(false);
+    const [signedOut] = useState(hasSignedOutNotice);
     const linkStartedRef = useRef(false);
     const redirector = useRedirector();
     const { localStorageMethod } = useLocalStorageMethodContext();
@@ -100,6 +102,13 @@ const LoginPortal = function (props: Props) {
     const fetchState = useCallback(() => {
         void refetchState();
     }, [refetchState]);
+
+    // The sign in form clears the notice once it's shown, which never happens for a user who is already signed in.
+    useEffect(() => {
+        if (authenticated) {
+            clearSignedOutNotice();
+        }
+    }, [authenticated]);
 
     useEffect(() => {
         if (fetchStateError) {
@@ -300,6 +309,7 @@ const LoginPortal = function (props: Props) {
                 resetPassword={props.resetPassword}
                 resetPasswordCustomURL={props.resetPasswordCustomURL}
                 registrationURL={props.registrationURL}
+                signedOut={signedOut && !externalIdentityLink}
                 onAuthenticationStart={() => setFirstFactorDisabled(true)}
                 onAuthenticationStop={() => setFirstFactorDisabled(false)}
                 onAuthenticationSuccess={handleAuthSuccess}

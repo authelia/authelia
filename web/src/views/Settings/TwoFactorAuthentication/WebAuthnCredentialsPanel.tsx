@@ -25,6 +25,7 @@ interface Props {
     info?: UserInfo;
     credentials: undefined | WebAuthnCredential[];
     handleRefreshState: () => void;
+    onDeleted?: () => void;
     onRegistrationSuccess?: () => void;
 }
 
@@ -270,6 +271,7 @@ const WebAuthnCredentialsPanel = function (props: Props) {
                     handleResetState();
                     props.handleRefreshState();
                 }}
+                onDeleted={props.onDeleted}
             />
             <Card id={"webauthn-credentials-panel"} data-loading={props.credentials === undefined ? "true" : "false"}>
                 <CardContent className="grid grid-cols-12 gap-4 p-4">

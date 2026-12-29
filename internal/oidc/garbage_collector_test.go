@@ -67,6 +67,9 @@ func TestOpenIDConnectProviderGarbageCollection(t *testing.T) {
 				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2BlacklistedIssuerJTIs(gomock.Any(), gomock.Any()).Return(nil)
 				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2ConsentSessions(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DeviceCodeSessions(gomock.Any(), gomock.Cond(func(before time.Time) bool { return time.Since(before.Add(time.Minute*20)).Abs() < time.Minute })).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2PushedAuthorizationSessions(gomock.Any(), gomock.Cond(func(before time.Time) bool { return time.Since(before.Add(time.Minute*15)).Abs() < time.Minute })).Return(nil)
 			},
 			"",
 		},
@@ -114,6 +117,45 @@ func TestOpenIDConnectProviderGarbageCollection(t *testing.T) {
 				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(errors.New("replay error"))
 			},
 			"replay error",
+		},
+		{
+			"ShouldReturnConsentSessionError",
+			func(store *mocks.MockStorage) {
+				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedIssuerJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2ConsentSessions(gomock.Any(), gomock.Any()).Return(errors.New("consent error"))
+			},
+			"consent error",
+		},
+		{
+			"ShouldReturnDeviceCodeSessionError",
+			func(store *mocks.MockStorage) {
+				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedIssuerJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2ConsentSessions(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DeviceCodeSessions(gomock.Any(), gomock.Any()).Return(errors.New("device error"))
+			},
+			"device error",
+		},
+		{
+			"ShouldReturnPushedAuthorizationSessionError",
+			func(store *mocks.MockStorage) {
+				store.EXPECT().DeleteExpiredOAuth2DPoPProofs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DPoPNonces(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2BlacklistedIssuerJTIs(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2RequestReplays(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2ConsentSessions(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2DeviceCodeSessions(gomock.Any(), gomock.Any()).Return(nil)
+				store.EXPECT().DeleteExpiredOAuth2PushedAuthorizationSessions(gomock.Any(), gomock.Any()).Return(errors.New("par error"))
+			},
+			"par error",
 		},
 	}
 
