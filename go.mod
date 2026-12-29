@@ -9,8 +9,8 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	authelia.com/provider/jose v0.2.1
-	authelia.com/provider/oauth2 v0.4.8
+	authelia.com/provider/jose v0.4.0
+	authelia.com/provider/oauth2 v0.4.10
 	cel.dev/cel-go v0.33.5
 	github.com/asaskevich/govalidator/v12 v12.0.0
 	github.com/authelia/jsonschema v0.1.7
@@ -79,6 +79,7 @@ require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.4 // indirect
 	github.com/go-crypt/x v0.4.16 // indirect
+	github.com/go-resilient/resilient v0.2.0 // indirect
 	github.com/go-webauthn/x v0.3.1 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
