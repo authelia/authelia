@@ -196,3 +196,30 @@ func TestRelyingPartyBuilders_ShouldGenerateProvidersAutheliaAcceptsTogether(t *
 	assert.Empty(t, val.Errors())
 	assert.Empty(t, val.Warnings())
 }
+
+func TestRelyingPartyBuilder_BuildDynamic(t *testing.T) {
+	builders := RelyingPartyDynamicBuilders("k3j2x9ab", "authelia", &url.URL{Scheme: "https", Host: "conformance.example.com:8443"}, &url.URL{Scheme: "https", Host: "login.example.com:8080"})
+
+	require.Len(t, builders, 1)
+
+	suite := builders[0].Build()
+
+	assert.Equal(t, "oidcc-client-dynamic-certification-test-plan", suite.Plan.Name)
+	assert.Equal(t, &PlanVariant{ClientAuthType: "client_secret_basic", ResponseMode: "default"}, suite.Plan.Variant)
+	assert.Nil(t, suite.Plan.Client)
+
+	modules := builders[0].ModuleProviders()
+
+	assert.Len(t, modules, 12)
+	assert.ElementsMatch(t, slices.Collect(maps.Values(modules)), slices.Collect(maps.Keys(suite.Providers)))
+
+	for id, client := range suite.Providers {
+		assert.LessOrEqual(t, len(id), 32)
+
+		require.NotNil(t, client.OAuth2)
+		assert.Empty(t, client.OAuth2.ClientID)
+		assert.Empty(t, client.OAuth2.ClientSecret)
+	}
+
+	assert.Equal(t, "RS256", suite.Providers[modules["oidcc-client-test-userinfo-signed"]].OAuth2.UserInfoSignedResponseAlg)
+}

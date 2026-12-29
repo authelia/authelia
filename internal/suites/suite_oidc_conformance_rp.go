@@ -21,6 +21,11 @@ const (
 	oidcConformanceRPSuiteName   = "OIDCConformanceRP"
 	oidcConformanceRPPlansFile   = "conformance-rp-plans.json"
 	oidcConformanceRPClientsFile = "conformance-rp-clients.yml"
+
+	// oidcConformanceRPDynamic is whether the Dynamic RP profile is run. Authelia doesn't support dynamic client registration,
+	// WebFinger, or the 'request_uri' parameter, which every module of it needs at least one of. Once it does, the providers
+	// have to be configured with them in the builder of the profile.
+	oidcConformanceRPDynamic = false
 )
 
 func oidcConformanceRPGenerate() (err error) {
@@ -41,7 +46,13 @@ func oidcConformanceRPGenerate() (err error) {
 
 	clients.IdentityProviders.OIDC.Clients = []schema.IdentityProvidersOpenIDConnectClient{newConformanceDownstreamClient()}
 
-	plans := oidcConformanceRelyingPartyPlans(clients, slices.Concat(conformance.RelyingPartyBuilders(version, "authelia", suiteURL, autheliaURL), conformance.RelyingPartyFrontChannelBuilders(version, "authelia", suiteURL, autheliaURL), conformance.RelyingPartyLogoutBuilders(version, "authelia", suiteURL, autheliaURL), conformance.RelyingPartyInitiateLoginBuilders(version, "authelia", suiteURL, autheliaURL)), oidcConformanceRelease(oidcConformanceRevision()))
+	builders := slices.Concat(conformance.RelyingPartyBuilders(version, "authelia", suiteURL, autheliaURL), conformance.RelyingPartyFrontChannelBuilders(version, "authelia", suiteURL, autheliaURL), conformance.RelyingPartyLogoutBuilders(version, "authelia", suiteURL, autheliaURL), conformance.RelyingPartyInitiateLoginBuilders(version, "authelia", suiteURL, autheliaURL))
+
+	if oidcConformanceRPDynamic {
+		builders = append(builders, conformance.RelyingPartyDynamicBuilders(version, "authelia", suiteURL, autheliaURL)...)
+	}
+
+	plans := oidcConformanceRelyingPartyPlans(clients, builders, oidcConformanceRelease(oidcConformanceRevision()))
 
 	if err = oidcConformanceGenerateCertificate(suiteURL.Hostname()); err != nil {
 		return err

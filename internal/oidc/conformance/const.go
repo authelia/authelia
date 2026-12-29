@@ -70,6 +70,9 @@ const (
 	// NameRelyingPartyInitiateLogin is the builder name of the 3rd Party-Init RP profile.
 	NameRelyingPartyInitiateLogin = "rp-initiate-login"
 
+	// NameRelyingPartyDynamic is the builder name of the Dynamic RP profile.
+	NameRelyingPartyDynamic = "rp-dynamic"
+
 	// NameRPInitiatedLogout is the builder name of the RP-Initiated Logout OP profile.
 	NameRPInitiatedLogout = "rp-initiated-logout"
 
@@ -90,6 +93,35 @@ var (
 		{Suffix: "discovery", Name: "oidcc-client-test-discovery-openid-config"},
 		{Suffix: "jwks", Name: "oidcc-client-test-discovery-jwks-uri-keys"},
 		{Suffix: "issuer", Name: "oidcc-client-test-discovery-issuer-mismatch"},
+	}
+
+	// RelyingPartyDynamicModules are the modules of the Dynamic RP profile. The conformance suite only knows a client in the
+	// module it registered with, so each of them needs a provider of its own, and all of them need the request object to be
+	// sent with the 'request_uri' parameter.
+	RelyingPartyDynamicModules = []RelyingPartyModule{
+		// These find the issuer with WebFinger, from 'acct:<alias>.<module>@<host>' and 'https://<host>/<alias>/<module>', and
+		// fail when there is any request after the discovery document.
+		{Suffix: "acct", Name: "oidcc-client-test-discovery-webfinger-acct"},
+		{Suffix: "url", Name: "oidcc-client-test-discovery-webfinger-url"},
+
+		// This fails when there is any request after the discovery document.
+		{Suffix: "discovery", Name: "oidcc-client-test-discovery-openid-config"},
+		{Suffix: "jwks", Name: "oidcc-client-test-discovery-jwks-uri-keys"},
+		{Suffix: "issuer", Name: "oidcc-client-test-discovery-issuer-mismatch"},
+
+		// This fails when there is any request after the registration.
+		{Suffix: "reg", Name: "oidcc-client-test-dynamic-registration"},
+		{Suffix: "req-rs256", Name: "oidcc-client-test-request-uri-signed-rs256"},
+
+		// This needs a request object without a signature.
+		{Suffix: "req-none", Name: "oidcc-client-test-request-uri-signed-none"},
+
+		// This registers the client with the 'id_token_signed_response_alg' value 'none', and is only skipped rather than never
+		// finishing when the client still signs in and then refuses the ID Token.
+		{Suffix: "idt-none", Name: "oidcc-client-test-idtoken-sig-none"},
+		{Suffix: "rot-pre", Name: "oidcc-client-test-signing-key-rotation-just-before-signing"},
+		{Suffix: "rot", Name: "oidcc-client-test-signing-key-rotation"},
+		{Suffix: "userinfo", Name: "oidcc-client-test-userinfo-signed"},
 	}
 )
 

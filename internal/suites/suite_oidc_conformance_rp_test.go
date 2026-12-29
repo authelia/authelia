@@ -212,6 +212,14 @@ func (s *OIDCConformanceRPSuite) TestConfig() {
 	s.assertPlan(conformance.NameRelyingPartyConfig)
 }
 
+func (s *OIDCConformanceRPSuite) TestDynamic() {
+	if !oidcConformanceRPDynamic {
+		s.T().Skip("Authelia doesn't support dynamic client registration")
+	}
+
+	s.assertPlan(conformance.NameRelyingPartyDynamic)
+}
+
 func (s *OIDCConformanceRPSuite) TestInitiateLogin() {
 	s.assertPlan(conformance.NameRelyingPartyInitiateLogin)
 }

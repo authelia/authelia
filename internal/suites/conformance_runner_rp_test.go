@@ -307,6 +307,13 @@ func TestConformanceRelyingPartyDiscoveryModulesAreOnlyStarted(t *testing.T) {
 		assert.NotContainsf(t, conformanceRelyingPartyExpectations, module.Name, "the '%s' module is only started, so its identity is never asserted", module.Name)
 	}
 
+	// Every module of the Dynamic RP profile has a provider of its own, as each of them registers a client.
+	for _, module := range conformance.RelyingPartyDynamicModules {
+		if _, expected := conformanceRelyingPartyExpectations[module.Name]; !expected {
+			started[module.Name] = true
+		}
+	}
+
 	assert.Equal(t, started, conformanceRelyingPartyStarted, "only the provider of the plan has the redirect uri registered with it, so a module has a provider of its own exactly when it is only started")
 
 	for module, legs := range conformanceRelyingPartyLegs {
@@ -323,4 +330,12 @@ func TestConformanceRelyingPartyProviderOf(t *testing.T) {
 	assert.Empty(t, runner.relyingParty.user)
 	assert.Equal(t, "conformance-rp-config-jwks", runner.relyingParty.providerOf("oidcc-client-test-discovery-jwks-uri-keys"))
 	assert.Equal(t, "conformance-rp-config", runner.relyingParty.providerOf("oidcc-client-test-signing-key-rotation"))
+}
+
+func TestConformanceRelyingPartyDynamicModulesAreHandled(t *testing.T) {
+	for _, module := range conformance.RelyingPartyDynamicModules {
+		_, expected := conformanceRelyingPartyExpectations[module.Name]
+
+		assert.NotEqualf(t, expected, conformanceRelyingPartyStarted[module.Name], "the runner has to either start the '%s' module or expect an outcome of it", module.Name)
+	}
 }

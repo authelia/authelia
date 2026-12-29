@@ -369,6 +369,9 @@ var (
 		"oidcc-client-test-client-secret-basic":                      true,
 		"oidcc-client-test-signing-key-rotation-just-before-signing": true,
 		"oidcc-client-test-signing-key-rotation":                     true,
+		"oidcc-client-test-request-uri-signed-rs256":                 true,
+		"oidcc-client-test-request-uri-signed-none":                  true,
+		"oidcc-client-test-userinfo-signed":                          true,
 		"oidcc-client-test-rp-backchannel-rpinitlogout":              true,
 		"oidcc-client-test-rp-frontchannel-rpinitlogout":             true,
 		conformanceRelyingPartyInitiateLoginModule:                   true,
@@ -406,6 +409,9 @@ var (
 		"oidcc-client-test-discovery-openid-config":   true,
 		"oidcc-client-test-discovery-jwks-uri-keys":   true,
 		"oidcc-client-test-discovery-issuer-mismatch": true,
+		"oidcc-client-test-discovery-webfinger-acct":  true,
+		"oidcc-client-test-discovery-webfinger-url":   true,
+		"oidcc-client-test-dynamic-registration":      true,
 	}
 
 	conformanceRelyingPartyLegs = map[string]int{

@@ -91,6 +91,10 @@ func (b *RelyingPartyBuilder) Build() Suite {
 	case NameRelyingPartyRPInitiatedLogout:
 		apiname, mode = "oidcc-client-rp-initiated-logout-rp-basic", "query"
 		variant.ClientAuthType, variant.ResponseMode = "client_secret_basic", "default"
+	case NameRelyingPartyDynamic:
+		// The plan decides the registration, the request, and the response type.
+		apiname, mode = "oidcc-client-dynamic-certification-test-plan", "query"
+		variant = &PlanVariant{ClientAuthType: "client_secret_basic", ResponseMode: "default"}
 	case NameRelyingPartyInitiateLogin:
 		apiname, mode = "oidcc-client-test-3rd-party-init-login-test-plan", "query"
 		variant.ClientAuthType, variant.ResponseMode, variant.ResponseType = "client_secret_basic", "default", "code"
@@ -161,7 +165,30 @@ func (b *RelyingPartyBuilder) Build() Suite {
 		suite.Providers[b.moduleProviderID(module)] = client(fmt.Sprintf("%s (%s)", b.Friendly, module.Suffix))
 	}
 
+	if b.Name == NameRelyingPartyDynamic {
+		b.registerDynamically(&suite)
+	}
+
 	return suite
+}
+
+// registerDynamically removes the client which is registered in advance, as each provider has to register its own. The
+// options which have Authelia do that, find the issuer with WebFinger, and send the request object with the 'request_uri'
+// parameter don't exist, and this is where they have to be configured.
+func (b *RelyingPartyBuilder) registerDynamically(suite *Suite) {
+	delete(suite.Providers, b.ProviderID())
+
+	suite.Plan.Client = nil
+
+	for _, module := range b.Modules {
+		client := suite.Providers[b.moduleProviderID(module)].OAuth2
+
+		client.ClientID, client.ClientSecret = "", ""
+
+		if module.Suffix == "userinfo" {
+			client.UserInfoSignedResponseAlg = "RS256"
+		}
+	}
 }
 
 func (b *RelyingPartyBuilder) registerLogout(client *PlanClient) {
@@ -209,6 +236,14 @@ func RelyingPartyLogoutBuilders(version, brand string, suiteURL, autheliaURL *ur
 		{Brand: brand, Name: NameRelyingPartyBackChannelLogout, Friendly: "Back-Channel RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
 		{Brand: brand, Name: NameRelyingPartyFrontChannelLogout, Friendly: "Front-Channel RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
 		{Brand: brand, Name: NameRelyingPartyRPInitiatedLogout, Friendly: "RP-Initiated RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL},
+	}
+}
+
+// RelyingPartyDynamicBuilders returns the conformance suite builder for the Dynamic RP profile. Authelia can't be configured
+// with its providers, as it doesn't support dynamic client registration.
+func RelyingPartyDynamicBuilders(version, brand string, suiteURL, autheliaURL *url.URL) []*RelyingPartyBuilder {
+	return []*RelyingPartyBuilder{
+		{Brand: brand, Name: NameRelyingPartyDynamic, Friendly: "Dynamic RP", Version: version, SuiteURL: suiteURL, AutheliaURL: autheliaURL, Modules: RelyingPartyDynamicModules},
 	}
 }
 
