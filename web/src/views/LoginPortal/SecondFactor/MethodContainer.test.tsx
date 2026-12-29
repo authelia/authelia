@@ -4,6 +4,7 @@
 
 import { fireEvent, render, screen } from "@testing-library/react";
 
+import { SecondFactorRequirement } from "@models/Methods";
 import MethodContainer, { State } from "@views/LoginPortal/SecondFactor/MethodContainer";
 
 vi.mock("react-i18next", () => ({
@@ -184,4 +185,58 @@ it("omits the register link for a registered method without a register handler",
 
     expect(document.getElementById("register-link")).toBeNull();
     expect(screen.queryByText("Manage devices")).not.toBeInTheDocument();
+});
+
+describe("not registered message", () => {
+    const required = "The resource you're attempting to access requires two-factor authentication";
+    const notRequired = "Two-factor authentication isn't required to continue";
+    const registerFirst = "Register your first device by clicking on the link below";
+    const registerOptional = "You can register a device now if you want to add a second factor to your account";
+    const contactAdministrator = "Contact your administrator to register a device";
+
+    const renderNotRegistered = (secondFactorRequirement?: SecondFactorRequirement, canRegister = true) =>
+        render(
+            <MethodContainer
+                id="test"
+                title="TOTP"
+                registered={false}
+                explanation=""
+                state={State.NOT_REGISTERED}
+                secondFactorRequirement={secondFactorRequirement}
+                onRegisterClick={canRegister ? vi.fn() : undefined}
+            >
+                <div />
+            </MethodContainer>,
+        );
+
+    it("says nothing about the requirement when it's unknown", () => {
+        renderNotRegistered();
+
+        expect(screen.queryByText(required)).not.toBeInTheDocument();
+        expect(screen.queryByText(notRequired)).not.toBeInTheDocument();
+        expect(screen.getByText(registerFirst)).toBeInTheDocument();
+    });
+
+    it("says the resource requires two-factor authentication when it's required", () => {
+        renderNotRegistered(SecondFactorRequirement.Required);
+
+        expect(screen.getByText(required)).toBeInTheDocument();
+        expect(screen.getByText(registerFirst)).toBeInTheDocument();
+    });
+
+    it("says two-factor authentication isn't required and registering is optional when it isn't required", () => {
+        renderNotRegistered(SecondFactorRequirement.NotRequired);
+
+        expect(screen.getByText(notRequired)).toBeInTheDocument();
+        expect(screen.getByText(registerOptional)).toBeInTheDocument();
+        expect(screen.queryByText(registerFirst)).not.toBeInTheDocument();
+        expect(screen.queryByText(required)).not.toBeInTheDocument();
+    });
+
+    it("keeps the administrator prompt when it isn't required and the user can't register", () => {
+        renderNotRegistered(SecondFactorRequirement.NotRequired, false);
+
+        expect(screen.getByText(notRequired)).toBeInTheDocument();
+        expect(screen.getByText(contactAdministrator)).toBeInTheDocument();
+    });
 });

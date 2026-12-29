@@ -18,6 +18,7 @@ import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
 import { useQueryParam } from "@hooks/QueryParam";
 import { useRateLimit } from "@hooks/RateLimit";
+import { SecondFactorRequirement } from "@models/Methods";
 import {
     DuoDevicePostRequest,
     completeDuoDeviceSelectionProcess,
@@ -47,6 +48,7 @@ export interface Props {
     authenticationLevel: AuthenticationLevel;
     duoSelfEnrollment: boolean;
     registered: boolean;
+    secondFactorRequirement?: SecondFactorRequirement;
 
     onSignInError: (_err: Error) => void;
     onSelectionClick: () => void;
@@ -321,6 +323,7 @@ const PushNotificationMethod = function (props: Props) {
             explanation={translate("A notification has been sent to your smartphone")}
             registered={props.registered}
             state={methodState}
+            secondFactorRequirement={props.secondFactorRequirement}
             onSelectClick={handleFetchDuoDevices}
             onRegisterClick={enrollUrl ? () => window.open(enrollUrl, "_blank", "noopener,noreferrer") : undefined}
         >

@@ -80,6 +80,11 @@ const (
 )
 
 const (
+	authLevelCheckSufficient   = "sufficient"
+	authLevelCheckInsufficient = "insufficient"
+)
+
+const (
 	queryValueECForbidden = "forbidden"
 
 	queryValueLogoutRPInitiated = "rp_initiated"
