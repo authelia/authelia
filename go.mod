@@ -9,7 +9,7 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	authelia.com/provider/jose v0.2.1
+	authelia.com/provider/jose v0.4.0
 	authelia.com/provider/oauth2 v0.4.8
 	cel.dev/cel-go v0.33.5
 	github.com/asaskevich/govalidator/v12 v12.0.0
