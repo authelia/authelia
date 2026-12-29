@@ -60,24 +60,29 @@ where the `client_id` is the _Application ID_ and the `client_secret` is the _Se
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'gitlab'
-        type: 'openid_connect'
-        name: 'GitLab'
-        issuer: 'https://gitlab.com'
-        client_id: 'b2f4c6d8e0a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3'
-        client_secret: 'insecure_secret'
-        scopes:
-          - 'openid'
-          - 'profile'
-          - 'email'
-        token_endpoint_auth_method: 'client_secret_basic'
+  identity_providers:
+    clients:
+      gitlab:
+        oauth2:
+          type: 'openid_connect'
+          name: 'GitLab'
+          issuer: 'https://gitlab.com'
+          client_id: 'b2f4c6d8e0a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3'
+          client_secret: 'insecure_secret'
+          allow_missing_issuer_parameter: true
+          scopes:
+            - 'openid'
+            - 'profile'
+            - 'email'
+          token_endpoint_auth_method: 'client_secret_basic'
 ```
 
 The [issuer](../../configuration/first-factor/external-identity.md#issuer) must be exactly the URL of the GitLab
 instance without a trailing slash, as that is the issuer GitLab identifies itself with. Authelia discovers every
 endpoint it needs from GitLab's discovery document, so no endpoints need to be configured.
+
+The [allow_missing_issuer_parameter](../../configuration/first-factor/external-identity.md#allow_missing_issuer_parameter)
+option is required as GitLab does not declare support for the `iss` parameter at the time of writing.
 
 ## Linking Accounts
 
@@ -110,13 +115,14 @@ To have a sign in with GitLab treated as a password sign in with Authelia, confi
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'gitlab'
-        authentication_methods_reference:
-          default:
-            - 'pwd'
-            - 'kba'
+  identity_providers:
+    clients:
+      gitlab:
+        oauth2:
+          authentication_methods_reference:
+            default:
+              - 'pwd'
+              - 'kba'
 ```
 
 See [Authentication Level](../../configuration/first-factor/external-identity.md#authentication-level) for how these

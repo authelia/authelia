@@ -48,6 +48,7 @@ vi.mock("@views/Settings/TwoFactorAuthentication/WebAuthnCredentialDeleteDialog"
             data-credential={JSON.stringify(props.credential ?? null)}
         >
             <button data-testid="delete-close" onClick={() => props.handleClose()} />
+            <button data-testid="delete-deleted" onClick={() => props.onDeleted?.()} />
         </div>
     ),
 }));

@@ -32,6 +32,8 @@ const (
 	rs256         = "rs256"
 )
 
+const unexistingFilePath = "/tmp/unexisting_file"
+
 var (
 	testLDAPAddress = MustParseAddressPtr(testLDAPURL)
 )

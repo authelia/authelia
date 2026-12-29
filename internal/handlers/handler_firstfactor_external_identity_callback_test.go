@@ -7,26 +7,32 @@ package handlers
 import (
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 	"go.uber.org/mock/gomock"
 
+	"authelia.com/client/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/authorization"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/identity"
+	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
 	"github.com/authelia/authelia/v4/internal/regulation"
@@ -66,8 +72,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				Email:          "attacker@example.org",
 				Expires:        time.Unix(9999999999, 0),
 			},
-			Flow:  &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query: map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:  &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query: map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -88,8 +94,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldNotCarryAdminElevationIntoNewSession",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
 				require.NoError(t, err)
@@ -115,8 +121,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldNotAdoptUntrustedAuthenticationMethodsReference",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -137,8 +143,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Name:     "ShouldAdoptTrustedAuthenticationMethodsReference",
 			Provider: "example",
 			Trust:    true,
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -158,8 +164,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Provider:  "example",
 			Trust:     true,
 			TokenPath: "/token-amr-otp",
-			Flow:      &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:     map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:      &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:     map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -178,8 +184,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldNotRedirectToAnUnsafeTargetURL",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://evil.example.org/steal", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://evil.example.org/steal", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -194,8 +200,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldCarryATargetURLRequiringTwoFactorToThePortal",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://two-factor.example.com/", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://two-factor.example.com/", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -211,8 +217,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldNotCarryATargetURLWithoutARequestMethodAsAnEmptyValue",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://two-factor.example.com/"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://two-factor.example.com/"},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -221,8 +227,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldResumeTheFlowTheSignInWasStartedFrom",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet, Flow: "not-a-flow", FlowID: "abc"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet, Flow: "not-a-flow", FlowID: "abc"},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				setupTestOpenIDConnectCallbackLinked(mock)
 			},
@@ -250,8 +256,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Name:          "ShouldRejectIdentityLinkedToAnotherUserWhenAuthenticated",
 			Provider:      "example",
 			Authenticated: true,
-			Flow:          &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:         map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:          &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:         map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -273,8 +279,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Name:          "ShouldReturnAnAuthenticatedUserToTheLinkedAccountsPageWhenTheCallbackIsRejected",
 			Provider:      "example",
 			Authenticated: true,
-			Flow:          &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:         map[string]string{"code": "the-code", "state": "not-the-state"},
+			Flow:          &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:         map[string]string{"code": "the-code", "state": "not-the-state", "iss": "https://op.example.com"},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
 				require.NoError(t, err)
@@ -283,7 +289,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				assert.NotNil(t, userSession.Elevations.User, "the session must not be reset")
 				assert.NotNil(t, userSession.Elevations.Admin, "the session must not be reset")
 				assert.Nil(t, userSession.ExternalIdentityPending)
-				assert.Nil(t, userSession.ExternalIdentity)
+				assert.NotNil(t, userSession.ExternalIdentity, "only the response to the flow must end it")
 			},
 			Location: "https://login.example.com:8080/settings/external-identity?external_identity_error=true&link_provider=example",
 		},
@@ -291,8 +297,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Name:          "ShouldNotResetTheSessionForIdentityLinkedToTheAuthenticatedUser",
 			Provider:      "example",
 			Authenticated: true,
-			Flow:          &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:         map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:          &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:         map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -315,8 +321,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Name:          "ShouldStashPendingLinkForUnlinkedIdentityWhenAuthenticated",
 			Provider:      "example",
 			Authenticated: true,
-			Flow:          &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:         map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:          &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:         map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -343,8 +349,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldNotStashPendingLinkForUnlinkedIdentityWhenAnonymous",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -379,8 +385,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				Email:          "attacker@example.org",
 				Expires:        time.Unix(9999999999, 0),
 			},
-			Flow:  &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query: map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:  &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query: map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -398,15 +404,15 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectMismatchedState",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
-			Query:    map[string]string{"code": "the-code", "state": "wrong-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
+			Query:    map[string]string{"code": "the-code", "state": "wrong-state", "iss": "https://op.example.com"},
 			Setup:    nil,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
 				require.NoError(t, err)
 
 				assert.True(t, userSession.IsAnonymous())
-				assert.Nil(t, userSession.ExternalIdentity)
+				assert.NotNil(t, userSession.ExternalIdentity, "only the response to the flow must end it")
 				assert.Nil(t, userSession.ExternalIdentityPending)
 			},
 			Location: "https://login.example.com:8080/?external_identity_error=true",
@@ -414,7 +420,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectAbsentState",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
 			Query:    map[string]string{"code": "the-code"},
 			Setup:    nil,
 			Assert:   nil,
@@ -423,7 +429,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectFlowStateWithoutAStateValue",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
 			Query:    map[string]string{"code": "the-code"},
 			Setup:    nil,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -431,7 +437,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				require.NoError(t, err)
 
 				assert.True(t, userSession.IsAnonymous())
-				assert.Nil(t, userSession.ExternalIdentity)
+				assert.NotNil(t, userSession.ExternalIdentity, "only the response to the flow must end it")
 			},
 			Location: "https://login.example.com:8080/?external_identity_error=true",
 		},
@@ -439,7 +445,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Name:     "ShouldRejectAbsentFlowState",
 			Provider: "example",
 			Flow:     nil,
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup:    nil,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
@@ -453,8 +459,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectExpiredFlowState",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", Expires: time.Unix(1, 0)},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), Expires: time.Unix(1, 0)},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup:    nil,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
@@ -468,8 +474,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectUnknownProvider",
 			Provider: "missing",
-			Flow:     &session.ExternalIdentityFlow{Provider: "missing", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "missing", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup:    nil,
 			Assert:   nil,
 			Location: "https://login.example.com:8080/?external_identity_error=true",
@@ -477,8 +483,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectFlowStateForAnotherProvider",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "other", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "other", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup:    nil,
 			Assert:   nil,
 			Location: "https://login.example.com:8080/?external_identity_error=true",
@@ -486,7 +492,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectMismatchedIssuerParameter",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
 			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://evil.example.org"},
 			Setup:    nil,
 			Assert:   nil,
@@ -495,7 +501,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldAcceptMatchingIssuerParameter",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
 			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
@@ -508,8 +514,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectProviderError",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state", "error": "access_denied", "error_description": "<script>alert(1)</script>\nforged", "error_hint": "The user denied consent."},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com", "error": "access_denied", "error_description": "<script>alert(1)</script>\nforged", "error_hint": "The user denied consent."},
 			Setup:    nil,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, `<a href="https://login.example.com:8080/?external_identity_error=true">302 Found</a>`, string(mock.Ctx.Response.Body()))
@@ -517,17 +523,30 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				entry := mock.Hook.LastEntry()
 
 				require.NotNil(t, entry)
-				assert.Equal(t, "Error occurred handling an external identity callback: the provider returned an error", entry.Message)
-				assert.Equal(t, "access_denied", entry.Data["error"])
-				assert.Equal(t, "<script>alert(1)</script>forged", entry.Data["error_description"])
-				assert.Equal(t, "The user denied consent.", entry.Data["error_hint"])
+				assert.Equal(t, "Error occurred handling an external identity callback", entry.Message)
+
+				err, ok := entry.Data[logrus.ErrorKey].(error)
+
+				require.True(t, ok)
+				assert.ErrorContains(t, err, "access_denied")
+				assert.ErrorContains(t, err, "<script>alert(1)</script>forged")
+				assert.ErrorContains(t, err, "The user denied consent.")
 			},
+			Location: "https://login.example.com:8080/?external_identity_error=true",
+		},
+		{
+			Name:     "ShouldRejectFlowWithoutAHandle",
+			Provider: "example",
+			Flow:     &session.ExternalIdentityFlow{Provider: "example"},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
+			Setup:    nil,
+			Assert:   nil,
 			Location: "https://login.example.com:8080/?external_identity_error=true",
 		},
 		{
 			Name:     "ShouldRejectAbsentCodeWithoutContactingTheProvider",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
 			Query:    map[string]string{"state": "the-state"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				observed = requests.Load()
@@ -540,8 +559,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectMismatchedCodeVerifier",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "wrong-verifier"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "wrong-verifier", identity.ResponseModeQuery, false)},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup:    nil,
 			Assert:   nil,
 			Location: "https://login.example.com:8080/?external_identity_error=true",
@@ -550,8 +569,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 			Name:      "ShouldRejectTokenEndpointError",
 			Provider:  "example",
 			TokenPath: "/token-error",
-			Flow:      &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
-			Query:     map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:      &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
+			Query:     map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup:     nil,
 			Assert:    nil,
 			Location:  "https://login.example.com:8080/?external_identity_error=true",
@@ -559,8 +578,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectMismatchedNonce",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "wrong-nonce", CodeVerifier: "the-verifier"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "wrong-nonce", "the-verifier", identity.ResponseModeQuery, false)},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup:    nil,
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				userSession, err := mock.Ctx.GetSession()
@@ -574,8 +593,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectBannedUser",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -614,8 +633,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectUnknownUser",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier", TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false), TargetURL: "https://app.example.com", RequestMethod: fasthttp.MethodGet},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -648,8 +667,8 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 		{
 			Name:     "ShouldRejectStorageFailure",
 			Provider: "example",
-			Flow:     &session.ExternalIdentityFlow{Provider: "example", State: "the-state", Nonce: "the-nonce", CodeVerifier: "the-verifier"},
-			Query:    map[string]string{"code": "the-code", "state": "the-state"},
+			Flow:     &session.ExternalIdentityFlow{Provider: "example", Handle: newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false)},
+			Query:    map[string]string{"code": "the-code", "state": "the-state", "iss": "https://op.example.com"},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
 					LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
@@ -678,7 +697,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				tokenPath = "/token"
 			}
 
-			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+tokenPath, key, tc.Trust)
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, tokenPath, key, tc.Trust)
 			mock.Ctx.SetUserValue("provider", tc.Provider)
 
 			query := url.Values{}
@@ -718,7 +737,7 @@ func TestFirstFactorExternalIdentityCallbackGET(t *testing.T) {
 				tc.Setup(t, mock)
 			}
 
-			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+			testExternalIdentityCallbackGET(mock, false)
 
 			assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
 			assert.Equal(t, tc.Location, string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
@@ -739,21 +758,19 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 
 	defer mock.Close()
 
-	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
+	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, "/token", key, false)
 	mock.Ctx.SetUserValue("provider", "example")
-	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state&iss=https%3A%2F%2Fop.example.com")
 	mock.Ctx.Request.SetHost("login.example.com:8080")
 
 	userSession, err := mock.Ctx.GetSession()
 	require.NoError(t, err)
 
 	userSession.ExternalIdentity = &session.ExternalIdentityFlow{
-		Provider:     "example",
-		State:        "the-state",
-		Nonce:        "the-nonce",
-		CodeVerifier: "the-verifier",
-		TargetURL:    "https://app.example.com",
-		Expires:      mock.Ctx.GetClock().Now().Add(time.Minute * 3),
+		Provider:  "example",
+		Handle:    newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false),
+		TargetURL: "https://app.example.com",
+		Expires:   mock.Ctx.GetClock().Now().Add(time.Minute * 3),
 	}
 
 	require.NoError(t, mock.Ctx.SaveSession(&userSession))
@@ -763,7 +780,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 		Return(nil, storage.ErrNoExternalIdentityLink).
 		Times(1)
 
-	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+	testExternalIdentityCallbackGET(mock, false)
 
 	assert.Equal(t, "https://login.example.com:8080/external-identity/link?link_provider=example", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
 
@@ -774,7 +791,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 
 	mock.Ctx.Response.Reset()
 
-	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+	testExternalIdentityCallbackGET(mock, false)
 
 	assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
 	assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
@@ -783,6 +800,62 @@ func TestFirstFactorExternalIdentityCallbackGETShouldConsumeTheFlowStateExactlyO
 	require.NoError(t, err)
 
 	assert.Nil(t, userSession.ExternalIdentityPending)
+}
+
+func TestFirstFactorExternalIdentityCallbackGETShouldRetainTheFlowOfAnotherResponse(t *testing.T) {
+	key, server, requests := newTestOpenIDConnectUpstream(t)
+
+	defer server.Close()
+
+	testCases := []struct {
+		name     string
+		provider string
+		have     url.Values
+	}{
+		{"ShouldRetainWithoutAState", "example", url.Values{"code": {"another-code"}}},
+		{"ShouldRetainWithAnotherState", "example", url.Values{"code": {"another-code"}, "state": {"another-state"}, "iss": {"https://op.example.com"}}},
+		{"ShouldRetainWithAnErrorOfAnotherState", "example", url.Values{"error": {"access_denied"}, "state": {"another-state"}}},
+		{"ShouldRetainWithoutParameters", "example", url.Values{}},
+		{"ShouldRetainForAnotherProvider", "unknown", url.Values{"code": {"another-code"}, "state": {"the-state"}}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := newTestOpenIDConnectCallbackMock(t)
+
+			defer mock.Close()
+
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, "/token", key, false)
+			mock.Ctx.Request.SetHost("login.example.com:8080")
+
+			setTestExternalIdentityFlow(t, mock, identity.ResponseModeQuery, false)
+
+			before := requests.Load()
+
+			mock.Ctx.SetUserValue("provider", tc.provider)
+			mock.Ctx.Request.SetRequestURI("/api/identity/" + tc.provider + "/callback?" + tc.have.Encode())
+
+			testExternalIdentityCallbackGET(mock, false)
+
+			assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+			assert.Equal(t, before, requests.Load())
+
+			mock.Ctx.Response.Reset()
+
+			setupTestOpenIDConnectCallbackLinked(mock)
+
+			mock.Ctx.SetUserValue("provider", "example")
+			mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state&iss=https%3A%2F%2Fop.example.com")
+
+			testExternalIdentityCallbackGET(mock, false)
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			assert.Equal(t, "john", userSession.Username)
+			assert.Nil(t, userSession.ExternalIdentity)
+		})
+	}
 }
 
 func TestFirstFactorExternalIdentityCallbackGETShouldRegenerateTheSession(t *testing.T) {
@@ -794,9 +867,9 @@ func TestFirstFactorExternalIdentityCallbackGETShouldRegenerateTheSession(t *tes
 
 	defer mock.Close()
 
-	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
+	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, "/token", key, false)
 	mock.Ctx.SetUserValue("provider", "example")
-	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state&iss=https%3A%2F%2Fop.example.com")
 	mock.Ctx.Request.SetHost("login.example.com:8080")
 
 	userSession, err := mock.Ctx.GetSession()
@@ -804,9 +877,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldRegenerateTheSession(t *tes
 
 	userSession.ExternalIdentity = &session.ExternalIdentityFlow{
 		Provider:      "example",
-		State:         "the-state",
-		Nonce:         "the-nonce",
-		CodeVerifier:  "the-verifier",
+		Handle:        newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false),
 		TargetURL:     "https://app.example.com",
 		RequestMethod: fasthttp.MethodGet,
 		Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
@@ -820,7 +891,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldRegenerateTheSession(t *tes
 
 	setupTestOpenIDConnectCallbackLinked(mock)
 
-	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+	testExternalIdentityCallbackGET(mock, false)
 
 	after := string(mock.Ctx.Response.Header.PeekCookie(session.SessionCookieName("authelia_session")))
 
@@ -883,9 +954,9 @@ func TestFirstFactorExternalIdentityCallbackGETRememberMe(t *testing.T) {
 				mock.ResetSessionProvider()
 			}
 
-			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, "/token", key, false)
 			mock.Ctx.SetUserValue("provider", "example")
-			mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+			mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state&iss=https%3A%2F%2Fop.example.com")
 			mock.Ctx.Request.SetHost("login.example.com:8080")
 
 			userSession, err := mock.Ctx.GetSession()
@@ -893,9 +964,7 @@ func TestFirstFactorExternalIdentityCallbackGETRememberMe(t *testing.T) {
 
 			userSession.ExternalIdentity = &session.ExternalIdentityFlow{
 				Provider:       "example",
-				State:          "the-state",
-				Nonce:          "the-nonce",
-				CodeVerifier:   "the-verifier",
+				Handle:         newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false),
 				TargetURL:      "https://app.example.com",
 				RequestMethod:  fasthttp.MethodGet,
 				KeepMeLoggedIn: tc.KeepMeLoggedIn,
@@ -906,7 +975,7 @@ func TestFirstFactorExternalIdentityCallbackGETRememberMe(t *testing.T) {
 
 			setupTestOpenIDConnectCallbackLinked(mock)
 
-			FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+			testExternalIdentityCallbackGET(mock, false)
 
 			assert.Equal(t, "https://app.example.com/", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
 
@@ -917,6 +986,70 @@ func TestFirstFactorExternalIdentityCallbackGETRememberMe(t *testing.T) {
 			assert.Equal(t, tc.ExpectedSession, userSession.KeepMeLoggedIn)
 		})
 	}
+}
+
+func TestFirstFactorExternalIdentityCallbackQueryRelay(t *testing.T) {
+	key, server, requests := newTestOpenIDConnectUpstream(t)
+
+	defer server.Close()
+
+	setup := func(t *testing.T) *mocks.MockAutheliaCtx {
+		mock := newTestOpenIDConnectCallbackMock(t)
+
+		mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, "/token", key, false)
+		mock.Ctx.SetUserValue("provider", "example")
+		mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?" + url.Values{"code": {`"><script>alert(1)</script>`}, "state": {"the-state"}, "iss": {"https://op.example.com"}, "planted": {"value"}}.Encode())
+		mock.Ctx.Request.SetHost("login.example.com:8080")
+
+		setTestExternalIdentityFlow(t, mock, identity.ResponseModeQuery, false)
+
+		return mock
+	}
+
+	flow := func(t *testing.T, mock *mocks.MockAutheliaCtx) *session.ExternalIdentityFlow {
+		userSession, err := mock.Ctx.GetSession()
+		require.NoError(t, err)
+
+		return userSession.ExternalIdentity
+	}
+
+	t.Run("ShouldRelayTheResponse", func(t *testing.T) {
+		mock := setup(t)
+
+		defer mock.Close()
+
+		observed := requests.Load()
+
+		FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+
+		body := string(mock.Ctx.Response.Body())
+
+		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+		assert.Equal(t, true, mock.Ctx.UserValue(middlewares.UserValueKeyOpenIDConnectResponseModeFormPost))
+		assert.Contains(t, body, `action="https://login.example.com:8080/api/identity/example/callback"`)
+		assert.Contains(t, body, `name="state" value="the-state"`)
+		assert.Contains(t, body, `name="external_identity_relay" value="query"`)
+		assert.NotContains(t, body, "planted")
+		assert.NotContains(t, body, `"><script>alert(1)</script>`)
+		assert.Equal(t, observed, requests.Load())
+		assert.NotNil(t, flow(t, mock), "the flow must not be consumed until the response is relayed")
+	})
+
+	t.Run("ShouldRejectARelayedResponseFromAnotherOrigin", func(t *testing.T) {
+		mock := setup(t)
+
+		defer mock.Close()
+
+		mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+		mock.Ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
+		mock.Ctx.Request.Header.Set("Sec-Fetch-Site", "cross-site")
+		mock.Ctx.Request.SetBodyString("code=the-code&state=the-state&external_identity_relay=query")
+
+		FirstFactorExternalIdentityCallbackPOST(mock.Ctx)
+
+		assert.Equal(t, "https://login.example.com:8080/?external_identity_error=true", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		assert.NotNil(t, flow(t, mock), "another origin must not be able to end the flow in progress")
+	})
 }
 
 func newTestOpenIDConnectCallbackMock(t *testing.T) *mocks.MockAutheliaCtx {
@@ -1050,43 +1183,91 @@ func newTestOpenIDConnectUpstream(t *testing.T) (key *rsa.PrivateKey, server *ht
 		_ = json.NewEncoder(rw).Encode(map[string]any{"sub": "abc123invalid", "name": "Mallory"})
 	})
 
-	return key, httptest.NewServer(mux), requests
+	return key, httptest.NewTLSServer(mux), requests
 }
 
-func newTestRelyingPartyProvidersWithUpstream(tokenEndpoint string, key *rsa.PrivateKey, trust bool) *identity.Providers {
-	return newTestRelyingPartyProvidersWithUpstreamUserInfo(tokenEndpoint, "", key, trust)
+func newTestRelyingPartyProvidersWithUpstream(t *testing.T, server *httptest.Server, tokenPath string, key *rsa.PrivateKey, trust bool) *identity.Providers {
+	return newTestExternalIdentityProviders(t, server, "example", newTestRelyingPartyProviderConfig(server.URL+tokenPath, "", key, trust))
 }
 
-func newTestRelyingPartyProvidersWithUpstreamUserInfo(tokenEndpoint, userinfoEndpoint string, key *rsa.PrivateKey, trust bool) *identity.Providers {
-	return identity.NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{newTestRelyingPartyProviderConfig(tokenEndpoint, userinfoEndpoint, key, trust)},
-	}, nil)
+func newTestRelyingPartyProvidersWithUpstreamUserInfo(t *testing.T, server *httptest.Server, tokenPath, userinfoPath string, key *rsa.PrivateKey, trust bool) *identity.Providers {
+	return newTestExternalIdentityProviders(t, server, "example", newTestRelyingPartyProviderConfig(server.URL+tokenPath, server.URL+userinfoPath, key, trust))
 }
 
-func newTestRelyingPartySharedProviders(tokenEndpoint string, key *rsa.PrivateKey, mode string) *identity.Providers {
-	config := newTestRelyingPartyProviderConfig(tokenEndpoint, "", key, false)
+func newTestRelyingPartySharedProviders(t *testing.T, server *httptest.Server, tokenPath string, key *rsa.PrivateKey, mode string) *identity.Providers {
+	config := newTestRelyingPartyProviderConfig(server.URL+tokenPath, "", key, false)
 
 	config.SharedRedirectURI = true
 	config.ResponseMode = mode
 
-	return identity.NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{config},
-	}, nil)
+	return newTestExternalIdentityProviders(t, server, "example", config)
 }
 
-func newTestRelyingPartyProviderConfig(tokenEndpoint, userinfoEndpoint string, key *rsa.PrivateKey, trust bool) schema.AuthenticationBackendExternalIdentityProvider {
-	return schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "example", Name: "Example", Issuer: "https://op.example.com",
+func newTestExternalIdentityProvidersWithResponseMode(t *testing.T, server *httptest.Server, key *rsa.PrivateKey, mode string) *identity.Providers {
+	config := newTestRelyingPartyProviderConfig(server.URL+"/token", "", key, false)
+
+	config.ResponseMode = mode
+
+	return newTestExternalIdentityProviders(t, server, "example", config)
+}
+
+func newTestExternalIdentityProviders(t *testing.T, server *httptest.Server, id string, config schema.AuthenticationBackendIdentityProvidersClientOAuth2) *identity.Providers {
+	t.Helper()
+
+	var pool *x509.CertPool
+
+	if server != nil {
+		pool = x509.NewCertPool()
+
+		pool.AddCert(server.Certificate())
+	}
+
+	providers, err := identity.NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{id: {OAuth2: &config}}}, pool, nil, nil)
+	require.NoError(t, err)
+
+	return providers
+}
+
+func newTestExternalIdentityHandle(state, nonce, verifier, mode string, shared bool) (handle []byte) {
+	redirectURI := "https://login.example.com:8080/api/identity/example/callback"
+
+	if shared {
+		redirectURI = "https://login.example.com:8080/api/identity/callback"
+	}
+
+	version := 1
+
+	if strings.HasSuffix(mode, "jwt") {
+		version = 3
+	}
+
+	handle, err := oauth2.State{
+		Version: version, Issuer: "https://op.example.com", ClientID: "client", RedirectURI: redirectURI,
+		State: state, Nonce: nonce, CodeVerifier: verifier, Scopes: []string{"openid", "email"},
+		ResponseMode: oauth2.ResponseMode(mode), IssuerRequired: shared,
+		CreatedAt: time.Now(), ExpiresAt: time.Now().Add(time.Minute * 3),
+	}.MarshalMsg(nil)
+	if err != nil {
+		panic(err)
+	}
+
+	return handle
+}
+
+func newTestRelyingPartyProviderConfig(tokenEndpoint, userinfoEndpoint string, key *rsa.PrivateKey, trust bool) schema.AuthenticationBackendIdentityProvidersClientOAuth2 {
+	return schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+		Name: "Example", Issuer: "https://op.example.com",
 		ClientID: "client", ClientSecret: "secret",
 		Scopes:                   []string{"openid", "email"},
 		TokenEndpointAuthMethod:  "client_secret_basic",
 		IDTokenSignedResponseAlg: "RS256",
-		PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-		Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: true},
-		AuthenticationMethodsReference: schema.AuthenticationBackendExternalIdentityProviderAMR{
+		PKCE:                     schema.AuthenticationBackendIdentityProvidersClientOAuth2PKCE{ChallengeMethod: "S256"},
+		Discovery:                schema.AuthenticationBackendIdentityProvidersClientOAuth2Discovery{Disable: true},
+		AllowUndeclaredPKCE:      true,
+		AuthenticationMethodsReference: schema.AuthenticationBackendIdentityProvidersClientOAuth2AMR{
 			Trust: trust,
 		},
-		Endpoints: schema.AuthenticationBackendExternalIdentityProviderEndpoints{
+		Endpoints: schema.AuthenticationBackendIdentityProvidersClientOAuth2Endpoints{
 			Authorization: "https://op.example.com/authorize",
 			Token:         tokenEndpoint,
 			UserInfo:      userinfoEndpoint,
@@ -1095,4 +1276,32 @@ func newTestRelyingPartyProviderConfig(tokenEndpoint, userinfoEndpoint string, k
 			{KeyID: "kid1", Use: "sig", Algorithm: "RS256", Key: key.Public()},
 		},
 	}
+}
+
+func testExternalIdentityCallbackGET(mock *mocks.MockAutheliaCtx, shared bool) {
+	get, post := FirstFactorExternalIdentityCallbackGET, FirstFactorExternalIdentityCallbackPOST
+
+	if shared {
+		get, post = FirstFactorExternalIdentitySharedCallbackGET, FirstFactorExternalIdentitySharedCallbackPOST
+	}
+
+	mock.Ctx.Request.Header.SetMethod(fasthttp.MethodGet)
+
+	get(mock.Ctx)
+
+	if mock.Ctx.Response.StatusCode() != fasthttp.StatusOK {
+		return
+	}
+
+	mock.Ctx.Response.Reset()
+	mock.Ctx.Request.Header.SetMethod(fasthttp.MethodPost)
+	mock.Ctx.Request.Header.Set("Sec-Fetch-Site", "same-origin")
+
+	args := mock.Ctx.Request.PostArgs()
+
+	args.Reset()
+	mock.Ctx.QueryArgs().CopyTo(args)
+	args.Set("external_identity_relay", identity.ResponseModeQuery)
+
+	post(mock.Ctx)
 }

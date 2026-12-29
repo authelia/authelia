@@ -31,12 +31,16 @@ browser loading Authelia or the client in a third-party iframe, which browsers i
 third-party cookies, so they are discouraged and should only be used when a client supports neither of the recommended
 mechanisms. See [Recommendations](#recommendations).
 
+See the [Ending Sessions](../../reference/guides/ending-sessions.md) guide for a summary of which actions end a session
+and which applications keep their access.
+
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 Each client manages its own session, which Authelia has no control over. These mechanisms notify a client that the
 End-User's session with Authelia ended, and each client decides how to act on that notification. Authelia makes a best
 effort attempt to notify every client which participated in a session, but a client may be unreachable, may not support
 any of these mechanisms, or may not end its own session when notified. Access Tokens and ID Tokens which were already
-issued are not revoked by a logout and remain valid until they expire.
+issued are not revoked by a logout and remain valid until they expire, except that
+[signing out everywhere](#sign-out-everywhere) also revokes the Access Tokens.
 {{< /callout >}}
 
 ## Sessions
@@ -66,6 +70,9 @@ keep its access token fresh for the lifetime of the End-User's session. A refres
 issued for a session belongs to the same session and is of the same kind as the grant, even when the `scope` parameter
 of the refresh request omits the `offline_access`, `offline`, and `online_access` scopes.
 
+See [ADR4](../../reference/architecture-decision-log/4.md) for why an offline refresh token is retained when the End-User
+logs out, and what does revoke it.
+
 ### Session Termination
 
 When the End-User logs out of Authelia, either directly or via the [End Session] endpoint, Authelia attempts to end the
@@ -84,12 +91,25 @@ the Authelia session it was issued for, Authelia also attempts to end that sessi
 requesting client when it's still registered and configured with a [backchannel_logout_uri].
 
 Sessions which end other than by the End-User logging out, such as by expiring, through inactivity, by being destroyed
-by a security check, or when the End-User signs in again and their previous session is replaced, are handled in the
-same way once Authelia determines that the session no longer exists, which it checks every 5 minutes. Until then the
-OpenID Connect sessions, including their online refresh tokens, may remain usable for up to about 5 minutes after the
-session ended. When the End-User changes their own password their other sessions are ended straight away instead, and
-they can choose to [sign out everywhere](#sign-out-everywhere). Likewise all of their sessions are ended straight away
-when an administrator deletes them or changes their password.
+by a security check, or when the End-User signs in again and their previous session is replaced, are handled in the same
+way once Authelia determines that the session no longer exists, which it checks every 5 minutes. Until then the OpenID
+Connect sessions, including their online refresh tokens, may remain usable for up to about 5 minutes after the session
+ended. When the End-User changes their own password their other sessions are ended straight away instead, and they can
+choose to [sign out everywhere](#sign-out-everywhere). The same applies when they sign out their other sessions in the
+settings, and when they reset their password unless they have a second factor method or Authelia can't determine if they
+do, see [Resetting a Password](../../reference/guides/ending-sessions.md#resetting-a-password). Likewise all of their sessions are ended
+straight away when an administrator deletes them or changes their password.
+
+Authelia also checks every 5 minutes whether each user with an OpenID Connect session or a usable refresh token still
+exists in the authentication backend, where a user who is disabled is treated as not existing. The sessions of a user are
+ended the first time they don't exist, and their Access Tokens and the refresh tokens granted with the `offline_access`
+scope are revoked once they haven't existed for 3 checks in a row. Refresh tokens are always refused while the user
+doesn't exist, however once revoked they also can't be used if the user is enabled again. A failure to reach the
+authentication backend is never treated as a user not existing, and when 3 or more users don't exist and none do these
+tokens are retained until a check finds a user which exists, as this is more likely to be a problem with the
+configuration of the authentication backend. A user who has no session or usable refresh token left by then is no longer
+checked, so their Access Tokens expire rather than being revoked. The checks aren't performed when the
+[refresh_interval](../../configuration/first-factor/introduction.md#refresh_interval) is `disable`.
 
 As a session is determined to no longer exist when it's absent from the
 [session provider](../../configuration/session/introduction.md#providers), a
@@ -102,13 +122,27 @@ remain valid until they expire.
 
 ### Sign Out Everywhere
 
-The End-User can choose to sign out everywhere when they change their password in the settings. In addition to ending
-their other sessions, this revokes all of their refresh tokens including those granted with the `offline_access` scope,
-and then signs them out in their browser which performs the [Front-Channel Logout](#front-channel-logout) for the
-session they're using.
+The End-User can choose to sign out everywhere in the settings, either when they change their password or when they sign
+out their other sessions. In addition to ending their other sessions, this revokes all of their refresh tokens including
+those granted with the `offline_access` scope, all of their Access Tokens, and any consent they chose to have remembered.
+It then signs them out in their browser which performs the [Front-Channel Logout](#front-channel-logout) for the session
+they're using.
 
-An administrator who changes the password of a user always ends all of the user's sessions, and can also choose to sign
-the user out everywhere, which revokes all of their refresh tokens in the same way.
+As their remembered consent is revoked, the End-User is asked for consent again the next time each client which requires
+it requests authorization. The remembered consent is revoked in every case below where the refresh tokens granted with the
+`offline_access` scope are revoked.
+
+A revoked Access Token is refused by Authelia, including by the introspection and userinfo endpoints. A Resource Server
+which validates a [JWT Access Token](../../configuration/identity-providers/openid-connect/clients.md#access_token_signed_response_alg)
+itself rather than introspecting it can't determine that it was revoked, and may accept it until it expires.
+
+An End-User who resets their password and has no second factor method is treated in the same way, i.e. all of their
+refresh tokens and Access Tokens are revoked in addition to ending their other sessions. The Access Tokens and the
+refresh tokens granted with the `offline_access` scope of an End-User who has a second factor method are retained, as a
+reset only proves access to their mailbox.
+
+An administrator who signs out a user, or changes their password, always ends all of their sessions, and can also choose
+to sign the user out everywhere, which revokes all of their refresh tokens and Access Tokens in the same way.
 
 ## RP-Initiated Logout
 
@@ -150,11 +184,23 @@ a cross-site `POST`, nor with any cross-site request when the session cookie has
 request and redirects the End-User to the logout page, which checks the request against their session when they confirm
 the logout. Both the `GET` and `POST` methods, and every `same_site` value, are supported.
 
+The logout page of the portal, i.e. `/logout`, logs the End-User out without asking when it's opened directly, or by an
+application on the same site as the portal such as one protected by Authelia. When any other site opens it the End-User
+is asked to confirm the logout first, which relies on the browser sending the `Sec-Fetch-Site` header.
+
+A request to the [End Session] endpoint can be confirmed for 5 minutes. After this, or once it has been used, the End-User is told that it's no
+longer valid, and can still choose to log out but is not redirected to the `post_logout_redirect_uri`.
+
+An End-User who cancels the request remains logged in and is not redirected automatically, as the client may have already
+ended its own session. When the request had a trusted `id_token_hint` and a `post_logout_redirect_uri` which uses the
+`https` or `http` scheme, they're offered a link to the root of the host of that URI instead.
+
 ### Mismatched Sessions
 
 When the End-User is logged in, a request with an `id_token_hint` issued to another End-User, or identifying another
-logged in session, is declined: the End-User is asked to confirm an ordinary logout of their own session, after which
-they are not redirected to the `post_logout_redirect_uri`. When the End-User is not logged in, for example because their
+logged in session, is declined: the End-User is told that the request was made for another account or session, and is
+asked to confirm an ordinary logout of their own session, after which they are not redirected to the
+`post_logout_redirect_uri`. When the End-User is not logged in, for example because their
 session already expired, confirming the logout only redirects them to the `post_logout_redirect_uri` and doesn't end any
 other session, as an ID Token alone does not prove the browser belongs to the End-User it was issued to.
 
@@ -163,9 +209,10 @@ other session, as an ID Token alone does not prove the browser belongs to the En
 [OpenID Connect Back-Channel Logout 1.0] allows Authelia to notify a client that a session ended by making a request
 directly to the client, without involving the browser of the End-User. When a session ends, Authelia attempts to send
 every participating client configured with a [backchannel_logout_uri] its own Logout Token, which includes the `sid`
-claim of the ID Tokens it was issued. The Logout Tokens are queued straight away when the End-User logs out, when they
-change their own password which ends their other sessions, or when an administrator deletes them or changes their
-password, and within a few minutes when the session ends in any other way, see [Session Termination](#session-termination).
+claim of the ID Tokens it was issued. The Logout Tokens are queued straight away when the End-User logs out, when their
+other sessions are ended by changing or resetting their own password or from the settings, or when an administrator
+deletes them or changes their password, and within a few minutes when the session ends in any other way, see
+[Session Termination](#session-termination).
 
 ### Delivery
 
@@ -212,16 +259,19 @@ only configure Front-Channel Logout for a client which doesn't support Back-Chan
 the End-User load a URI of the client, which allows the client to clear its own session cookies. When the End-User signs
 out in their browser, either via the Authelia portal, by switching user, or via the [End Session] endpoint, the sign out
 page loads the [frontchannel_logout_uri] of each participating client in a hidden iframe, and redirects the End-User
-once every iframe has loaded or after 5 seconds, whichever comes first. When [frontchannel_logout_session_required] is
-`true` the `iss` and `sid` query parameters are added to the URI, where the `sid` is the same value as the `sid` claim
-of the ID Tokens issued to that client.
+once every iframe has loaded. When an iframe hasn't loaded after 5 seconds the page tells the End-User which hosts didn't
+respond and that they may still be signed in to them, and redirects the End-User 4 seconds later or once the remaining
+iframes load, whichever comes first. When [frontchannel_logout_session_required] is `true` the `iss` and `sid` query
+parameters are added to the URI, where the `sid` is the same value as the `sid` claim of the ID Tokens issued to that
+client.
 
 Front-Channel Logout only occurs when the End-User signs out in the browser. Sessions which end by expiring, through
 inactivity, or by being revoked have no browser to load the iframes, so their clients are only notified by
 [Back-Channel Logout](#back-channel-logout).
 
 As the notification depends on the browser, Authelia can't determine whether the client received it or ended its
-session. A client which is slow to respond may not be loaded before the End-User is redirected.
+session. The End-User is only told about a client which didn't respond at all. A client which responds but can't end its
+session, for example because the browser blocks its cookies, is indistinguishable from one which did.
 
 ### Redirects
 

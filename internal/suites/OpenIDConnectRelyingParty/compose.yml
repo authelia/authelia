@@ -6,6 +6,7 @@
 services:
   authelia-backend:
     environment:
+      X_AUTHELIA_CONFIG_FILTERS: 'template'
       X_AUTHELIA_DEV_EXTID_OPENID_CONNECT_ALLOW_DUPLICATE_ISSUER: 'true'
     volumes:
       - './OpenIDConnectRelyingParty/configuration.yml:/config/configuration.yml'

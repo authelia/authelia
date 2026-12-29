@@ -1,0 +1,17 @@
+---
+authentication_backend:
+  identity_providers:
+    clients:
+      plex:
+        plex:
+          type: 'plex'
+          name: 'Plex'
+          client_id: 'example_random_client_id'
+          client_secret: 'insecure_secret'
+          response_mode: 'query'
+          authentication_methods_reference:
+            default:
+              - 'pwd'
+            trust: true
+            override: true
+...

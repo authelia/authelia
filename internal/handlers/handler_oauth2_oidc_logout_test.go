@@ -259,7 +259,7 @@ func TestOIDCLogoutEndedSessionID(t *testing.T) {
 	}
 }
 
-func TestLogoutGETShouldDeclineAHintOfAnotherEndUser(t *testing.T) {
+func TestLogoutGETShouldReportAHintOfAnotherEndUser(t *testing.T) {
 	mock := mocks.NewMockAutheliaCtx(t)
 	defer mock.Close()
 
@@ -273,7 +273,7 @@ func TestLogoutGETShouldDeclineAHintOfAnotherEndUser(t *testing.T) {
 
 	LogoutGET(mock.Ctx)
 
-	assert.Equal(t, `{"status":"KO","code":"operation_failed","message":"Operation failed."}`, string(mock.Ctx.Response.Body()))
+	assert.Equal(t, `{"status":"OK","data":{"pending":false,"mismatch":true}}`, string(mock.Ctx.Response.Body()))
 }
 
 func TestLogoutPOSTShouldDiscardAHintOfAnotherEndUser(t *testing.T) {
@@ -290,7 +290,7 @@ func TestLogoutPOSTShouldDiscardAHintOfAnotherEndUser(t *testing.T) {
 
 	mock.StorageMock.EXPECT().EndOAuth2Session(gomock.Any(), issuer, userSession.PublicID, gomock.Any()).Return(nil, nil)
 
-	LogoutPOST(mock.Ctx)
+	testLogoutPOST(mock)
 
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	assert.True(t, strings.HasPrefix(string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), "__Host-Http-authelia_session=;"))
@@ -554,7 +554,118 @@ func TestLogoutPOSTShouldRevokeTheEndedSessions(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, mock.Ctx.Response.StatusCode())
 
-	AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred revoking the refresh tokens of an ended OpenID Connect session during logout: they'll be revoked shortly", "connection refused")
+	AssertLogEntryMessageAndError(t, MustGetLogLastSeq(t, mock.Hook, 1), "Error occurred revoking the refresh tokens of an ended OpenID Connect session during logout: they'll be revoked shortly", "connection refused")
+}
+
+func TestOIDCLogoutOtherSessions(t *testing.T) {
+	const (
+		issuer      = "example.com"
+		issuerOther = "example.org"
+		current     = "current"
+	)
+
+	errStorage := errors.New("connection refused")
+
+	testCases := []struct {
+		name     string
+		records  []model.OAuth2SessionID
+		fail     map[model.OAuth2SessionID]bool
+		expected []model.OAuth2SessionID
+		complete bool
+	}{
+		{
+			name:     "ShouldDoNothingWithoutSessions",
+			complete: true,
+		},
+		{
+			name:     "ShouldKeepTheCurrentSession",
+			records:  []model.OAuth2SessionID{{Issuer: issuer, PublicID: current}, {Issuer: issuer, PublicID: "laptop"}},
+			expected: []model.OAuth2SessionID{{Issuer: issuer, PublicID: "laptop"}},
+			complete: true,
+		},
+		{
+			name:     "ShouldEndTheSessionsOfEveryIssuer",
+			records:  []model.OAuth2SessionID{{Issuer: issuer, PublicID: "laptop"}, {Issuer: issuerOther, PublicID: "phone"}, {Issuer: issuer, PublicID: current}},
+			expected: []model.OAuth2SessionID{{Issuer: issuer, PublicID: "laptop"}, {Issuer: issuerOther, PublicID: "phone"}},
+			complete: true,
+		},
+		{
+			name:     "ShouldEndASessionWithSeveralSubjectsOnce",
+			records:  []model.OAuth2SessionID{{Issuer: issuer, PublicID: "laptop"}, {Issuer: issuer, PublicID: "laptop"}},
+			expected: []model.OAuth2SessionID{{Issuer: issuer, PublicID: "laptop"}},
+			complete: true,
+		},
+		{
+			name:     "ShouldEndTheRemainingSessionsWhenOneCanNotBeEnded",
+			records:  []model.OAuth2SessionID{{Issuer: issuer, PublicID: "laptop"}, {Issuer: issuerOther, PublicID: "phone"}},
+			fail:     map[model.OAuth2SessionID]bool{{Issuer: issuer, PublicID: "laptop"}: true},
+			expected: []model.OAuth2SessionID{{Issuer: issuerOther, PublicID: "phone"}},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+			defer mock.Close()
+
+			setupTestOIDCLogoutProvider(t, mock)
+
+			var actual []model.OAuth2SessionID
+
+			revoked := map[string]int{}
+			attempts := map[model.OAuth2SessionID]int{}
+
+			mock.StorageMock.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), testUsername).Return(tc.records, nil)
+
+			mock.StorageMock.EXPECT().
+				EndOAuth2Session(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
+				AnyTimes().
+				DoAndReturn(func(_ context.Context, issuer, publicID string, _ model.OAuth2SessionLogoutTaskSchedule) ([]model.OAuth2SessionEnded, error) {
+					id := model.OAuth2SessionID{Issuer: issuer, PublicID: publicID}
+
+					attempts[id]++
+
+					if tc.fail[id] {
+						return nil, errStorage
+					}
+
+					actual = append(actual, id)
+
+					return []model.OAuth2SessionEnded{{SessionID: issuer + "/" + publicID}}, nil
+				})
+
+			mock.StorageMock.EXPECT().
+				RevokeOAuth2RefreshTokenSessionsBySessionID(gomock.Any(), gomock.Any()).
+				AnyTimes().
+				DoAndReturn(func(_ context.Context, sid string) error {
+					revoked[sid]++
+
+					return nil
+				})
+
+			mock.StorageMock.EXPECT().
+				LoadOAuth2SessionLogoutTasksBySessionID(gomock.Any(), gomock.Any(), model.OAuth2SessionLogoutTaskKindBackChannel).
+				AnyTimes().
+				Return(nil, nil)
+
+			_, errs := newUserLogout(mock.Ctx).EndSessions(mock.Ctx, testUsername, current)
+
+			assert.Equal(t, tc.complete, len(errs) == 0)
+
+			oidcBackChannelLogoutDeliveries.Wait()
+
+			assert.Equal(t, tc.expected, actual)
+			assert.Len(t, revoked, len(tc.expected))
+
+			for _, id := range tc.expected {
+				assert.Equal(t, 1, revoked[id.Issuer+"/"+id.PublicID])
+			}
+
+			for id := range tc.fail {
+				assert.Equal(t, oidcLogoutEndAttempts, attempts[id])
+			}
+		})
+	}
 }
 
 func setupTestOIDCLogoutProvider(t *testing.T, mock *mocks.MockAutheliaCtx, clients ...schema.IdentityProvidersOpenIDConnectClient) (config *schema.IdentityProvidersOpenIDConnect) {

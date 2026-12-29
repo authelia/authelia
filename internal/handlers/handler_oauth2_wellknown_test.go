@@ -31,6 +31,14 @@ func TestWellKnownOAuthAuthorizationServerGET(t *testing.T) {
 
 		metadata := map[string]any{}
 
+		expected, err := mock.Ctx.Providers.OpenIDConnect.NewOAuth2AuthorizationServerMetadata(mock.Ctx)
+		require.NoError(t, err)
+
+		legacy, err := json.Marshal(expected)
+		require.NoError(t, err)
+
+		assert.Equal(t, string(legacy), string(mock.Ctx.Response.Body()))
+
 		require.NoError(t, json.Unmarshal(mock.Ctx.Response.Body(), &metadata))
 
 		assert.Equal(t, "https://login.example.com:8080", metadata["issuer"])
@@ -209,6 +217,14 @@ func TestWellKnownOpenIDConfigurationGET(t *testing.T) {
 		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
 		metadata := map[string]any{}
+
+		expected, err := mock.Ctx.Providers.OpenIDConnect.NewOpenIDConnectProviderMetadata(mock.Ctx)
+		require.NoError(t, err)
+
+		legacy, err := json.Marshal(expected)
+		require.NoError(t, err)
+
+		assert.Equal(t, string(legacy), string(mock.Ctx.Response.Body()))
 
 		require.NoError(t, json.Unmarshal(mock.Ctx.Response.Body(), &metadata))
 

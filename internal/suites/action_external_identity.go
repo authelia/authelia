@@ -45,18 +45,22 @@ func (rs *RodSession) doAwaitExternalIdentityCallback(ctx context.Context, page 
 
 	redirects := make(chan [2]string, 1)
 
-	var seen atomic.Bool
+	var (
+		seen  atomic.Bool
+		first string
+	)
 
 	wait := listener.EachEvent(func(e *proto.NetworkRequestWillBeSent) (stop bool) {
-		if isURLPath(e.Request.URL, path) {
-			seen.Store(true)
+		// The first request is the one the provider made. Authelia relays it, and only redirects the relayed one.
+		if isURLPath(e.Request.URL, path) && !seen.Swap(true) {
+			first = e.Request.URL
 		}
 
 		if e.RedirectResponse == nil || !isURLPath(e.RedirectResponse.URL, path) {
 			return false
 		}
 
-		redirects <- [2]string{e.RedirectResponse.URL, e.Request.URL}
+		redirects <- [2]string{first, e.Request.URL}
 
 		return true
 	})

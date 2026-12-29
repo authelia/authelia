@@ -7,7 +7,8 @@ package model
 import (
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"image"
 	"net/url"
@@ -54,8 +55,8 @@ type TOTPConfigurationJSON struct {
 	Period     uint       `json:"period"`
 }
 
-// MarshalJSON returns the TOTPConfiguration in a JSON friendly manner.
-func (c TOTPConfiguration) MarshalJSON() (data []byte, err error) {
+// MarshalJSONTo returns the TOTPConfiguration in a JSON friendly manner.
+func (c TOTPConfiguration) MarshalJSONTo(enc *jsontext.Encoder) (err error) {
 	o := TOTPConfigurationJSON{
 		CreatedAt: c.CreatedAt,
 		Issuer:    c.Issuer,
@@ -68,7 +69,7 @@ func (c TOTPConfiguration) MarshalJSON() (data []byte, err error) {
 		o.LastUsedAt = &c.LastUsedAt.Time
 	}
 
-	return json.Marshal(o)
+	return jsonv2.MarshalEncode(enc, o)
 }
 
 // LastUsed provides LastUsedAt as a *[time.Time] instead of [sql.NullTime].

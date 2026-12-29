@@ -5,17 +5,19 @@
 package handlers
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/url"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/valyala/fasthttp"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/oidc"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/templates"
 	"github.com/authelia/authelia/v4/internal/utils"
@@ -238,17 +240,50 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
+	complete := handleResetPasswordLogout(ctx, username, userSession.PublicID)
+
+	handleResetPasswordNotify(ctx, username)
+
+	if !complete {
+		ctx.SetStatusCode(fasthttp.StatusMultiStatus)
+		ctx.SetJSONWarning(messageIncompletePasswordResetLogout)
+
+		return
+	}
+
+	ctx.ReplyOK()
+}
+
+func handleResetPasswordLogout(ctx *middlewares.AutheliaCtx, username, publicID string) (complete bool) {
+	has, err := middlewares.HasSecondFactorMethod(ctx, username)
+
+	scope := oidc.NewLogoutScope(oidc.LogoutEventPasswordReset, oidc.LogoutFacts{SecondFactor: has})
+
+	switch {
+	case err != nil:
+		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred determining if the user has a second factor method after the password reset, their other sessions were not ended")
+
+		return false
+	case !scope.Sessions:
+		// ASVS v5.0.0-7.4.3: the user is offered to end them after they sign in, as a reset only proves access to a mailbox.
+		ctx.GetLogger().WithFields(map[string]any{"username": username}).Info("The other sessions of the user were not ended after the password reset as the user must perform second factor authentication to end them")
+
+		return false
+	}
+
+	return logoutOtherSessions(ctx, username, publicID, logoutTriggerPasswordReset, scope)
+}
+
+func handleResetPasswordNotify(ctx *middlewares.AutheliaCtx, username string) {
 	userInfo, err := ctx.Providers.UserProvider.GetDetails(username)
 	if err != nil {
 		ctx.GetLogger().WithError(err).WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details")
-		ctx.ReplyOK()
 
 		return
 	}
 
 	if len(userInfo.Emails) == 0 {
 		ctx.GetLogger().WithFields(map[string]any{"username": username}).Error("Error occurred retrieving user details: user has no email address configured")
-		ctx.ReplyOK()
 
 		return
 	}
@@ -272,9 +307,6 @@ func ResetPasswordPOST(ctx *middlewares.AutheliaCtx) {
 
 	if err = ctx.Providers.Notifier.Send(ctx, addresses[0], "Password changed successfully", ctx.Providers.Templates.GetEventEmailTemplate(), data); err != nil {
 		ctx.GetLogger().Error(err)
-		ctx.ReplyOK()
-
-		return
 	}
 }
 

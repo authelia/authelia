@@ -35,15 +35,3 @@ it("renders nothing when the audience is empty", () => {
 
     expect(container).toBeEmptyDOMElement();
 });
-
-it("renders nothing when the audience is null", () => {
-    const { container } = render(<DecisionFormAudience audience={null} />);
-
-    expect(container).toBeEmptyDOMElement();
-});
-
-it("renders nothing when the audience is undefined", () => {
-    const { container } = render(<DecisionFormAudience audience={undefined} />);
-
-    expect(container).toBeEmptyDOMElement();
-});

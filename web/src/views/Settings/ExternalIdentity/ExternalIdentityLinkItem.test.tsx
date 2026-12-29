@@ -17,6 +17,7 @@ const problem =
 const link = {
     created_at: "2026-09-01T00:00:00Z",
     id: 7,
+    invalid: false,
     issuer: "https://accounts.google.com",
     provider: "google",
     provider_name: "Google",

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/mail"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -513,22 +514,22 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 		{
 			Name: "ShouldErrorOnInvalidPassword",
 			data: `{"password": 123}`,
-			err:  "invalid password: json: cannot unmarshal number into Go value of type string",
+			err:  "invalid password: json: cannot unmarshal JSON number into Go string",
 		},
 		{
 			Name: "ShouldErrorOnInvalidProfileType",
 			data: `{"profile": 123}`,
-			err:  "invalid profile: json: cannot unmarshal number into Go value of type string",
+			err:  "invalid profile: json: cannot unmarshal JSON number into Go string",
 		},
 		{
 			Name: "ShouldErrorOnInvalidPictureType",
 			data: `{"picture": 123}`,
-			err:  "invalid picture: json: cannot unmarshal number into Go value of type string",
+			err:  "invalid picture: json: cannot unmarshal JSON number into Go string",
 		},
 		{
 			Name: "ShouldErrorOnInvalidWebsiteType",
 			data: `{"website": 123}`,
-			err:  "invalid website: json: cannot unmarshal number into Go value of type string",
+			err:  "invalid website: json: cannot unmarshal JSON number into Go string",
 		},
 		{
 			Name: "ShouldErrorOnNonHTTPProfileURL",
@@ -548,7 +549,7 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 		{
 			Name: "ShouldErrorOnInvalidLocaleType",
 			data: `{"locale": 123}`,
-			err:  "invalid locale: json: cannot unmarshal number into Go value of type string",
+			err:  "invalid locale: json: cannot unmarshal JSON number into Go string",
 		},
 		{
 			Name: "ShouldErrorOnInvalidLocaleValue",
@@ -558,7 +559,7 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 		{
 			Name: "ShouldErrorOnInvalidMailType",
 			data: `{"mail": 123}`,
-			err:  "mail must be a string or array of strings: json: cannot unmarshal number into Go value of type []string",
+			err:  "mail must be a string or array of strings: json: cannot unmarshal JSON number into Go []string",
 		},
 		{
 			Name: "ShouldUnmarshalMailStringWithoutUserDetails",
@@ -575,12 +576,24 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 		{
 			Name: "ShouldErrorOnInvalidRemainingFieldType",
 			data: `{"username": 123}`,
-			err:  "json: cannot unmarshal number into Go struct field Alias.username of type string",
+			err:  "json: cannot unmarshal number into Go struct field UserDetailsExtended.username of type string",
 		},
 		{
 			Name: "ShouldErrorOnMalformedJSON",
 			data: `{`,
 			err:  "unexpected end of JSON input",
+		},
+		{
+			Name: "ShouldErrorOnDuplicateNames",
+			data: `{"username": "john", "username": "mallory"}`,
+			err:  "duplicate object member name",
+		},
+		{
+			Name: "ShouldNotMatchNamesWithDifferentCase",
+			data: `{"username": "john", "PROFILE": {"Scheme": "javascript", "Opaque": "alert(1)"}, "Given_Name": "John"}`,
+			expected: func(t *testing.T) *UserDetailsExtended {
+				return &UserDetailsExtended{UserDetails: &UserDetails{Username: "john"}}
+			},
 		},
 	}
 
@@ -591,7 +604,9 @@ func TestUserDetailsExtendedUnmarshalJSON(t *testing.T) {
 			err := json.Unmarshal([]byte(tc.data), actual)
 
 			if tc.err != "" {
-				assert.EqualError(t, err, tc.err)
+				require.Error(t, err)
+
+				assert.Equal(t, tc.err, strings.Replace(err.Error(), "unable to unmarshal", "cannot unmarshal", 1))
 
 				return
 			}

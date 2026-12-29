@@ -6,64 +6,60 @@ package identity
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/hashicorp/go-retryablehttp"
-	"golang.org/x/oauth2"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
-	"github.com/authelia/authelia/v4/internal/random"
 )
 
 // GitHubProvider is an external identity provider which is GitHub. GitHub is an OAuth 2.0 provider rather than an
 // OpenID Connect 1.0 Provider, so there is no ID Token to validate: the identity is the GitHub user the access token,
 // obtained directly from the token endpoint over TLS, belongs to as returned by the authenticated user endpoint.
 type GitHubProvider struct {
-	id                      string
-	name                    string
-	logoURI                 string
-	clientID                string
-	clientSecret            string
-	tokenEndpointAuthMethod string
-	scopes                  []string
-	sharedRedirectURI       bool
-	amr                     authenticationMethodsReferencePolicy
+	id                string
+	name              string
+	logoURI           string
+	scopes            []string
+	sharedRedirectURI bool
+	amr               authenticationMethodsReferencePolicy
 
-	authorizationEndpoint string
-	tokenEndpoint         string
 	userEndpoint          string
 	emailsEndpoint        string
 	organizationsEndpoint string
 	teamsEndpoint         string
 
+	rp     *relyingParty
 	client *retryablehttp.Client
 }
 
-func newGitHubProvider(config *schema.AuthenticationBackendExternalIdentityProvider, client *retryablehttp.Client) *GitHubProvider {
-	return &GitHubProvider{
-		id:                      config.ID,
-		name:                    config.Name,
-		logoURI:                 config.LogoURI,
-		clientID:                config.ClientID,
-		clientSecret:            config.ClientSecret,
-		tokenEndpointAuthMethod: config.TokenEndpointAuthMethod,
-		scopes:                  config.Scopes,
-		sharedRedirectURI:       config.SharedRedirectURI,
-		amr:                     newAssertionlessAuthenticationMethodsReferencePolicy(config.AuthenticationMethodsReference),
-		authorizationEndpoint:   githubAuthorizationEndpoint,
-		tokenEndpoint:           githubTokenEndpoint,
-		userEndpoint:            githubUserEndpoint,
-		emailsEndpoint:          githubEmailsEndpoint,
-		organizationsEndpoint:   githubOrganizationsEndpoint,
-		teamsEndpoint:           githubTeamsEndpoint,
-		client:                  client,
+func newGitHubProvider(id string, config *schema.AuthenticationBackendIdentityProvidersClientOAuth2, options providerOptions) (provider *GitHubProvider, err error) {
+	provider = &GitHubProvider{
+		id:                    id,
+		name:                  config.Name,
+		logoURI:               config.LogoURI,
+		scopes:                config.Scopes,
+		sharedRedirectURI:     config.SharedRedirectURI,
+		amr:                   newAssertionlessAuthenticationMethodsReferencePolicy(config.AuthenticationMethodsReference.Default),
+		userEndpoint:          githubUserEndpoint,
+		emailsEndpoint:        githubEmailsEndpoint,
+		organizationsEndpoint: githubOrganizationsEndpoint,
+		teamsEndpoint:         githubTeamsEndpoint,
+		client:                newProviderClient(options.caCertPool),
 	}
+
+	if provider.rp, err = newOAuth2RelyingParty(id, config, githubIssuer, githubAuthorizationEndpoint, githubTokenEndpoint, options); err != nil {
+		return nil, err
+	}
+
+	return provider, nil
 }
 
 // ID implements Provider.
@@ -101,12 +97,6 @@ func (p *GitHubProvider) SharedRedirectURI() bool {
 	return p.sharedRedirectURI
 }
 
-// AuthorizationResponseIssuerRequired implements Provider. GitHub sends the 'iss' parameter, which is validated when it
-// is present, but it is not required as GitHub does not advertise it in any metadata.
-func (p *GitHubProvider) AuthorizationResponseIssuerRequired(_ context.Context) (required bool, err error) {
-	return false, nil
-}
-
 // AuthenticationMethodsReference implements Provider. GitHub asserts nothing about how the user authenticated, so the
 // configured default values, or the values of a password sign in, are always adopted.
 func (p *GitHubProvider) AuthenticationMethodsReference(asserted []string) []string {
@@ -114,25 +104,27 @@ func (p *GitHubProvider) AuthenticationMethodsReference(asserted []string) []str
 }
 
 // AuthorizationRequest implements Provider.
-func (p *GitHubProvider) AuthorizationRequest(_ context.Context, rand random.Provider, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error) {
-	return newAuthorizationRequest(rand, p.oauth2Config(options.RedirectURI), false)
+func (p *GitHubProvider) AuthorizationRequest(ctx context.Context, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error) {
+	return p.rp.authorize(ctx, options.RedirectURI)
+}
+
+// IsResponseTo implements Provider.
+func (p *GitHubProvider) IsResponseTo(handle []byte, parameters url.Values) bool {
+	return p.rp.isResponseTo(handle, parameters)
 }
 
 // Complete implements Provider.
 func (p *GitHubProvider) Complete(ctx context.Context, request CompletionRequest) (claims *IdentityClaims, err error) {
-	var token *oauth2.Token
-
-	if token, err = exchangeCode(ctx, p.client, p.oauth2Config(request.RedirectURI), request.Code, request.CodeVerifier); err != nil {
+	result, _, err := p.rp.complete(ctx, request)
+	if err != nil {
 		return nil, err
 	}
 
-	if token.AccessToken == "" {
-		return nil, fmt.Errorf("error requesting the github user: %w", ErrUserInfoAccessTokenMissing)
-	}
+	accessToken := result.Token.AccessToken
 
 	user := &githubUser{}
 
-	if err = p.get(ctx, p.userEndpoint, token.AccessToken, user); err != nil {
+	if err = p.get(ctx, p.userEndpoint, accessToken, user); err != nil {
 		return nil, fmt.Errorf("error requesting the github user: %w", err)
 	}
 
@@ -140,8 +132,8 @@ func (p *GitHubProvider) Complete(ctx context.Context, request CompletionRequest
 		return nil, fmt.Errorf("error requesting the github user: %w: the 'id' is required but it is absent", ErrGitHubResponseInvalid)
 	}
 
-	if containsString(p.scopes, githubScopeReadOrg) {
-		if err = p.memberships(ctx, token.AccessToken, user.raw); err != nil {
+	if slices.Contains(p.scopes, githubScopeReadOrg) {
+		if err = p.memberships(ctx, accessToken, user.raw); err != nil {
 			return nil, err
 		}
 	}
@@ -154,7 +146,7 @@ func (p *GitHubProvider) Complete(ctx context.Context, request CompletionRequest
 	if p.emailsScoped() {
 		var emails []any
 
-		if emails, primary, err = p.emails(ctx, token.AccessToken); err != nil {
+		if emails, primary, err = p.emails(ctx, accessToken); err != nil {
 			return nil, fmt.Errorf("error requesting the github emails: %w", err)
 		}
 
@@ -223,7 +215,7 @@ func (p *GitHubProvider) list(ctx context.Context, endpoint, accessToken string)
 }
 
 func (p *GitHubProvider) emailsScoped() bool {
-	return containsString(p.scopes, githubScopeUserEmail) || containsString(p.scopes, githubScopeUser)
+	return slices.Contains(p.scopes, githubScopeUserEmail) || slices.Contains(p.scopes, githubScopeUser)
 }
 
 func (p *GitHubProvider) emails(ctx context.Context, accessToken string) (emails []any, primary string, err error) {
@@ -291,8 +283,4 @@ func (p *GitHubProvider) get(ctx context.Context, endpoint, accessToken string, 
 	}
 
 	return nil
-}
-
-func (p *GitHubProvider) oauth2Config(redirectURI string) (cfg *oauth2.Config) {
-	return newOAuth2Config(p.clientID, p.clientSecret, p.tokenEndpointAuthMethod, p.scopes, p.authorizationEndpoint, p.tokenEndpoint, redirectURI)
 }

@@ -242,6 +242,21 @@ func replyAdminElevatedForbidden(ctx *AutheliaCtx, response AdminElevatedForbidd
 
 // RequireElevated requires various elevation criteria.
 func RequireElevated(next RequestHandler) RequestHandler {
+	return requireElevated(next, IsElevationSecondFactorRequired)
+}
+
+// RequireElevatedSecondFactor is RequireElevated which always requires second factor authentication from a user who has a
+// second factor method, regardless of the configuration.
+//
+// It's for the endpoints which end the other sessions of the user. An elevated session may only prove access to the
+// mailbox of the user, which is also all a password reset proves, so somebody with nothing else could sign them out.
+//
+// ASVS v5.0.0-7.5.2: ending every session needs a further factor from a user who has a second one.
+func RequireElevatedSecondFactor(next RequestHandler) RequestHandler {
+	return requireElevated(next, HasSecondFactorMethod)
+}
+
+func requireElevated(next RequestHandler, required func(ctx *AutheliaCtx, username string) (required bool, err error)) RequestHandler {
 	return func(ctx *AutheliaCtx) {
 		var (
 			userSession session.UserSession
@@ -267,7 +282,7 @@ func RequireElevated(next RequestHandler) RequestHandler {
 			return
 		}
 
-		if !handleRequireElevatedShouldDoNext(ctx, &userSession) {
+		if !handleRequireElevatedShouldDoNext(ctx, &userSession, required) {
 			return
 		}
 
@@ -275,15 +290,15 @@ func RequireElevated(next RequestHandler) RequestHandler {
 	}
 }
 
-// RequireElevatedOrPasswordChangeRequired is RequireElevated which additionally admits a session held at sign in
+// RequireElevatedOrPasswordChangeRequired is RequireElevatedSecondFactor which additionally admits a session held at sign in
 // pending a required password change.
 //
-// Such a session deliberately holds no authentication level, so RequireElevated alone would refuse it and the user
+// Such a session deliberately holds no authentication level, so RequireElevatedSecondFactor alone would refuse it and the user
 // would have no way to perform the change they are being held for. It is applied to the password change endpoint
 // only: it must never guard the credential registration endpoints, where a held session would let somebody with an
 // administrator issued password enroll or remove a second factor without ever completing authentication.
 func RequireElevatedOrPasswordChangeRequired(next RequestHandler) RequestHandler {
-	elevated := RequireElevated(next)
+	elevated := RequireElevatedSecondFactor(next)
 
 	return func(ctx *AutheliaCtx) {
 		userSession, err := ctx.GetSession()
@@ -297,7 +312,44 @@ func RequireElevatedOrPasswordChangeRequired(next RequestHandler) RequestHandler
 	}
 }
 
-func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.UserSession) (doNext bool) {
+// IsElevationSecondFactorRequired returns true when the user must perform second factor authentication before an elevated
+// session can be used, which is when the configuration requires it and the user has a second factor method. It returns
+// an error when it can't be determined if the user has one, which must be handled as if it's required.
+func IsElevationSecondFactorRequired(ctx *AutheliaCtx, username string) (required bool, err error) {
+	if !ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor {
+		return false, nil
+	}
+
+	info, err := ctx.Providers.StorageProvider.LoadUserInfo(ctx, username)
+	if err != nil {
+		return true, err
+	}
+
+	return info.HasTOTP || info.HasWebAuthn || info.HasDuo, nil
+}
+
+// HasSecondFactorMethod returns true when the user has a second factor method which isn't disabled by the configuration. It
+// returns an error when it can't be determined, which must be handled as if they have one.
+//
+// A WebAuthn credential counts on every domain, including one WebAuthn isn't available on, otherwise the domain could be
+// chosen to avoid it.
+func HasSecondFactorMethod(ctx *AutheliaCtx, username string) (has bool, err error) {
+	info, err := ctx.Providers.StorageProvider.LoadUserInfo(ctx, username)
+	if err != nil {
+		return true, err
+	}
+
+	return HasSecondFactorMethodInfo(ctx, info), nil
+}
+
+// HasSecondFactorMethodInfo is HasSecondFactorMethod for a user whose information was already loaded.
+func HasSecondFactorMethodInfo(ctx *AutheliaCtx, info model.UserInfo) (has bool) {
+	return (info.HasTOTP && !ctx.Configuration.TOTP.Disable) ||
+		(info.HasWebAuthn && !ctx.Configuration.WebAuthn.Disable) ||
+		(info.HasDuo && !ctx.Configuration.DuoAPI.Disable)
+}
+
+func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.UserSession, check func(ctx *AutheliaCtx, username string) (required bool, err error)) (doNext bool) {
 	var err error
 
 	level := userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA)
@@ -308,10 +360,10 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 		return true
 	}
 
-	if ctx.Configuration.IdentityValidation.ElevatedSession.RequireSecondFactor && level < authentication.TwoFactor {
-		var info model.UserInfo
+	if level < authentication.TwoFactor {
+		var required bool
 
-		if info, err = ctx.Providers.StorageProvider.LoadUserInfo(ctx, userSession.Username); err != nil {
+		if required, err = check(ctx, userSession.Username); err != nil {
 			ctx.Logger.WithError(err).Error("Error occurred attempting to lookup user information during a elevation check.")
 
 			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {
@@ -321,7 +373,7 @@ func handleRequireElevatedShouldDoNext(ctx *AutheliaCtx, userSession *session.Us
 			return
 		}
 
-		if info.HasTOTP || info.HasWebAuthn || info.HasDuo {
+		if required {
 			ctx.Logger.WithFields(map[string]any{"user": userSession.Username}).Info("The user session elevation was not checked as the user must have also performed second factor authentication.")
 
 			if err = ctx.ReplyJSON(OKResponse{Status: "KO", Data: ElevatedForbiddenResponse{SecondFactor: true}}, fasthttp.StatusForbidden); err != nil {

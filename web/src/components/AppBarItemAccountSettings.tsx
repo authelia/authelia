@@ -21,6 +21,7 @@ import { useSignOut } from "@hooks/SignOut";
 import { UserInfo } from "@models/UserInfo";
 
 export interface Props {
+    hideSettings?: boolean;
     userInfo?: UserInfo;
 }
 
@@ -70,11 +71,15 @@ const AppBarItemAccountSettings = function (props: Props) {
                     </Tooltip>
                 </TooltipProvider>
                 <DropdownMenuContent align="end" sideOffset={8}>
-                    <DropdownMenuItem id="account-menu-settings" onClick={handleSettingsClick}>
-                        <Settings className="size-4" />
-                        {translate("Settings")}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
+                    {props.hideSettings ? null : (
+                        <>
+                            <DropdownMenuItem id="account-menu-settings" onClick={handleSettingsClick}>
+                                <Settings className="size-4" />
+                                {translate("Settings")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                        </>
+                    )}
                     {flowPresent ? (
                         <DropdownMenuItem id="account-menu-switch-user" onClick={handleSwitchUserClick}>
                             <LogOut className="size-4" />

@@ -628,9 +628,9 @@ func TestHandlerMainExternalIdentityLinkRoutes(t *testing.T) {
 			},
 		},
 		AuthenticationBackend: schema.AuthenticationBackend{
-			ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{
-				Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-					{ID: "example", Name: "Example", Issuer: "https://op.example.com"},
+			IdentityProviders: &schema.AuthenticationBackendIdentityProviders{
+				Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+					"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Example", Issuer: "https://op.example.com"}},
 				},
 			},
 		},
@@ -1229,6 +1229,7 @@ func testAdminRoutesUsers() []string {
 		"PATCH /api/admin/users/{username}",
 		"DELETE /api/admin/users/{username}",
 		"POST /api/admin/users/{username}/password/change",
+		"POST /api/admin/users/{username}/sessions/logout",
 		"POST /api/admin/users/{username}/password/reset",
 	}
 }

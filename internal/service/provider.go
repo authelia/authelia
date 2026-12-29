@@ -63,6 +63,8 @@ func GetProvisioners() []Provisioner {
 		ProvisionSessionCollector,
 		ProvisionSystemdWatchdog,
 		ProvisionOAuth2SessionIDCollector,
+		ProvisionExternalIdentityPreloader,
+		ProvisionOAuth2MissingUserCollector,
 		ProvisionOAuth2SessionLogoutTaskCollector,
 	}
 }

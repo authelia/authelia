@@ -448,17 +448,17 @@ func (s *Store) SetOpenIDConnectNonceUsed(ctx context.Context, clientID, nonce s
 	return s.setRequestReplay(ctx, model.OAuth2RequestReplayTypeOpenIDConnectNonce, clientID, nonce, expiresAt, oauthelia2.ErrOpenIDConnectNonceReused)
 }
 
-// CreateOpenIDConnectSession creates an OpenID Connect 1.0 connect session for a given authorize code.
+// CreateOpenIDConnectSession creates an OpenID Connect 1.0 connect session for the signature of a given authorize code.
 // This is relevant for explicit OpenID Connect 1.0 flow.
 // This implements a portion of openid.OpenIDConnectRequestStorage.
-func (s *Store) CreateOpenIDConnectSession(ctx context.Context, authorizeCode string, request oauthelia2.Requester) (err error) {
-	return s.saveSession(ctx, storage.OAuth2SessionTypeOpenIDConnect, authorizeCode, request)
+func (s *Store) CreateOpenIDConnectSession(ctx context.Context, signature string, request oauthelia2.Requester) (err error) {
+	return s.saveSession(ctx, storage.OAuth2SessionTypeOpenIDConnect, signature, request)
 }
 
 // DeleteOpenIDConnectSession just implements the method required by fosite even though it's unused.
 // This implements a portion of openid.OpenIDConnectRequestStorage.
-func (s *Store) DeleteOpenIDConnectSession(ctx context.Context, authorizeCode string) (err error) {
-	return s.revokeSessionBySignature(ctx, storage.OAuth2SessionTypeOpenIDConnect, authorizeCode)
+func (s *Store) DeleteOpenIDConnectSession(ctx context.Context, signature string) (err error) {
+	return s.revokeSessionBySignature(ctx, storage.OAuth2SessionTypeOpenIDConnect, signature)
 }
 
 // GetOpenIDConnectSession returns error:
@@ -466,8 +466,8 @@ func (s *Store) DeleteOpenIDConnectSession(ctx context.Context, authorizeCode st
 // - ErrNoSessionFound if no session was found, including when the session was deleted or revoked,
 // - or an arbitrary error if an error occurred.
 // This implements a portion of openid.OpenIDConnectRequestStorage.
-func (s *Store) GetOpenIDConnectSession(ctx context.Context, authorizeCode string, request oauthelia2.Requester) (r oauthelia2.Requester, err error) {
-	return s.loadUnconsumedRequesterBySignature(ctx, storage.OAuth2SessionTypeOpenIDConnect, authorizeCode, request.GetSession())
+func (s *Store) GetOpenIDConnectSession(ctx context.Context, signature string, request oauthelia2.Requester) (r oauthelia2.Requester, err error) {
+	return s.loadUnconsumedRequesterBySignature(ctx, storage.OAuth2SessionTypeOpenIDConnect, signature, request.GetSession())
 }
 
 // CreateDeviceCodeSession implements the oauth2.DeviceCodeStorage interface. It returns the

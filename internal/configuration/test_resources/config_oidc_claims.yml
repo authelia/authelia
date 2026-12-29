@@ -288,6 +288,8 @@ identity_providers:
       - client_id: 'abc'
         client_secret: '123'
         consent_mode: 'explicit'
+        scopes:
+          - 'openid'
       - client_id: 'example_client'
         client_secret: ''
         public: true

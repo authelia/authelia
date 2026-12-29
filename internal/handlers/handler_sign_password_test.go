@@ -419,7 +419,7 @@ func (s *HandlerSignPasswordSuite) TestShouldErrorBadRequestBody() {
 	SecondFactorPasswordPOST(nil)(s.mock.Ctx)
 
 	s.mock.Assert401KO(s.T(), messageAuthenticationFailed)
-	s.AssertLastLogMessage("Failed to parse 1FA request body", "unable to parse body: unexpected end of JSON input")
+	s.AssertLastLogMessage("Failed to parse 1FA request body", "unable to parse body: jsontext: unexpected EOF within \"/password\" after offset 12")
 }
 
 func (s *HandlerSignPasswordSuite) TestShouldHandleUserDetailsError() {

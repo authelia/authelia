@@ -5,12 +5,14 @@
 package oidc_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -57,6 +59,8 @@ func TestSessionIDCollector(t *testing.T) {
 		between   func(lookup *testSessionIDLookup)
 		runs      []run
 		lookups   int
+		latest    int
+		unsure    []string
 	}{
 		{
 			name:  "ShouldEndSessionsWhichNoLongerExist",
@@ -81,7 +85,7 @@ func TestSessionIDCollector(t *testing.T) {
 			setup: func(storage *mocks.MockStorage) {
 				expectSessionIDsOldest(storage, 0, 100, r1, r2)
 			},
-			runs: []run{{err: "connection refused"}},
+			runs: []run{{err: "error checking if 2 sessions still exist: connection refused"}},
 		},
 		{
 			name: "ShouldPropagateLoadError",
@@ -102,13 +106,68 @@ func TestSessionIDCollector(t *testing.T) {
 			runs: []run{{ended: 1}},
 		},
 		{
-			name:  "ShouldEndNothingInPageWhenLookupFails",
-			found: map[string][]bool{"pid1": {false}},
+			name:  "ShouldOnlySkipTheSessionWhoseLookupFails",
+			found: map[string][]bool{"pid1": {false}, "pid3": {false}, "pid4": {true}},
 			errs:  map[string]error{"pid2": refused},
 			setup: func(storage *mocks.MockStorage) {
-				expectSessionIDsOldest(storage, 0, 100, r1, r2)
+				expectSessionIDsOldest(storage, 0, 100, r1, r2, r3, r4)
+				expectEnd(storage, r1)
+				expectEnd(storage, r3)
 			},
-			runs: []run{{err: "connection refused"}},
+			runs: []run{{ended: 2, err: "error checking if 1 sessions still exist: connection refused"}},
+		},
+		{
+			name:  "ShouldNotLetASessionWhoseLookupAlwaysFailsBlockOthers",
+			found: map[string][]bool{"pid2": {true, false}},
+			errs:  map[string]error{"pid1": refused},
+			setup: func(storage *mocks.MockStorage) {
+				expectSessionIDsOldest(storage, 0, 100, r1, r2).Times(2)
+				expectEnd(storage, r2)
+			},
+			runs: []run{{err: "error checking if 1 sessions still exist: connection refused"}, {ended: 1, err: "error checking if 1 sessions still exist: connection refused"}},
+		},
+		{
+			name:  "ShouldAbandonPassWhenLookupsKeepFailingAndResumeAfterThem",
+			found: map[string][]bool{"pid4": {false}},
+			errs:  map[string]error{"pid1": refused, "pid2": refused, "pid3": refused},
+			setup: func(storage *mocks.MockStorage) {
+				expectSessionIDsOldest(storage, 0, 100, r1, r2, r3, r4)
+				expectSessionIDsOldest(storage, 3, 100, r4)
+				expectEnd(storage, r4)
+			},
+			runs: []run{{err: "error checking if 3 sessions still exist: connection refused"}, {ended: 1}},
+		},
+		{
+			name:   "ShouldRestartSweepWhenAbandonedAtTheEnd",
+			latest: 3,
+			errs:   map[string]error{"pid1": refused, "pid2": refused, "pid3": refused},
+			setup: func(storage *mocks.MockStorage) {
+				expectSessionIDsOldest(storage, 0, 100, r1, r2, r3).Times(2)
+			},
+			runs: []run{{err: "error checking if 3 sessions still exist: connection refused"}, {err: "error checking if 3 sessions still exist: connection refused"}},
+		},
+		{
+			name:    "ShouldNotEndSessionWhichCanNotBeConfirmed",
+			found:   map[string][]bool{"pid1": {false}, "pid2": {false}},
+			confirm: time.Millisecond,
+			unsure:  []string{"pid1"},
+			setup: func(storage *mocks.MockStorage) {
+				expectSessionIDsOldest(storage, 0, 100, r1, r2)
+				expectEnd(storage, r2)
+			},
+			runs: []run{{ended: 1, err: "error checking if 1 sessions still exist: connection refused"}},
+		},
+		{
+			name:    "ShouldResumeAfterTheSessionsWhichCanNotBeConfirmed",
+			found:   map[string][]bool{"pid1": {false}, "pid2": {false}, "pid3": {false}, "pid4": {false}},
+			confirm: time.Millisecond,
+			unsure:  []string{"pid1", "pid2", "pid3"},
+			setup: func(storage *mocks.MockStorage) {
+				expectSessionIDsOldest(storage, 0, 100, r1, r2, r3, r4)
+				expectSessionIDsOldest(storage, 3, 100, r4)
+				expectEnd(storage, r4)
+			},
+			runs: []run{{err: "error checking if 3 sessions still exist: connection refused"}, {ended: 1}},
 		},
 		{
 			name:     "ShouldResumeAfterHittingRowCap",
@@ -123,12 +182,12 @@ func TestSessionIDCollector(t *testing.T) {
 			runs: []run{{}, {ended: 1}},
 		},
 		{
-			name:     "ShouldResumeAfterErrorRatherThanRestart",
+			name:     "ShouldEndSkippedSessionOnTheNextSweep",
 			pageSize: 2,
 			found:    map[string][]bool{"pid1": {true}, "pid2": {true}},
 			errs:     map[string]error{"pid3": refused},
 			setup: func(storage *mocks.MockStorage) {
-				expectSessionIDsOldest(storage, 0, 2, r1, r2)
+				expectSessionIDsOldest(storage, 0, 2, r1, r2).Times(2)
 				expectSessionIDsOldest(storage, 2, 2, r3).Times(2)
 				expectEnd(storage, r3)
 			},
@@ -136,7 +195,7 @@ func TestSessionIDCollector(t *testing.T) {
 				delete(lookup.errs, "pid3")
 				lookup.found["pid3"] = []bool{false}
 			},
-			runs: []run{{err: "connection refused"}, {ended: 1}},
+			runs: []run{{err: "error checking if 1 sessions still exist: connection refused"}, {ended: 1}},
 		},
 		{
 			name:     "ShouldFinishSweepAtLatestWhenItStarted",
@@ -227,9 +286,9 @@ func TestSessionIDCollector(t *testing.T) {
 				tc.setup(storage)
 			}
 
-			storage.EXPECT().LoadOAuth2SessionIDLatest(gomock.Any()).Return(1000, nil).AnyTimes()
+			storage.EXPECT().LoadOAuth2SessionIDLatest(gomock.Any()).Return(cmp.Or(tc.latest, 1000), nil).AnyTimes()
 
-			lookup := &testSessionIDLookup{found: map[string][]bool{}, errs: map[string]error{}, calls: map[string]int{}}
+			lookup := &testSessionIDLookup{found: map[string][]bool{}, errs: map[string]error{}, calls: map[string]int{}, unsure: tc.unsure}
 
 			for pid, found := range tc.found {
 				lookup.found[pid] = found
@@ -394,11 +453,17 @@ type testSessionIDLookup struct {
 	found map[string][]bool
 	errs  map[string]error
 	calls map[string]int
+
+	unsure []string
 }
 
 func (m *testSessionIDLookup) GetByPublicID(_ context.Context, _, pid string) (found bool, err error) {
 	if err, ok := m.errs[pid]; ok {
 		return false, err
+	}
+
+	if m.calls[pid] != 0 && slices.Contains(m.unsure, pid) {
+		return false, errors.New("connection refused")
 	}
 
 	sequence := m.found[pid]

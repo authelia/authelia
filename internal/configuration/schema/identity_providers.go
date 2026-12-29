@@ -185,7 +185,7 @@ type IdentityProvidersOpenIDConnectLifespans struct {
 	IdentityProvidersOpenIDConnectLifespanToken `koanf:",squash" yaml:",inline"`
 
 	DeviceCode                 time.Duration `koanf:"device_code" yaml:"device_code,omitempty" toml:"device_code,omitempty" json:"device_code,omitempty" jsonschema:"default=10 minutes,title=Device Code Lifespan" jsonschema_description:"The duration an Device Code is valid for."`
-	RefreshTokenMaximum        time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"default=0 seconds,title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 applies no limit."`
+	RefreshTokenMaximum        time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"default=90 days,title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the default value and a negative value applies no limit."`
 	RefreshTokenGracePeriod    time.Duration `koanf:"refresh_token_grace_period" yaml:"refresh_token_grace_period,omitempty" toml:"refresh_token_grace_period,omitempty" json:"refresh_token_grace_period,omitempty" jsonschema:"default=0 seconds,title=Refresh Token Grace Period" jsonschema_description:"The duration a rotated Refresh Token remains redeemable after it is first redeemed. A value of 0 disables the grace period."`
 	PushedAuthorizationRequest time.Duration `koanf:"pushed_authorization_request" yaml:"pushed_authorization_request,omitempty" toml:"pushed_authorization_request,omitempty" json:"pushed_authorization_request,omitempty" jsonschema:"default=5 minutes,title=Pushed Authorization Request Lifespan" jsonschema_description:"The duration a Pushed Authorization Request is valid for, which includes the time the user takes to sign in."`
 	JWTSecuredAuthorization    time.Duration `koanf:"jwt_secured_authorization" yaml:"jwt_secured_authorization,omitempty" toml:"jwt_secured_authorization,omitempty" json:"jwt_secured_authorization,omitempty" jsonschema:"default=5 minutes,title=JARM" jsonschema_description:"Allows tuning the token lifespan for the JWT Secured Authorization Response Modes (JARM)."`
@@ -198,7 +198,7 @@ type IdentityProvidersOpenIDConnectLifespan struct {
 	IdentityProvidersOpenIDConnectLifespanToken `koanf:",squash" yaml:",inline"`
 
 	DeviceCode              time.Duration `koanf:"device_code" yaml:"device_code,omitempty" toml:"device_code,omitempty" json:"device_code,omitempty" jsonschema:"default=10 minutes,title=Device Code Lifespan" jsonschema_description:"The duration an Device Code is valid for."`
-	RefreshTokenMaximum     time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value."`
+	RefreshTokenMaximum     time.Duration `koanf:"refresh_token_maximum" yaml:"refresh_token_maximum,omitempty" toml:"refresh_token_maximum,omitempty" json:"refresh_token_maximum,omitempty" jsonschema:"title=Refresh Token Maximum Lifespan" jsonschema_description:"The maximum duration after the first Refresh Token of a grant is issued beyond which no Refresh Token of the grant may expire. A value of 0 uses the global value and a negative value applies no limit."`
 	RefreshTokenGracePeriod time.Duration `koanf:"refresh_token_grace_period" yaml:"refresh_token_grace_period,omitempty" toml:"refresh_token_grace_period,omitempty" json:"refresh_token_grace_period,omitempty" jsonschema:"title=Refresh Token Grace Period" jsonschema_description:"The duration a rotated Refresh Token remains redeemable after it is first redeemed. A value of 0 uses the global value and a negative value disables the grace period."`
 
 	Grants IdentityProvidersOpenIDConnectLifespanGrants `koanf:"grants" yaml:"grants,omitempty" toml:"grants,omitempty" json:"grants,omitempty" jsonschema:"title=Grant Types" jsonschema_description:"Allows tuning the token lifespans for individual grant types."`
@@ -558,6 +558,7 @@ var DefaultOpenIDConnectConfiguration = IdentityProvidersOpenIDConnect{
 			RefreshToken:  time.Minute * 90,
 		},
 		DeviceCode:                 time.Minute * 10,
+		RefreshTokenMaximum:        time.Hour * 24 * 90,
 		PushedAuthorizationRequest: time.Minute * 5,
 	},
 	TokenExchange: IdentityProvidersOpenIDConnectTokenExchange{ //nolint:gosec // These are token type identifiers, not credentials.

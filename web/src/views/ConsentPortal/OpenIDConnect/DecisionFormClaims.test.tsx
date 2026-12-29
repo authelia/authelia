@@ -16,7 +16,7 @@ vi.mock("@services/ConsentOpenIDConnect", () => ({
 
 it("renders nothing when no claims or essential claims", () => {
     const { container } = render(
-        <DecisionFormClaims claims={null} checked={[]} essential_claims={null} onChangeChecked={vi.fn()} />,
+        <DecisionFormClaims claims={[]} checked={[]} essential_claims={[]} onChangeChecked={vi.fn()} />,
     );
 
     expect(container).toBeEmptyDOMElement();
@@ -31,16 +31,14 @@ it("renders nothing when both claim lists are empty", () => {
 });
 
 it("renders the section heading", () => {
-    render(
-        <DecisionFormClaims claims={["name"]} checked={["name"]} essential_claims={null} onChangeChecked={vi.fn()} />,
-    );
+    render(<DecisionFormClaims claims={["name"]} checked={["name"]} essential_claims={[]} onChangeChecked={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "Information Shared" })).toBeInTheDocument();
 });
 
 it("renders essential claims as disabled checkboxes", () => {
     render(
-        <DecisionFormClaims claims={null} checked={[]} essential_claims={["sub", "email"]} onChangeChecked={vi.fn()} />,
+        <DecisionFormClaims claims={[]} checked={[]} essential_claims={["sub", "email"]} onChangeChecked={vi.fn()} />,
     );
 
     const checkboxes = screen.getAllByRole("checkbox");
@@ -81,7 +79,7 @@ it("renders optional claims as checkable checkboxes", () => {
         <DecisionFormClaims
             claims={["name", "picture"]}
             checked={["name", "picture"]}
-            essential_claims={null}
+            essential_claims={[]}
             onChangeChecked={vi.fn()}
         />,
     );
@@ -99,7 +97,7 @@ it("calls onChangeChecked when unchecking a claim", () => {
         <DecisionFormClaims
             claims={["name", "picture"]}
             checked={["name", "picture"]}
-            essential_claims={null}
+            essential_claims={[]}
             onChangeChecked={onChange}
         />,
     );
@@ -115,7 +113,7 @@ it("calls onChangeChecked when rechecking a claim", () => {
         <DecisionFormClaims
             claims={["name", "picture"]}
             checked={["picture"]}
-            essential_claims={null}
+            essential_claims={[]}
             onChangeChecked={onChange}
         />,
     );
@@ -129,7 +127,7 @@ it("lists every available claim even when some are deselected", () => {
         <DecisionFormClaims
             claims={["name", "picture"]}
             checked={["picture"]}
-            essential_claims={null}
+            essential_claims={[]}
             onChangeChecked={vi.fn()}
         />,
     );
@@ -160,14 +158,14 @@ it("renders both essential and optional claims together", () => {
 
 it("shows the raw claim alongside its description", () => {
     render(
-        <DecisionFormClaims claims={["email"]} checked={["email"]} essential_claims={null} onChangeChecked={vi.fn()} />,
+        <DecisionFormClaims claims={["email"]} checked={["email"]} essential_claims={[]} onChangeChecked={vi.fn()} />,
     );
 
     expect(screen.getByText("email")).toBeInTheDocument();
 });
 
 it("shows the raw claim alongside the required marker for essential claims", () => {
-    render(<DecisionFormClaims claims={null} checked={[]} essential_claims={["sub"]} onChangeChecked={vi.fn()} />);
+    render(<DecisionFormClaims claims={[]} checked={[]} essential_claims={["sub"]} onChangeChecked={vi.fn()} />);
 
     expect(screen.getByText("sub")).toBeInTheDocument();
     expect(screen.getByText("Required")).toBeInTheDocument();

@@ -16,6 +16,7 @@ import (
 	"go.uber.org/mock/gomock"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
@@ -163,6 +164,58 @@ func TestSessionIDLookup_GetByPublicID(t *testing.T) {
 		assert.ErrorIs(t, err, expected)
 		assert.False(t, found)
 	})
+}
+
+func TestProvisionOAuth2MissingUserCollector(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	config := &schema.IdentityProvidersOpenIDConnect{}
+	interval := schema.NewRefreshIntervalDuration(time.Minute)
+
+	complete := middlewares.Providers{
+		StorageProvider: mocks.NewMockStorage(ctrl),
+		UserProvider:    mocks.NewMockUserProvider(ctrl),
+		Session:         session.DefaultProvider{},
+	}
+
+	testCases := []struct {
+		name     string
+		oidc     *schema.IdentityProvidersOpenIDConnect
+		interval schema.RefreshIntervalDuration
+		modify   func(providers *middlewares.Providers)
+		expected bool
+	}{
+		{"ShouldProvision", config, interval, nil, true},
+		{"ShouldProvisionWhenAlwaysRefreshed", config, schema.NewRefreshIntervalDurationAlways(), nil, true},
+		{"ShouldNotProvisionWhenNeverRefreshed", config, schema.NewRefreshIntervalDurationNever(), nil, false},
+		{"ShouldNotProvisionWithoutOpenIDConnect", nil, interval, nil, false},
+		{"ShouldNotProvisionWithoutStorage", config, interval, func(providers *middlewares.Providers) { providers.StorageProvider = nil }, false},
+		{"ShouldNotProvisionWithoutUsers", config, interval, func(providers *middlewares.Providers) { providers.UserProvider = nil }, false},
+		{"ShouldNotProvisionWithoutSessions", config, interval, func(providers *middlewares.Providers) { providers.Session = nil }, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := newMockServiceCtx()
+			ctx.config.IdentityProviders.OIDC = tc.oidc
+			ctx.config.AuthenticationBackend.RefreshInterval = tc.interval
+			ctx.providers = complete
+
+			if tc.modify != nil {
+				tc.modify(&ctx.providers)
+			}
+
+			service, err := ProvisionOAuth2MissingUserCollector(ctx)
+			require.NoError(t, err)
+
+			if tc.expected {
+				require.NotNil(t, service)
+				assert.Equal(t, "oauth2_missing_user", service.ServiceName())
+			} else {
+				assert.Nil(t, service)
+			}
+		})
+	}
 }
 
 type testSessionRepository struct {

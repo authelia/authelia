@@ -27,6 +27,10 @@ export function getLogoOverride() {
     return getEmbeddedVariable("logooverride") === "true";
 }
 
+export function getLogoutConfirm() {
+    return getEmbeddedVariable("logoutconfirm") === "true";
+}
+
 export function getRememberMe() {
     return getEmbeddedVariable("rememberme") === "true";
 }

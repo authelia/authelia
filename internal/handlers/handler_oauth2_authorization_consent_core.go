@@ -50,7 +50,7 @@ func handleOAuth2AuthorizationConsent(ctx *middlewares.AutheliaCtx, issuer *url.
 
 		handler = handleOAuth2AuthorizationConsentNotAuthenticated
 	case authorization.IsAuthLevelSufficient(userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA), level):
-		if none && oidc.RequesterRequiresLogin(requester, requester.GetRequestedAt(), userSession.LastAuthenticatedTime(), ctx.GetClock().Now()) {
+		if none && oidc.RequesterRequiresLogin(requester, requester.GetRequestedAt(), userSession.LastVerifiedAuthenticatedTime(), ctx.GetClock().Now()) {
 			return nil, handleOAuth2AuthorizationConsentPromptNone(ctx, client, policy, rw, requester, oauthelia2.ErrLoginRequired, "the user is required to authenticate again")
 		}
 
@@ -163,10 +163,14 @@ func handleOAuth2AuthorizationConsentNotAuthenticated(ctx *middlewares.AutheliaC
 	}
 
 	if consent == nil {
+		if handleOAuth2AuthorizationRateLimit(ctx, client, rw, requester) {
+			return nil, true
+		}
+
 		if consent, err = handleOAuth2NewConsentSession(ctx, uuid.UUID{}, requester, ctx.Providers.OpenIDConnect.GetPushedAuthorizeRequestURIPrefix(ctx)); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), client.GetID(), client.GetConsentPolicy(), "generating", err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotGenerate)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, handleOAuth2ConsentGenerateError(err))
 
 			return nil, true
 		}
@@ -189,6 +193,23 @@ func handleOAuth2AuthorizationConsentNotAuthenticated(ctx *middlewares.AutheliaC
 	return nil, true
 }
 
+// handleOAuth2AuthorizationRateLimit enforces the rate limit of the consent sessions an unauthenticated user agent can
+// store. It's enforced immediately before one is stored, rather than before the request is processed, so neither an
+// authenticated user nor a user returning to a flow which is already stored is refused due to the limit.
+func handleOAuth2AuthorizationRateLimit(ctx *middlewares.AutheliaCtx, client oidc.Client, rw http.ResponseWriter, requester oauthelia2.Requester) (limited bool) {
+	retryAfter := ctx.RateLimitReserve()
+
+	if retryAfter <= 0 {
+		return false
+	}
+
+	ctx.GetLogger().Errorf("Authorization Request with id '%s' on client with id '%s' could not be processed: the rate limit for unauthenticated requests was exceeded", requester.GetID(), client.GetID())
+
+	middlewares.WriteRateLimitOpenIDConnect(rw, retryAfter)
+
+	return true
+}
+
 func handleOAuth2AuthorizationConsentGenerate(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client,
 	userSession session.UserSession, details *authentication.UserDetailsExtended, subject uuid.UUID,
 	rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester) (consent *model.OAuth2ConsentSession, handled bool) {
@@ -208,7 +229,7 @@ func handleOAuth2AuthorizationConsentGenerate(ctx *middlewares.AutheliaCtx, issu
 		if consent, err = handleOAuth2NewConsentSession(ctx, subject, requester, ctx.Providers.OpenIDConnect.GetPushedAuthorizeRequestURIPrefix(ctx)); err != nil {
 			ctx.GetLogger().Errorf(logFmtErrConsentGenerateError, requester.GetID(), client.GetID(), client.GetConsentPolicy(), "generating", err)
 
-			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, oidc.ErrConsentCouldNotGenerate)
+			ctx.Providers.OpenIDConnect.WriteDynamicAuthorizeError(ctx, rw, requester, handleOAuth2ConsentGenerateError(err))
 
 			return nil, true
 		}
@@ -222,12 +243,12 @@ func handleOAuth2AuthorizationConsentGenerate(ctx *middlewares.AutheliaCtx, issu
 		}
 	}
 
-	if oidc.RequesterRequiresLogin(requester, consent.RequestedAt, userSession.LastAuthenticatedTime(), ctx.GetClock().Now()) {
+	if oidc.RequesterRequiresLogin(requester, consent.RequestedAt, userSession.LastVerifiedAuthenticatedTime(), ctx.GetClock().Now()) {
 		handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx, issuer, client, userSession, rw, r, requester, consent)
 
 		return nil, true
 	} else {
-		ctx.GetLogger().WithFields(map[string]any{"requested_at": consent.RequestedAt, "authenticated_at": userSession.LastAuthenticatedTime(), "prompt": requester.GetRequestForm().Get("prompt")}).Debugf("Authorization Request with id '%s' on client with id '%s' is not being redirected for reauthentication", requester.GetID(), client.GetID())
+		ctx.GetLogger().WithFields(map[string]any{"requested_at": consent.RequestedAt, "authenticated_at": userSession.LastVerifiedAuthenticatedTime(), "prompt": requester.GetRequestForm().Get("prompt")}).Debugf("Authorization Request with id '%s' on client with id '%s' is not being redirected for reauthentication", requester.GetID(), client.GetID())
 	}
 
 	handleOAuth2AuthorizationConsentRedirect(ctx, issuer, consent, client, userSession, details, rw, r, requester)
@@ -376,7 +397,7 @@ func handleOAuth2PushedAuthorizeConsent(ctx *middlewares.AutheliaCtx, requester 
 }
 
 func handleOAuth2AuthorizationConsentPromptLoginRedirect(ctx *middlewares.AutheliaCtx, issuer *url.URL, client oidc.Client, userSession session.UserSession, rw http.ResponseWriter, r *http.Request, requester oauthelia2.Requester, consent *model.OAuth2ConsentSession) {
-	ctx.GetLogger().WithFields(map[string]any{"requested_at": consent.RequestedAt, "authenticated_at": userSession.LastAuthenticatedTime()}).Debugf("Authorization Request with id '%s' on client with id '%s' is being redirected for reauthentication: prompt type login was requested", requester.GetID(), client.GetID())
+	ctx.GetLogger().WithFields(map[string]any{"requested_at": consent.RequestedAt, "authenticated_at": userSession.LastVerifiedAuthenticatedTime()}).Debugf("Authorization Request with id '%s' on client with id '%s' is being redirected for reauthentication: prompt type login was requested", requester.GetID(), client.GetID())
 
 	handleOAuth2PushedAuthorizeConsent(ctx, requester, r.Form)
 
@@ -446,5 +467,17 @@ func handleOAuth2NewUnboundConsentSession(ctx *middlewares.AutheliaCtx, subject 
 		return nil, err
 	}
 
+	if len(consent.Form) > oauth2RequestFormMaxBytes {
+		return nil, oidc.ErrRequestFormTooLarge
+	}
+
 	return consent, nil
+}
+
+func handleOAuth2ConsentGenerateError(err error) (rfc error) {
+	if errors.Is(err, oidc.ErrRequestFormTooLarge) {
+		return oidc.ErrRequestFormTooLarge
+	}
+
+	return oidc.ErrConsentCouldNotGenerate
 }

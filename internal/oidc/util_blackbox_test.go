@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -1515,6 +1516,31 @@ func TestCSPHostSource(t *testing.T) {
 	}
 }
 
+func TestRequesterMitigatesCodeInjection(t *testing.T) {
+	const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+
+	testCases := []struct {
+		name     string
+		have     oauthelia2.Requester
+		expected bool
+	}{
+		{"ShouldNotWithNeither", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeOpenID, "", ""), false},
+		{"ShouldWithChallenge", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeOpenID, challenge, ""), true},
+		{"ShouldWithChallengeWithoutOpenID", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeProfile, challenge, ""), true},
+		{"ShouldWithNonce", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeOpenID, "", "nonce"), true},
+		{"ShouldNotWithNonceWithoutOpenID", newTestAuthorizeRequest(oidc.ResponseTypeAuthorizationCodeFlow, oidc.ScopeProfile, "", "nonce"), false},
+		{"ShouldNotWithNeitherHybrid", newTestAuthorizeRequest(oidc.ResponseTypeHybridFlowIDToken, oidc.ScopeOpenID, "", ""), false},
+		{"ShouldWithoutCode", newTestAuthorizeRequest(oidc.ResponseTypeImplicitFlowIDToken, oidc.ScopeOpenID, "", ""), true},
+		{"ShouldWithoutAuthorizeRequest", oauthelia2.NewRequest(), true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, oidc.RequesterMitigatesCodeInjection(tc.have))
+		})
+	}
+}
+
 func TestHostEndsInNumber(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -1543,4 +1569,22 @@ func TestHostEndsInNumber(t *testing.T) {
 			assert.Equal(t, tc.expected, oidc.HostEndsInNumber(tc.have))
 		})
 	}
+}
+
+func newTestAuthorizeRequest(responseType, scope, challenge, nonce string) *oauthelia2.AuthorizeRequest {
+	request := oauthelia2.NewAuthorizeRequest()
+
+	request.ResponseTypes = strings.Fields(responseType)
+	request.SetRequestedScopes([]string{scope})
+	request.Form = url.Values{}
+
+	if challenge != "" {
+		request.Form.Set(oidc.FormParameterCodeChallenge, challenge)
+	}
+
+	if nonce != "" {
+		request.Form.Set(oidc.FormParameterNonce, nonce)
+	}
+
+	return request
 }

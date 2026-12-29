@@ -6,54 +6,48 @@ package identity
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 
 	"github.com/hashicorp/go-retryablehttp"
-	"golang.org/x/oauth2"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
-	"github.com/authelia/authelia/v4/internal/random"
 )
 
 // DiscordProvider is an external identity provider which is Discord. Discord is an OAuth 2.0 provider rather than an
 // OpenID Connect 1.0 Provider, so there is no ID Token to validate: the identity is the Discord user the access token,
 // obtained directly from the token endpoint over TLS, belongs to as returned by the current user endpoint.
 type DiscordProvider struct {
-	id                      string
-	name                    string
-	logoURI                 string
-	clientID                string
-	clientSecret            string
-	tokenEndpointAuthMethod string
-	scopes                  []string
-	amr                     authenticationMethodsReferencePolicy
+	id      string
+	name    string
+	logoURI string
+	amr     authenticationMethodsReferencePolicy
 
-	authorizationEndpoint string
-	tokenEndpoint         string
-	userEndpoint          string
+	userEndpoint string
 
+	rp     *relyingParty
 	client *retryablehttp.Client
 }
 
-func newDiscordProvider(config *schema.AuthenticationBackendExternalIdentityProvider, client *retryablehttp.Client) *DiscordProvider {
-	return &DiscordProvider{
-		id:                      config.ID,
-		name:                    config.Name,
-		logoURI:                 config.LogoURI,
-		clientID:                config.ClientID,
-		clientSecret:            config.ClientSecret,
-		tokenEndpointAuthMethod: config.TokenEndpointAuthMethod,
-		scopes:                  config.Scopes,
-		amr:                     newAssertionlessAuthenticationMethodsReferencePolicy(config.AuthenticationMethodsReference),
-		authorizationEndpoint:   discordAuthorizationEndpoint,
-		tokenEndpoint:           discordTokenEndpoint,
-		userEndpoint:            discordUserEndpoint,
-		client:                  client,
+func newDiscordProvider(id string, config *schema.AuthenticationBackendIdentityProvidersClientOAuth2, options providerOptions) (provider *DiscordProvider, err error) {
+	provider = &DiscordProvider{
+		id:           id,
+		name:         config.Name,
+		logoURI:      config.LogoURI,
+		amr:          newAssertionlessAuthenticationMethodsReferencePolicy(config.AuthenticationMethodsReference.Default),
+		userEndpoint: discordUserEndpoint,
+		client:       newProviderClient(options.caCertPool),
 	}
+
+	if provider.rp, err = newOAuth2RelyingParty(id, config, discordIssuer, discordAuthorizationEndpoint, discordTokenEndpoint, options); err != nil {
+		return nil, err
+	}
+
+	return provider, nil
 }
 
 // ID implements Provider.
@@ -86,12 +80,7 @@ func (p *DiscordProvider) ResponseMode() string {
 	return ResponseModeQuery
 }
 
-// AuthorizationResponseIssuerRequired implements Provider. Discord does not send the 'iss' parameter.
-func (p *DiscordProvider) AuthorizationResponseIssuerRequired(_ context.Context) (required bool, err error) {
-	return false, nil
-}
-
-// SharedRedirectURI implements Provider. Discord does not send the 'iss' parameter the shared redirect URI requires.
+// SharedRedirectURI implements Provider. The shared redirect URI is not supported for Discord.
 func (p *DiscordProvider) SharedRedirectURI() bool {
 	return false
 }
@@ -103,21 +92,27 @@ func (p *DiscordProvider) AuthenticationMethodsReference(asserted []string) []st
 }
 
 // AuthorizationRequest implements Provider.
-func (p *DiscordProvider) AuthorizationRequest(_ context.Context, rand random.Provider, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error) {
-	return newAuthorizationRequest(rand, p.oauth2Config(options.RedirectURI), false)
+func (p *DiscordProvider) AuthorizationRequest(ctx context.Context, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error) {
+	return p.rp.authorize(ctx, options.RedirectURI)
+}
+
+// IsResponseTo implements Provider.
+func (p *DiscordProvider) IsResponseTo(handle []byte, parameters url.Values) bool {
+	return p.rp.isResponseTo(handle, parameters)
 }
 
 // Complete implements Provider.
 func (p *DiscordProvider) Complete(ctx context.Context, request CompletionRequest) (claims *IdentityClaims, err error) {
-	var token *oauth2.Token
-
-	if token, err = exchangeCode(ctx, p.client, p.oauth2Config(request.RedirectURI), request.Code, request.CodeVerifier); err != nil {
+	result, _, err := p.rp.complete(ctx, request)
+	if err != nil {
 		return nil, err
 	}
 
+	accessToken := result.Token.AccessToken
+
 	var user *discordUser
 
-	if user, err = p.user(ctx, token.AccessToken); err != nil {
+	if user, err = p.user(ctx, accessToken); err != nil {
 		return nil, err
 	}
 
@@ -141,10 +136,6 @@ func (p *DiscordProvider) Complete(ctx context.Context, request CompletionReques
 }
 
 func (p *DiscordProvider) user(ctx context.Context, accessToken string) (user *discordUser, err error) {
-	if accessToken == "" {
-		return nil, fmt.Errorf("error requesting the discord user: %w", ErrUserInfoAccessTokenMissing)
-	}
-
 	var req *retryablehttp.Request
 
 	if req, err = retryablehttp.NewRequestWithContext(ctx, http.MethodGet, p.userEndpoint, nil); err != nil {
@@ -191,8 +182,4 @@ func (p *DiscordProvider) user(ctx context.Context, accessToken string) (user *d
 	}
 
 	return user, nil
-}
-
-func (p *DiscordProvider) oauth2Config(redirectURI string) (cfg *oauth2.Config) {
-	return newOAuth2Config(p.clientID, p.clientSecret, p.tokenEndpointAuthMethod, p.scopes, p.authorizationEndpoint, p.tokenEndpoint, redirectURI)
 }

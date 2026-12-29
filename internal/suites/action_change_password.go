@@ -10,9 +10,10 @@ import (
 	"github.com/go-rod/rod"
 )
 
-func (rs *RodSession) doChangePassword(t *testing.T, page *rod.Page, oldPassword, newPassword1, newPassword2, notification string) {
+func (rs *RodSession) doChangePassword(t *testing.T, page *rod.Page, username, oldPassword, newPassword1, newPassword2, notification string) {
 	rs.ClickElementLocatedByID(t, page, "change-password-button")
 
+	rs.doMaybeVerifySecondFactor(t, page, username, "#dialog-verify-one-time-code, #old-password")
 	rs.doMaybeVerifyIdentity(t, page, "#old-password")
 
 	rs.TypeElementLocatedByID(t, page, "old-password", oldPassword)

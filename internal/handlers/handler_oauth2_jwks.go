@@ -5,12 +5,11 @@
 package handlers
 
 import (
-	"encoding/json"
-
 	oauthelia2 "authelia.com/provider/oauth2"
 
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/oidc"
+	"github.com/authelia/authelia/v4/internal/utils"
 )
 
 // OAuth2JSONWebKeySetGET returns the JSON Web Key Set. Used in OAuth 2.0 and OpenID Connect 1.0.
@@ -28,7 +27,7 @@ func OAuth2JSONWebKeySetGET(ctx *middlewares.AutheliaCtx) {
 
 	ctx.SetContentTypeApplicationJSON()
 
-	if err = json.NewEncoder(ctx).Encode(ctx.Providers.OpenIDConnect.Issuer.GetPublicJSONWebKeys(ctx)); err != nil {
+	if err = utils.WriteJSON(ctx, ctx.Providers.OpenIDConnect.Issuer.GetPublicJSONWebKeys(ctx)); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred encoding JSON web key set")
 	}
 }

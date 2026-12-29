@@ -19,8 +19,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 )
 
-const unexistingFilePath = "/tmp/unexisting_file"
-
 func TestShouldSetDefaultServerValues(t *testing.T) {
 	validator := schema.NewStructValidator()
 	config := &schema.Configuration{}
@@ -128,6 +126,13 @@ func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 						{Period: schema.DefaultIdentityValidation.ElevatedSession.ElevationLifespan * 6, Requests: 15},
 					},
 				},
+				OpenIDConnectAuthorization: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 10 * time.Second, Requests: 60},
+						{Period: 1 * time.Minute, Requests: 200},
+					},
+				},
 				OpenIDConnectToken: schema.ServerEndpointRateLimit{
 					IPv6Mask: 64,
 					Buckets: []schema.ServerEndpointRateLimitBucket{
@@ -202,9 +207,9 @@ func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 				ExternalIdentityCallback: schema.ServerEndpointRateLimit{
 					IPv6Mask: 64,
 					Buckets: []schema.ServerEndpointRateLimitBucket{
-						{Period: 1 * time.Minute, Requests: 10},
-						{Period: 10 * time.Minute, Requests: 30},
-						{Period: time.Hour, Requests: 60},
+						{Period: 1 * time.Minute, Requests: 20},
+						{Period: 10 * time.Minute, Requests: 60},
+						{Period: time.Hour, Requests: 120},
 					},
 				},
 				OpenIDConnectUserCode: schema.ServerEndpointRateLimit{
@@ -334,6 +339,9 @@ func TestValidateRateLimitIPv6Mask(t *testing.T) {
 		}},
 		{"session_elevation_finish", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
 			return &limits.SessionElevationFinish
+		}},
+		{"openid_connect_authorization", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
+			return &limits.OpenIDConnectAuthorization
 		}},
 		{"openid_connect_token", func(limits *schema.ServerEndpointRateLimits) *schema.ServerEndpointRateLimit {
 			return &limits.OpenIDConnectToken
@@ -1230,7 +1238,38 @@ func TestValidateServerAssets(t *testing.T) {
 				return out
 			},
 			errors: []any{
-				regexp.MustCompile(`server: asset_path: error occurred decoding the '[\w#/.\\-]+/locales/en/portal.json' file: invalid character 'o' in literal null \(expecting 'u'\)`),
+				regexp.MustCompile(`server: asset_path: error occurred decoding the '[\w#/.\\-]+/locales/en/portal.json' file: jsontext: invalid character 'o' in literal null \(expecting 'u'\) after offset 1`),
+			},
+		},
+		{
+			name: "ShouldErrorDuplicateKeyJSON",
+			setup: func(t *testing.T, have string) (out string) {
+				out = t.TempDir()
+
+				require.NoError(t, os.Mkdir(filepath.Join(out, "locales"), 0777))
+				require.NoError(t, os.Mkdir(filepath.Join(out, "locales", "en"), 0777))
+				require.NoError(t, os.Mkdir(filepath.Join(out, "locales", "en", "notafile"), 0777))
+
+				f, err := os.Create(filepath.Join(out, "locales", "notadir"))
+				require.NoError(t, err)
+				require.NoError(t, f.Close())
+
+				f, err = os.Create(filepath.Join(out, "locales", "en", "x.notjson"))
+				require.NoError(t, err)
+				require.NoError(t, f.Close())
+
+				f, err = os.Create(filepath.Join(out, "locales", "en", "portal.json"))
+				require.NoError(t, err)
+
+				_, err = f.Write([]byte(`{"Accept": "One", "Accept": "Two"}`))
+				require.NoError(t, err)
+
+				require.NoError(t, f.Close())
+
+				return out
+			},
+			errors: []any{
+				regexp.MustCompile(`server: asset_path: error occurred decoding the '[\w#/.\\-]+/locales/en/portal.json' file: jsontext: duplicate object member name "Accept"`),
 			},
 		},
 	}

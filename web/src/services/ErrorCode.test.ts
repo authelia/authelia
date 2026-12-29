@@ -84,6 +84,7 @@ const newCodeCases = [
     { code: "group_name_invalid", name: "translates group_name_invalid" },
     { code: "group_protected", name: "translates group_protected" },
     { code: "password_change_logout_incomplete", name: "translates password_change_logout_incomplete" },
+    { code: "password_reset_logout_incomplete", name: "translates password_reset_logout_incomplete" },
     { code: "user_attribute_required", name: "translates user_attribute_required" },
     { code: "user_delete_incomplete", name: "translates user_delete_incomplete" },
     { code: "user_display_name_invalid", name: "translates user_display_name_invalid" },
@@ -93,8 +94,10 @@ const newCodeCases = [
     { code: "user_password_change_logout_incomplete", name: "translates user_password_change_logout_incomplete" },
     { code: "user_self_delete_forbidden", name: "translates user_self_delete_forbidden" },
     { code: "user_self_demote_forbidden", name: "translates user_self_demote_forbidden" },
+    { code: "user_self_logout_forbidden", name: "translates user_self_logout_forbidden" },
     { code: "user_self_password_change_forbidden", name: "translates user_self_password_change_forbidden" },
     { code: "user_self_reset_forbidden", name: "translates user_self_reset_forbidden" },
+    { code: "user_sessions_logout_incomplete", name: "translates user_sessions_logout_incomplete" },
     { code: "user_username_invalid", name: "translates user_username_invalid" },
 ];
 

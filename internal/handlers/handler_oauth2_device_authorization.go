@@ -45,6 +45,8 @@ func OAuth2DeviceAuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.Respons
 		return
 	}
 
+	r.Body = http.MaxBytesReader(rw, r.Body, oauth2RequestBodyMaxBytes)
+
 	if requester, err = ctx.Providers.OpenIDConnect.NewRFC862DeviceAuthorizeRequest(ctx, r); err != nil {
 		ctx.GetLogger().
 			WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).
@@ -58,6 +60,14 @@ func OAuth2DeviceAuthorizationPOST(ctx *middlewares.AutheliaCtx, rw http.Respons
 	log := ctx.GetLogger().WithFields(map[string]any{logging.FieldRequestID: requester.GetID(), logging.FieldClientID: requester.GetClient().GetID(), logging.FieldScope: strings.Join(requester.GetRequestedScopes(), " ")})
 
 	log.Debug("Device Authorization Request is processing the Device Authorization Flow")
+
+	if len(requester.GetRequestForm().Encode()) > oauth2RequestFormMaxBytes {
+		log.WithError(oauthelia2.ErrorToDebugRFC6749Error(oidc.ErrRequestFormTooLarge)).Error("Device Authorization Request could not be processed during the Device Authorization Flow")
+
+		ctx.Providers.OpenIDConnect.WriteAccessError(ctx, rw, nil, oidc.ErrRequestFormTooLarge)
+
+		return
+	}
 
 	if response, err = ctx.Providers.OpenIDConnect.NewRFC862DeviceAuthorizeResponse(ctx, requester, oidc.NewSessionWithClientAndRequestedAt(requester.GetClient(), ctx.GetClock().Now())); err != nil {
 		log.WithError(oauthelia2.ErrorToDebugRFC6749Error(err)).Error("Device Authorization Request had an error while trying to create a response during the Device Authorization Flow")

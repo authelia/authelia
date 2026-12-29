@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { UserDetailsExtended } from "@models/UserManagement.js";
+import { CreateUserRequest, UserDetailsExtended } from "@models/UserManagement.js";
 import { withAdminElevation } from "@services/AdminSessionElevation";
 import {
     AdminChangePasswordRestSubPath,
     AdminSendResetPasswordEmailRestSubPath,
+    AdminSignOutRestSubPath,
     AdminUserAttributeMetadataPath,
     AdminUserRestPath,
 } from "@services/Api";
@@ -57,7 +58,7 @@ export async function patchChangeUser(username: string, userData: Partial<UserDe
 }
 
 // postNewUser uses the rest api to create a new user.
-export async function postNewUser(userData: UserDetailsExtended): Promise<WarningResult> {
+export async function postNewUser(userData: CreateUserRequest): Promise<WarningResult> {
     return withAdminElevation(() => PostWithWarning(AdminUserRestPath, userData));
 }
 
@@ -79,6 +80,14 @@ export async function postChangePasswordForUserLogoutEverywhere(username: string
         PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminChangePasswordRestSubPath}`, {
             logout_everywhere: true,
             password,
+        }),
+    );
+}
+
+export async function postSignOutUser(username: string, everywhere: boolean): Promise<WarningResult> {
+    return withAdminElevation(() =>
+        PostWithWarning(`${AdminUserRestPath}/${encodeURIComponent(username)}${AdminSignOutRestSubPath}`, {
+            logout_everywhere: everywhere,
         }),
     );
 }

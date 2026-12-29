@@ -9,8 +9,9 @@ go 1.27.0
 toolchain go1.27.5
 
 require (
-	authelia.com/provider/jose v0.2.1
-	authelia.com/provider/oauth2 v0.4.8
+	authelia.com/client/oauth2 v0.1.0
+	authelia.com/provider/jose v0.4.0
+	authelia.com/provider/oauth2 v0.4.10
 	cel.dev/cel-go v0.33.5
 	github.com/asaskevich/govalidator/v12 v12.0.0
 	github.com/authelia/jsonschema v0.1.7
@@ -21,6 +22,7 @@ require (
 	github.com/go-asn1-ber/asn1-ber v1.5.8
 	github.com/go-crypt/crypt v0.14.15
 	github.com/go-ldap/ldap/v3 v3.4.15
+	github.com/go-resilient/resilient v0.2.0
 	github.com/go-rod/rod v0.116.2
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/go-viper/mapstructure/v2 v2.6.0
@@ -58,7 +60,6 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/crypto v0.62.0
 	golang.org/x/net v0.65.0
-	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.49.0
 	golang.org/x/text v0.45.0
@@ -108,7 +109,7 @@ require (
 	github.com/ysmood/got v0.42.3 // indirect
 	github.com/ysmood/leakless v0.9.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
-	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/exp v0.0.0-20260312153236-7ab1446f8b90 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260311181403-84a4fc48630c // indirect

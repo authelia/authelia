@@ -934,11 +934,21 @@ func mustGetTestOIDCIDJAGRedeemStoredLevel(t *testing.T, mock *mocks.MockAutheli
 
 	object := authorization.NewObject(target, fasthttp.MethodGet)
 
-	username, _, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil, nil)
+	username, subject, _, ccs, level, err := handleVerifyGETAuthorizationBearerIntrospection(mock.Ctx, mock.Ctx.Providers.OpenIDConnect, authn, &object, nil, nil)
 
 	require.NoError(t, err)
+	assert.NoError(t, uuid.Validate(subject))
 	assert.False(t, ccs)
 	assert.Equal(t, testUsername, username)
+
+	mock.UserProviderMock.EXPECT().GetDetailsCached(testUsername).Return(&authentication.UserDetails{Username: testUsername}, nil)
+
+	mock.Ctx.Configuration.IdentityProviders.OIDC.Discovery.BearerAuthorization = true
+
+	details, _, _, _, err := handleVerifyGETAuthorizationBearer(mock.Ctx, authn, &object, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, testUsername, details.Username)
 
 	return level
 }

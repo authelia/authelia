@@ -676,26 +676,8 @@ func (z *ExternalIdentityFlow) DecodeMsg(dc *msgp.Reader) (err error) {
 				err = msgp.WrapError(err, "Provider")
 				return
 			}
-		case "s":
-			z.State, err = dc.ReadString()
-			if err != nil {
-				err = msgp.WrapError(err, "State")
-				return
-			}
-		case "n":
-			z.Nonce, err = dc.ReadString()
-			if err != nil {
-				err = msgp.WrapError(err, "Nonce")
-				return
-			}
-		case "cv":
-			z.CodeVerifier, err = dc.ReadString()
-			if err != nil {
-				err = msgp.WrapError(err, "CodeVerifier")
-				return
-			}
 		case "h":
-			z.Handle, err = dc.ReadString()
+			z.Handle, err = dc.ReadBytes(z.Handle)
 			if err != nil {
 				err = msgp.WrapError(err, "Handle")
 				return
@@ -768,24 +750,24 @@ func (z *ExternalIdentityFlow) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *ExternalIdentityFlow) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(14)
-	var zb0001Mask uint16 /* 14 bits */
+	zb0001Len := uint32(11)
+	var zb0001Mask uint16 /* 11 bits */
 	_ = zb0001Mask
 	if z.FlowID == "" {
 		zb0001Len--
-		zb0001Mask |= 0x400
+		zb0001Mask |= 0x80
 	}
 	if z.Flow == "" {
 		zb0001Len--
-		zb0001Mask |= 0x800
+		zb0001Mask |= 0x100
 	}
 	if z.SubFlow == "" {
 		zb0001Len--
-		zb0001Mask |= 0x1000
+		zb0001Mask |= 0x200
 	}
 	if z.UserCode == "" {
 		zb0001Len--
-		zb0001Mask |= 0x2000
+		zb0001Mask |= 0x400
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -805,42 +787,12 @@ func (z *ExternalIdentityFlow) EncodeMsg(en *msgp.Writer) (err error) {
 			err = msgp.WrapError(err, "Provider")
 			return
 		}
-		// write "s"
-		err = en.Append(0xa1, 0x73)
-		if err != nil {
-			return
-		}
-		err = en.WriteString(z.State)
-		if err != nil {
-			err = msgp.WrapError(err, "State")
-			return
-		}
-		// write "n"
-		err = en.Append(0xa1, 0x6e)
-		if err != nil {
-			return
-		}
-		err = en.WriteString(z.Nonce)
-		if err != nil {
-			err = msgp.WrapError(err, "Nonce")
-			return
-		}
-		// write "cv"
-		err = en.Append(0xa2, 0x63, 0x76)
-		if err != nil {
-			return
-		}
-		err = en.WriteString(z.CodeVerifier)
-		if err != nil {
-			err = msgp.WrapError(err, "CodeVerifier")
-			return
-		}
 		// write "h"
 		err = en.Append(0xa1, 0x68)
 		if err != nil {
 			return
 		}
-		err = en.WriteString(z.Handle)
+		err = en.WriteBytes(z.Handle)
 		if err != nil {
 			err = msgp.WrapError(err, "Handle")
 			return
@@ -895,7 +847,7 @@ func (z *ExternalIdentityFlow) EncodeMsg(en *msgp.Writer) (err error) {
 			err = msgp.WrapError(err, "Expires")
 			return
 		}
-		if (zb0001Mask & 0x400) == 0 { // if not omitted
+		if (zb0001Mask & 0x80) == 0 { // if not omitted
 			// write "fid"
 			err = en.Append(0xa3, 0x66, 0x69, 0x64)
 			if err != nil {
@@ -907,7 +859,7 @@ func (z *ExternalIdentityFlow) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
-		if (zb0001Mask & 0x800) == 0 { // if not omitted
+		if (zb0001Mask & 0x100) == 0 { // if not omitted
 			// write "f"
 			err = en.Append(0xa1, 0x66)
 			if err != nil {
@@ -919,7 +871,7 @@ func (z *ExternalIdentityFlow) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
-		if (zb0001Mask & 0x1000) == 0 { // if not omitted
+		if (zb0001Mask & 0x200) == 0 { // if not omitted
 			// write "sf"
 			err = en.Append(0xa2, 0x73, 0x66)
 			if err != nil {
@@ -931,7 +883,7 @@ func (z *ExternalIdentityFlow) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
-		if (zb0001Mask & 0x2000) == 0 { // if not omitted
+		if (zb0001Mask & 0x400) == 0 { // if not omitted
 			// write "uc"
 			err = en.Append(0xa2, 0x75, 0x63)
 			if err != nil {
@@ -951,24 +903,24 @@ func (z *ExternalIdentityFlow) EncodeMsg(en *msgp.Writer) (err error) {
 func (z *ExternalIdentityFlow) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 	// check for omitted fields
-	zb0001Len := uint32(14)
-	var zb0001Mask uint16 /* 14 bits */
+	zb0001Len := uint32(11)
+	var zb0001Mask uint16 /* 11 bits */
 	_ = zb0001Mask
 	if z.FlowID == "" {
 		zb0001Len--
-		zb0001Mask |= 0x400
+		zb0001Mask |= 0x80
 	}
 	if z.Flow == "" {
 		zb0001Len--
-		zb0001Mask |= 0x800
+		zb0001Mask |= 0x100
 	}
 	if z.SubFlow == "" {
 		zb0001Len--
-		zb0001Mask |= 0x1000
+		zb0001Mask |= 0x200
 	}
 	if z.UserCode == "" {
 		zb0001Len--
-		zb0001Mask |= 0x2000
+		zb0001Mask |= 0x400
 	}
 	// variable map header, size zb0001Len
 	o = append(o, 0x80|uint8(zb0001Len))
@@ -978,18 +930,9 @@ func (z *ExternalIdentityFlow) MarshalMsg(b []byte) (o []byte, err error) {
 		// string "p"
 		o = append(o, 0xa1, 0x70)
 		o = msgp.AppendString(o, z.Provider)
-		// string "s"
-		o = append(o, 0xa1, 0x73)
-		o = msgp.AppendString(o, z.State)
-		// string "n"
-		o = append(o, 0xa1, 0x6e)
-		o = msgp.AppendString(o, z.Nonce)
-		// string "cv"
-		o = append(o, 0xa2, 0x63, 0x76)
-		o = msgp.AppendString(o, z.CodeVerifier)
 		// string "h"
 		o = append(o, 0xa1, 0x68)
-		o = msgp.AppendString(o, z.Handle)
+		o = msgp.AppendBytes(o, z.Handle)
 		// string "l"
 		o = append(o, 0xa1, 0x6c)
 		o = msgp.AppendString(o, z.Language)
@@ -1005,22 +948,22 @@ func (z *ExternalIdentityFlow) MarshalMsg(b []byte) (o []byte, err error) {
 		// string "exp"
 		o = append(o, 0xa3, 0x65, 0x78, 0x70)
 		o = msgp.AppendTime(o, z.Expires)
-		if (zb0001Mask & 0x400) == 0 { // if not omitted
+		if (zb0001Mask & 0x80) == 0 { // if not omitted
 			// string "fid"
 			o = append(o, 0xa3, 0x66, 0x69, 0x64)
 			o = msgp.AppendString(o, z.FlowID)
 		}
-		if (zb0001Mask & 0x800) == 0 { // if not omitted
+		if (zb0001Mask & 0x100) == 0 { // if not omitted
 			// string "f"
 			o = append(o, 0xa1, 0x66)
 			o = msgp.AppendString(o, z.Flow)
 		}
-		if (zb0001Mask & 0x1000) == 0 { // if not omitted
+		if (zb0001Mask & 0x200) == 0 { // if not omitted
 			// string "sf"
 			o = append(o, 0xa2, 0x73, 0x66)
 			o = msgp.AppendString(o, z.SubFlow)
 		}
-		if (zb0001Mask & 0x2000) == 0 { // if not omitted
+		if (zb0001Mask & 0x400) == 0 { // if not omitted
 			// string "uc"
 			o = append(o, 0xa2, 0x75, 0x63)
 			o = msgp.AppendString(o, z.UserCode)
@@ -1053,26 +996,8 @@ func (z *ExternalIdentityFlow) UnmarshalMsg(bts []byte) (o []byte, err error) {
 				err = msgp.WrapError(err, "Provider")
 				return
 			}
-		case "s":
-			z.State, bts, err = msgp.ReadStringBytes(bts)
-			if err != nil {
-				err = msgp.WrapError(err, "State")
-				return
-			}
-		case "n":
-			z.Nonce, bts, err = msgp.ReadStringBytes(bts)
-			if err != nil {
-				err = msgp.WrapError(err, "Nonce")
-				return
-			}
-		case "cv":
-			z.CodeVerifier, bts, err = msgp.ReadStringBytes(bts)
-			if err != nil {
-				err = msgp.WrapError(err, "CodeVerifier")
-				return
-			}
 		case "h":
-			z.Handle, bts, err = msgp.ReadStringBytes(bts)
+			z.Handle, bts, err = msgp.ReadBytesBytes(bts, z.Handle)
 			if err != nil {
 				err = msgp.WrapError(err, "Handle")
 				return
@@ -1145,7 +1070,7 @@ func (z *ExternalIdentityFlow) UnmarshalMsg(bts []byte) (o []byte, err error) {
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *ExternalIdentityFlow) Msgsize() (s int) {
-	s = 1 + 2 + msgp.StringPrefixSize + len(z.Provider) + 2 + msgp.StringPrefixSize + len(z.State) + 2 + msgp.StringPrefixSize + len(z.Nonce) + 3 + msgp.StringPrefixSize + len(z.CodeVerifier) + 2 + msgp.StringPrefixSize + len(z.Handle) + 2 + msgp.StringPrefixSize + len(z.Language) + 2 + msgp.StringPrefixSize + len(z.TargetURL) + 2 + msgp.StringPrefixSize + len(z.RequestMethod) + 2 + msgp.BoolSize + 4 + msgp.TimeSize + 4 + msgp.StringPrefixSize + len(z.FlowID) + 2 + msgp.StringPrefixSize + len(z.Flow) + 3 + msgp.StringPrefixSize + len(z.SubFlow) + 3 + msgp.StringPrefixSize + len(z.UserCode)
+	s = 1 + 2 + msgp.StringPrefixSize + len(z.Provider) + 2 + msgp.BytesPrefixSize + len(z.Handle) + 2 + msgp.StringPrefixSize + len(z.Language) + 2 + msgp.StringPrefixSize + len(z.TargetURL) + 2 + msgp.StringPrefixSize + len(z.RequestMethod) + 2 + msgp.BoolSize + 4 + msgp.TimeSize + 4 + msgp.StringPrefixSize + len(z.FlowID) + 2 + msgp.StringPrefixSize + len(z.Flow) + 3 + msgp.StringPrefixSize + len(z.SubFlow) + 3 + msgp.StringPrefixSize + len(z.UserCode)
 	return
 }
 
@@ -2220,6 +2145,12 @@ func (z *UserSession) DecodeMsg(dc *msgp.Reader) (err error) {
 				err = msgp.WrapError(err, "FirstFactorAuthnTimestamp")
 				return
 			}
+		case "ffu":
+			z.FirstFactorAuthnUnverified, err = dc.ReadBool()
+			if err != nil {
+				err = msgp.WrapError(err, "FirstFactorAuthnUnverified")
+				return
+			}
 		case "mfa":
 			z.SecondFactorAuthnTimestamp, err = dc.ReadInt64()
 			if err != nil {
@@ -2478,8 +2409,8 @@ func (z *UserSession) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(23)
-	var zb0001Mask uint32 /* 23 bits */
+	zb0001Len := uint32(24)
+	var zb0001Mask uint32 /* 24 bits */
 	_ = zb0001Mask
 	if z.CSRF == nil {
 		zb0001Len--
@@ -2505,45 +2436,49 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 		zb0001Len--
 		zb0001Mask |= 0x200
 	}
-	if z.SecondFactorAuthnTimestamp == 0 {
+	if z.FirstFactorAuthnUnverified == false {
 		zb0001Len--
 		zb0001Mask |= 0x400
 	}
-	if z.SecondFactorPossessionAuthnTimestamp == 0 {
+	if z.SecondFactorAuthnTimestamp == 0 {
 		zb0001Len--
 		zb0001Mask |= 0x800
 	}
-	if z.WebAuthn == nil {
+	if z.SecondFactorPossessionAuthnTimestamp == 0 {
 		zb0001Len--
-		zb0001Mask |= 0x2000
+		zb0001Mask |= 0x1000
 	}
-	if z.WebAuthnConditional == nil {
+	if z.WebAuthn == nil {
 		zb0001Len--
 		zb0001Mask |= 0x4000
 	}
-	if z.TOTP == nil {
+	if z.WebAuthnConditional == nil {
 		zb0001Len--
 		zb0001Mask |= 0x8000
 	}
-	if z.PasswordResetUsername == nil {
+	if z.TOTP == nil {
 		zb0001Len--
 		zb0001Mask |= 0x10000
 	}
-	if z.PasswordResetAction == "" {
+	if z.PasswordResetUsername == nil {
 		zb0001Len--
 		zb0001Mask |= 0x20000
 	}
-	if z.PasswordChangeRequiredUsername == nil {
+	if z.PasswordResetAction == "" {
 		zb0001Len--
 		zb0001Mask |= 0x40000
 	}
+	if z.PasswordChangeRequiredUsername == nil {
+		zb0001Len--
+		zb0001Mask |= 0x80000
+	}
 	if z.ExternalIdentity == nil {
 		zb0001Len--
-		zb0001Mask |= 0x200000
+		zb0001Mask |= 0x400000
 	}
 	if z.ExternalIdentityPending == nil {
 		zb0001Len--
-		zb0001Mask |= 0x400000
+		zb0001Mask |= 0x800000
 	}
 	// variable map header, size zb0001Len
 	err = en.WriteMapHeader(zb0001Len)
@@ -2666,6 +2601,18 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 			}
 		}
 		if (zb0001Mask & 0x400) == 0 { // if not omitted
+			// write "ffu"
+			err = en.Append(0xa3, 0x66, 0x66, 0x75)
+			if err != nil {
+				return
+			}
+			err = en.WriteBool(z.FirstFactorAuthnUnverified)
+			if err != nil {
+				err = msgp.WrapError(err, "FirstFactorAuthnUnverified")
+				return
+			}
+		}
+		if (zb0001Mask & 0x800) == 0 { // if not omitted
 			// write "mfa"
 			err = en.Append(0xa3, 0x6d, 0x66, 0x61)
 			if err != nil {
@@ -2677,7 +2624,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
-		if (zb0001Mask & 0x800) == 0 { // if not omitted
+		if (zb0001Mask & 0x1000) == 0 { // if not omitted
 			// write "mfap"
 			err = en.Append(0xa4, 0x6d, 0x66, 0x61, 0x70)
 			if err != nil {
@@ -2699,7 +2646,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 			err = msgp.WrapError(err, "AuthenticationMethodRefs")
 			return
 		}
-		if (zb0001Mask & 0x2000) == 0 { // if not omitted
+		if (zb0001Mask & 0x4000) == 0 { // if not omitted
 			// write "wa"
 			err = en.Append(0xa2, 0x77, 0x61)
 			if err != nil {
@@ -2759,7 +2706,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x4000) == 0 { // if not omitted
+		if (zb0001Mask & 0x8000) == 0 { // if not omitted
 			// write "wac"
 			err = en.Append(0xa3, 0x77, 0x61, 0x63)
 			if err != nil {
@@ -2819,7 +2766,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x8000) == 0 { // if not omitted
+		if (zb0001Mask & 0x10000) == 0 { // if not omitted
 			// write "otp"
 			err = en.Append(0xa3, 0x6f, 0x74, 0x70)
 			if err != nil {
@@ -2838,7 +2785,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x10000) == 0 { // if not omitted
+		if (zb0001Mask & 0x20000) == 0 { // if not omitted
 			// write "pru"
 			err = en.Append(0xa3, 0x70, 0x72, 0x75)
 			if err != nil {
@@ -2857,7 +2804,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x20000) == 0 { // if not omitted
+		if (zb0001Mask & 0x40000) == 0 { // if not omitted
 			// write "pra"
 			err = en.Append(0xa3, 0x70, 0x72, 0x61)
 			if err != nil {
@@ -2869,7 +2816,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
-		if (zb0001Mask & 0x40000) == 0 { // if not omitted
+		if (zb0001Mask & 0x80000) == 0 { // if not omitted
 			// write "pcru"
 			err = en.Append(0xa4, 0x70, 0x63, 0x72, 0x75)
 			if err != nil {
@@ -2908,7 +2855,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 			err = msgp.WrapError(err, "Elevations")
 			return
 		}
-		if (zb0001Mask & 0x200000) == 0 { // if not omitted
+		if (zb0001Mask & 0x400000) == 0 { // if not omitted
 			// write "eid"
 			err = en.Append(0xa3, 0x65, 0x69, 0x64)
 			if err != nil {
@@ -2927,7 +2874,7 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x400000) == 0 { // if not omitted
+		if (zb0001Mask & 0x800000) == 0 { // if not omitted
 			// write "eidp"
 			err = en.Append(0xa4, 0x65, 0x69, 0x64, 0x70)
 			if err != nil {
@@ -2954,8 +2901,8 @@ func (z *UserSession) EncodeMsg(en *msgp.Writer) (err error) {
 func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 	o = msgp.Require(b, z.Msgsize())
 	// check for omitted fields
-	zb0001Len := uint32(23)
-	var zb0001Mask uint32 /* 23 bits */
+	zb0001Len := uint32(24)
+	var zb0001Mask uint32 /* 24 bits */
 	_ = zb0001Mask
 	if z.CSRF == nil {
 		zb0001Len--
@@ -2981,45 +2928,49 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 		zb0001Len--
 		zb0001Mask |= 0x200
 	}
-	if z.SecondFactorAuthnTimestamp == 0 {
+	if z.FirstFactorAuthnUnverified == false {
 		zb0001Len--
 		zb0001Mask |= 0x400
 	}
-	if z.SecondFactorPossessionAuthnTimestamp == 0 {
+	if z.SecondFactorAuthnTimestamp == 0 {
 		zb0001Len--
 		zb0001Mask |= 0x800
 	}
-	if z.WebAuthn == nil {
+	if z.SecondFactorPossessionAuthnTimestamp == 0 {
 		zb0001Len--
-		zb0001Mask |= 0x2000
+		zb0001Mask |= 0x1000
 	}
-	if z.WebAuthnConditional == nil {
+	if z.WebAuthn == nil {
 		zb0001Len--
 		zb0001Mask |= 0x4000
 	}
-	if z.TOTP == nil {
+	if z.WebAuthnConditional == nil {
 		zb0001Len--
 		zb0001Mask |= 0x8000
 	}
-	if z.PasswordResetUsername == nil {
+	if z.TOTP == nil {
 		zb0001Len--
 		zb0001Mask |= 0x10000
 	}
-	if z.PasswordResetAction == "" {
+	if z.PasswordResetUsername == nil {
 		zb0001Len--
 		zb0001Mask |= 0x20000
 	}
-	if z.PasswordChangeRequiredUsername == nil {
+	if z.PasswordResetAction == "" {
 		zb0001Len--
 		zb0001Mask |= 0x40000
 	}
+	if z.PasswordChangeRequiredUsername == nil {
+		zb0001Len--
+		zb0001Mask |= 0x80000
+	}
 	if z.ExternalIdentity == nil {
 		zb0001Len--
-		zb0001Mask |= 0x200000
+		zb0001Mask |= 0x400000
 	}
 	if z.ExternalIdentityPending == nil {
 		zb0001Len--
-		zb0001Mask |= 0x400000
+		zb0001Mask |= 0x800000
 	}
 	// variable map header, size zb0001Len
 	o = msgp.AppendMapHeader(o, zb0001Len)
@@ -3069,11 +3020,16 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 			o = msgp.AppendInt64(o, z.FirstFactorAuthnTimestamp)
 		}
 		if (zb0001Mask & 0x400) == 0 { // if not omitted
+			// string "ffu"
+			o = append(o, 0xa3, 0x66, 0x66, 0x75)
+			o = msgp.AppendBool(o, z.FirstFactorAuthnUnverified)
+		}
+		if (zb0001Mask & 0x800) == 0 { // if not omitted
 			// string "mfa"
 			o = append(o, 0xa3, 0x6d, 0x66, 0x61)
 			o = msgp.AppendInt64(o, z.SecondFactorAuthnTimestamp)
 		}
-		if (zb0001Mask & 0x800) == 0 { // if not omitted
+		if (zb0001Mask & 0x1000) == 0 { // if not omitted
 			// string "mfap"
 			o = append(o, 0xa4, 0x6d, 0x66, 0x61, 0x70)
 			o = msgp.AppendInt64(o, z.SecondFactorPossessionAuthnTimestamp)
@@ -3085,7 +3041,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 			err = msgp.WrapError(err, "AuthenticationMethodRefs")
 			return
 		}
-		if (zb0001Mask & 0x2000) == 0 { // if not omitted
+		if (zb0001Mask & 0x4000) == 0 { // if not omitted
 			// string "wa"
 			o = append(o, 0xa2, 0x77, 0x61)
 			if z.WebAuthn == nil {
@@ -3123,7 +3079,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x4000) == 0 { // if not omitted
+		if (zb0001Mask & 0x8000) == 0 { // if not omitted
 			// string "wac"
 			o = append(o, 0xa3, 0x77, 0x61, 0x63)
 			if z.WebAuthnConditional == nil {
@@ -3161,7 +3117,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x8000) == 0 { // if not omitted
+		if (zb0001Mask & 0x10000) == 0 { // if not omitted
 			// string "otp"
 			o = append(o, 0xa3, 0x6f, 0x74, 0x70)
 			if z.TOTP == nil {
@@ -3174,7 +3130,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x10000) == 0 { // if not omitted
+		if (zb0001Mask & 0x20000) == 0 { // if not omitted
 			// string "pru"
 			o = append(o, 0xa3, 0x70, 0x72, 0x75)
 			if z.PasswordResetUsername == nil {
@@ -3183,12 +3139,12 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 				o = msgp.AppendString(o, *z.PasswordResetUsername)
 			}
 		}
-		if (zb0001Mask & 0x20000) == 0 { // if not omitted
+		if (zb0001Mask & 0x40000) == 0 { // if not omitted
 			// string "pra"
 			o = append(o, 0xa3, 0x70, 0x72, 0x61)
 			o = msgp.AppendString(o, z.PasswordResetAction)
 		}
-		if (zb0001Mask & 0x40000) == 0 { // if not omitted
+		if (zb0001Mask & 0x80000) == 0 { // if not omitted
 			// string "pcru"
 			o = append(o, 0xa4, 0x70, 0x63, 0x72, 0x75)
 			if z.PasswordChangeRequiredUsername == nil {
@@ -3207,7 +3163,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 			err = msgp.WrapError(err, "Elevations")
 			return
 		}
-		if (zb0001Mask & 0x200000) == 0 { // if not omitted
+		if (zb0001Mask & 0x400000) == 0 { // if not omitted
 			// string "eid"
 			o = append(o, 0xa3, 0x65, 0x69, 0x64)
 			if z.ExternalIdentity == nil {
@@ -3220,7 +3176,7 @@ func (z *UserSession) MarshalMsg(b []byte) (o []byte, err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x400000) == 0 { // if not omitted
+		if (zb0001Mask & 0x800000) == 0 { // if not omitted
 			// string "eidp"
 			o = append(o, 0xa4, 0x65, 0x69, 0x64, 0x70)
 			if z.ExternalIdentityPending == nil {
@@ -3317,6 +3273,12 @@ func (z *UserSession) UnmarshalMsg(bts []byte) (o []byte, err error) {
 			z.FirstFactorAuthnTimestamp, bts, err = msgp.ReadInt64Bytes(bts)
 			if err != nil {
 				err = msgp.WrapError(err, "FirstFactorAuthnTimestamp")
+				return
+			}
+		case "ffu":
+			z.FirstFactorAuthnUnverified, bts, err = msgp.ReadBoolBytes(bts)
+			if err != nil {
+				err = msgp.WrapError(err, "FirstFactorAuthnUnverified")
 				return
 			}
 		case "mfa":
@@ -3568,7 +3530,7 @@ func (z *UserSession) UnmarshalMsg(bts []byte) (o []byte, err error) {
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *UserSession) Msgsize() (s int) {
-	s = 3 + 2 + msgp.StringPrefixSize + len(z.CookieDomain) + 2 + msgp.StringPrefixSize + len(z.PublicID) + 5 + msgp.BytesPrefixSize + len(z.CSRF) + 3 + msgp.BytesPrefixSize + len([]byte(z.RemoteNetwork)) + 4 + msgp.Uint8Size + 2 + msgp.StringPrefixSize + len(z.Username) + 2 + msgp.BoolSize + 4 + msgp.Int64Size + 2 + msgp.Int64Size + 4 + msgp.Int64Size + 4 + msgp.Int64Size + 5 + msgp.Int64Size + 4 + (*MessagePackAMR)(&z.AuthenticationMethodRefs).Msgsize() + 3
+	s = 3 + 2 + msgp.StringPrefixSize + len(z.CookieDomain) + 2 + msgp.StringPrefixSize + len(z.PublicID) + 5 + msgp.BytesPrefixSize + len(z.CSRF) + 3 + msgp.BytesPrefixSize + len([]byte(z.RemoteNetwork)) + 4 + msgp.Uint8Size + 2 + msgp.StringPrefixSize + len(z.Username) + 2 + msgp.BoolSize + 4 + msgp.Int64Size + 2 + msgp.Int64Size + 4 + msgp.Int64Size + 4 + msgp.BoolSize + 4 + msgp.Int64Size + 5 + msgp.Int64Size + 4 + (*MessagePackAMR)(&z.AuthenticationMethodRefs).Msgsize() + 3
 	if z.WebAuthn == nil {
 		s += msgp.NilSize
 	} else {

@@ -14,6 +14,14 @@ server:
     key: '/pki/private.backend.pem'
   endpoints:
     rate_limits:
+      external_identity_start:
+        buckets:
+          - period: '2 minutes'
+            requests: 100
+      external_identity_callback:
+        buckets:
+          - period: '2 minutes'
+            requests: 100
       session_elevation_start:
         buckets:
           - period: '2 minutes'
@@ -52,17 +60,35 @@ session:
 authentication_backend:
   file:
     path: '/config/users.yml'
-  external_identity:
-    providers:
-      - id: 'upstream'
-        name: 'Upstream'
-        issuer: 'https://auth-upstream.example.com:8080'
-        client_id: 'authelia-rp'
-        client_secret: 'foobar'
-        scopes:
-          - 'openid'
-          - 'profile'
-          - 'email'
+  identity_providers:
+    clients:
+      upstream:
+        oauth2:
+          name: 'Upstream'
+          issuer: 'https://auth-upstream.example.com:8080'
+          client_id: 'authelia-rp'
+          client_secret: 'foobar'
+          scopes:
+            - 'openid'
+            - 'profile'
+            - 'email'
+      # The 'fapi2' profile with every optional protection, against the same external provider with a client of its own.
+      upstream-fapi2:
+        oauth2:
+          name: 'Upstream FAPI'
+          issuer: 'https://auth-upstream.example.com:8080'
+          client_id: 'authelia-rp-fapi2'
+          security_profile: 'fapi2'
+          response_mode: 'jwt'
+          token_endpoint_auth_method: 'private_key_jwt'
+          token_endpoint_auth_signing_key:
+            key_id: 'fapi2'
+            key: {{ secret "/pki/private.mtls.pem" | mindent 14 "|" | msquote }}
+          request_object_signing_key:
+            key_id: 'fapi2'
+            key: {{ secret "/pki/private.mtls.pem" | mindent 14 "|" | msquote }}
+          dpop_signing_key:
+            key: {{ secret "/pki/private.mtls.pem" | mindent 14 "|" | msquote }}
 
 totp:
   disable_reuse_security_policy: true

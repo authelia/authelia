@@ -385,6 +385,16 @@ type ConsentGetResponseBody struct {
 	Claims            []string `json:"claims"`
 	EssentialClaims   []string `json:"essential_claims"`
 	RequireLogin      bool     `json:"require_login"`
+
+	// PreConfigurationLifespan is the number of seconds the consent is remembered for when the user chooses to.
+	PreConfigurationLifespan int64 `json:"pre_configuration_lifespan,omitzero"`
+
+	// AccessMode describes when the access of the client ends, and is one of the ConsentAccessMode values. It's empty when
+	// the client isn't requesting an access token.
+	AccessMode string `json:"access_mode,omitzero"`
+
+	// AccessLifespan is the number of seconds which applies to the access mode. It's absent when the access has no limit.
+	AccessLifespan int64 `json:"access_lifespan,omitzero"`
 }
 
 // ConsentPostRequestBody schema of the request body of the consent POST endpoint.

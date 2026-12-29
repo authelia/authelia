@@ -53,16 +53,17 @@ where the `client_id` and `client_secret` are the values copied from the Discord
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'discord'
-        type: 'discord'
-        name: 'Discord'
-        client_id: 'example_client_id'
-        client_secret: 'insecure_secret'
-        scopes:
-          - 'identify'
-          - 'email'
+  identity_providers:
+    clients:
+      discord:
+        oauth2:
+          type: 'discord'
+          name: 'Discord'
+          client_id: 'example_client_id'
+          client_secret: 'insecure_secret'
+          scopes:
+            - 'identify'
+            - 'email'
 ```
 
 The `email` scope is optional. Without it, or when Discord has not verified the address, the linked account is shown
@@ -102,13 +103,14 @@ satisfies the `two_factor` policy on Discord's authentication alone:
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'discord'
-        authentication_methods_reference:
-          default:
-            - 'pwd'
-            - 'otp'
+  identity_providers:
+    clients:
+      discord:
+        oauth2:
+          authentication_methods_reference:
+            default:
+              - 'pwd'
+              - 'otp'
 ```
 
 The fields of the Discord user are available to
@@ -119,11 +121,12 @@ only treats a sign in as a multi-factor sign in for an account which has it enab
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'discord'
-        claims_mapping:
-          amr: 'claims.discord.mfa_enabled == true ? amr + ["otp"] : amr'
+  identity_providers:
+    clients:
+      discord:
+        oauth2:
+          claims_mapping:
+            amr: 'claims.discord.mfa_enabled == true ? amr + ["otp"] : amr'
 ```
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}

@@ -105,7 +105,7 @@ beforeEach(() => {
     mocks.capsLockOn = false;
     vi.spyOn(console, "error").mockImplementation(() => {});
     getPolicyMock.mockResolvedValue(disabledPolicy);
-    postPasswordChangeMock.mockResolvedValue(undefined as any);
+    postPasswordChangeMock.mockResolvedValue({});
     postPasswordChangeLogoutEverywhereMock.mockResolvedValue({});
 });
 
@@ -332,7 +332,39 @@ describe("submission", () => {
         fireEvent.click(getSubmit());
 
         await waitFor(() => expect(postPasswordChangeMock).toHaveBeenCalledWith("john", "old-secret", "new-secret"));
-        expect(mocks.createSuccessNotification).toHaveBeenCalledWith("Password changed successfully");
+        expect(mocks.createSuccessNotification).toHaveBeenCalledWith(
+            "Password changed successfully and your other sessions have been signed out",
+        );
+        expect(mocks.createWarnNotification).not.toHaveBeenCalled();
+        expect(setClosed).toHaveBeenCalled();
+    });
+
+    it("explains that the other sessions are signed out", async () => {
+        renderDialog();
+        await waitFor(() => expect(getPolicyMock).toHaveBeenCalled());
+
+        expect(screen.getByText(/This also signs you out on every other device and browser/)).toBeInTheDocument();
+    });
+
+    it("warns when the other sessions couldn't be signed out", async () => {
+        postPasswordChangeMock.mockResolvedValue({ warning: "password_change_logout_incomplete" });
+
+        const setClosed = vi.fn();
+
+        renderDialog({ setClosed });
+        await waitFor(() => expect(getPolicyMock).toHaveBeenCalled());
+
+        fillForm();
+        await waitFor(() => expect(getSubmit()).not.toBeDisabled());
+        fireEvent.click(getSubmit());
+
+        await waitFor(() =>
+            expect(mocks.createWarnNotification).toHaveBeenCalledWith(
+                expect.stringContaining("some of your other sessions could not be signed out"),
+            ),
+        );
+        expect(mocks.createSuccessNotification).not.toHaveBeenCalled();
+        expect(mocks.signOut).not.toHaveBeenCalled();
         expect(setClosed).toHaveBeenCalled();
     });
 
@@ -602,7 +634,7 @@ describe("dismissal", () => {
 
         expect(setClosed).not.toHaveBeenCalled();
 
-        resolve(undefined);
+        resolve({});
         await waitFor(() => expect(setClosed).toHaveBeenCalled());
     });
 });

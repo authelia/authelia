@@ -142,9 +142,13 @@ type bodyGETUserSessionElevate struct {
 	RequireSecondFactor bool `json:"require_second_factor"`
 	SkipSecondFactor    bool `json:"skip_second_factor"`
 	CanSkipSecondFactor bool `json:"can_skip_second_factor"`
-	FactorKnowledge     bool `json:"factor_knowledge"`
-	Elevated            bool `json:"elevated"`
-	Expires             int  `json:"expires"`
+
+	// RequireSecondFactorSessions is true when the user must perform second factor authentication to end their other
+	// sessions, which includes changing their password, even when it isn't required to elevate the session.
+	RequireSecondFactorSessions bool `json:"require_second_factor_sessions"`
+	FactorKnowledge             bool `json:"factor_knowledge"`
+	Elevated                    bool `json:"elevated"`
+	Expires                     int  `json:"expires"`
 }
 
 type bodyPOSTUserSessionElevate struct {
@@ -234,13 +238,19 @@ type bodyLogoutResponse struct {
 	SafeTargetURL          bool     `json:"safeTargetURL"`
 	RedirectURL            string   `json:"redirectURL,omitempty"`
 	FrontChannelLogoutURIs []string `json:"frontChannelLogoutURIs,omitempty"`
+
+	OtherDomains bool `json:"otherDomains,omitzero"`
 }
 
 type bodyLogoutPendingResponse struct {
-	Pending      bool   `json:"pending"`
+	Pending bool `json:"pending"`
+
+	Mismatch     bool   `json:"mismatch,omitzero"`
 	ClientID     string `json:"clientID,omitempty"`
 	ClientName   string `json:"clientName,omitempty"`
 	RedirectHost string `json:"redirectHost,omitempty"`
+
+	ReturnURL string `json:"returnURL,omitempty"`
 }
 
 type checkURIWithinDomainRequestBody struct {
@@ -318,8 +328,14 @@ type changePasswordRequestBody struct {
 	OldPassword string `json:"old_password"`
 	NewPassword string `json:"new_password"`
 
-	// LogoutEverywhere also revokes every refresh token of the user including those granted offline access. The current
-	// session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
+	// LogoutEverywhere also revokes every access token and refresh token of the user including those granted offline
+	// access. The current session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
+	LogoutEverywhere bool `json:"logout_everywhere"`
+}
+
+type bodyPOSTUserSessionsLogout struct {
+	// LogoutEverywhere also revokes every access token and refresh token of the user including those granted offline
+	// access. The current session is left for the sign out page to end, as that's what performs the Front-Channel Logout.
 	LogoutEverywhere bool `json:"logout_everywhere"`
 }
 

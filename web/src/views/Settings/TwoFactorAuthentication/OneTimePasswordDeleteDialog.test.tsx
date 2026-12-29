@@ -34,13 +34,15 @@ it("calls handleClose on successful deletion", async () => {
     vi.mocked(deleteUserTOTPConfiguration).mockResolvedValue({ data: { status: "OK" } } as any);
 
     const handleClose = vi.fn();
-    render(<OneTimePasswordDeleteDialog open={true} handleClose={handleClose} />);
+    const onDeleted = vi.fn();
+    render(<OneTimePasswordDeleteDialog open={true} handleClose={handleClose} onDeleted={onDeleted} />);
 
     await act(async () => {
         fireEvent.click(screen.getByText("Remove"));
     });
 
     expect(mockCreateSuccess).toHaveBeenCalledOnce();
+    expect(onDeleted).toHaveBeenCalledOnce();
     expect(handleClose).toHaveBeenCalledOnce();
 });
 
@@ -48,13 +50,15 @@ it("shows error notification when deletion fails with elevation required", async
     const { deleteUserTOTPConfiguration } = await import("@services/UserInfoTOTPConfiguration");
     vi.mocked(deleteUserTOTPConfiguration).mockResolvedValue({ data: { elevation: true, status: "KO" } } as any);
 
-    render(<OneTimePasswordDeleteDialog open={true} handleClose={vi.fn()} />);
+    const onDeleted = vi.fn();
+    render(<OneTimePasswordDeleteDialog open={true} handleClose={vi.fn()} onDeleted={onDeleted} />);
 
     await act(async () => {
         fireEvent.click(screen.getByText("Remove"));
     });
 
     expect(mockCreateError).toHaveBeenCalledOnce();
+    expect(onDeleted).not.toHaveBeenCalled();
 });
 
 it("shows error notification when deletion fails with authentication required", async () => {

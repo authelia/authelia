@@ -43,7 +43,7 @@ Every integration follows the same steps.
 ### Redirect URI
 
 Most external identity providers require the Redirect URI to be registered with them. The Redirect URI is fixed, where
-`<id>` is the [id](../../configuration/first-factor/external-identity.md#id) of the provider:
+`<id>` is the [key](../../configuration/first-factor/external-identity.md#clients) of the provider in the configuration:
 
 ```text
 https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/identity/<id>/callback
@@ -51,10 +51,6 @@ https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="
 
 See the [Redirect URI](../../configuration/first-factor/external-identity.md#redirect-uri) reference for how it is
 derived when the portal is served under a path or reached over more than one name.
-
-Some of the values presented in these guides can automatically be replaced with documentation variables.
-
-{{< sitevar-preferences >}}
 
 ### Linking Accounts
 

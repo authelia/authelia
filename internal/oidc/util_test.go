@@ -301,6 +301,23 @@ func TestGetSectorIdentifierURICache(t *testing.T) {
 			false,
 		},
 		{
+			"ShouldErrOnTrailingData",
+			func(t *testing.T) (*url.URL, *http.Client, map[string][]string) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, _ = w.Write([]byte(`["https://app.example.com/callback"]["https://other.example.com/callback"]`))
+				}))
+
+				t.Cleanup(srv.Close)
+
+				u, _ := url.Parse(srv.URL)
+
+				return u, srv.Client(), nil
+			},
+			nil,
+			"error occurred decoding request",
+			false,
+		},
+		{
 			"ShouldFetchWithNilCache",
 			func(t *testing.T) (*url.URL, *http.Client, map[string][]string) {
 				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

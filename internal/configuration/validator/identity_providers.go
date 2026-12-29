@@ -564,9 +564,7 @@ func validateOIDCAuthorizationPoliciesRule(name string, i int, config *schema.Co
 }
 
 func validateOIDCLifespans(config *schema.Configuration, validator *schema.StructValidator) {
-	if config.IdentityProviders.OIDC.Lifespans.RefreshTokenMaximum < 0 {
-		validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansRefreshTokenMaximumNegative, config.IdentityProviders.OIDC.Lifespans.RefreshTokenMaximum))
-	}
+	setOIDCDefaultLifespansRefreshTokenMaximum(&config.IdentityProviders.OIDC.Lifespans)
 
 	if config.IdentityProviders.OIDC.Lifespans.RefreshTokenGracePeriod < 0 || config.IdentityProviders.OIDC.Lifespans.RefreshTokenGracePeriod > oidcRefreshTokenGracePeriodMaximum {
 		validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansRefreshTokenGracePeriodRange, oidcRefreshTokenGracePeriodMaximum, config.IdentityProviders.OIDC.Lifespans.RefreshTokenGracePeriod))
@@ -579,12 +577,42 @@ func validateOIDCLifespans(config *schema.Configuration, validator *schema.Struc
 	for name, lifespan := range config.IdentityProviders.OIDC.Lifespans.Custom {
 		config.IdentityProviders.OIDC.Discovery.Lifespans = append(config.IdentityProviders.OIDC.Discovery.Lifespans, name)
 
-		if lifespan.RefreshTokenMaximum < 0 {
-			validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansCustomRefreshTokenMaximumNegative, name, lifespan.RefreshTokenMaximum))
-		}
-
 		if lifespan.RefreshTokenGracePeriod > oidcRefreshTokenGracePeriodMaximum {
 			validator.Push(fmt.Errorf(errFmtOIDCProviderLifespansCustomRefreshTokenGracePeriodMaximum, name, oidcRefreshTokenGracePeriodMaximum, lifespan.RefreshTokenGracePeriod))
+		}
+	}
+}
+
+// setOIDCDefaultLifespansRefreshTokenMaximum applies the default maximum when none is configured. A refresh token
+// lifespan which was configured to be longer is not shortened by a default the administrator didn't configure, so in that
+// case the lifespan is the maximum.
+func setOIDCDefaultLifespansRefreshTokenMaximum(lifespans *schema.IdentityProvidersOpenIDConnectLifespans) {
+	if lifespans.RefreshTokenMaximum != durationZero {
+		return
+	}
+
+	lifespans.RefreshTokenMaximum = max(schema.DefaultOpenIDConnectConfiguration.Lifespans.RefreshTokenMaximum, lifespans.RefreshToken)
+
+	for name, lifespan := range lifespans.Custom {
+		if lifespan.RefreshTokenMaximum != durationZero {
+			continue
+		}
+
+		longest := max(
+			lifespan.RefreshToken,
+			lifespan.Grants.AuthorizeCode.RefreshToken,
+			lifespan.Grants.DeviceCode.RefreshToken,
+			lifespan.Grants.Implicit.RefreshToken,
+			lifespan.Grants.ClientCredentials.RefreshToken,
+			lifespan.Grants.RefreshToken.RefreshToken,
+			lifespan.Grants.JWTBearer.RefreshToken,
+			lifespan.Grants.TokenExchange.RefreshToken,
+		)
+
+		if longest > lifespans.RefreshTokenMaximum {
+			lifespan.RefreshTokenMaximum = longest
+
+			lifespans.Custom[name] = lifespan
 		}
 	}
 }
@@ -1356,7 +1384,7 @@ func validateOIDCClients(ctx *ValidateCtx, config *schema.IdentityProvidersOpenI
 	var (
 		errDeprecated bool
 
-		clientIDs, duplicateClientIDs, blankClientIDs []string
+		clientIDs, duplicateClientIDs, blankClientIDs, defaultScopesClientIDs []string
 	)
 
 	ctx.cacheSectorIdentifierURIs = map[string][]string{}
@@ -1388,7 +1416,16 @@ func validateOIDCClients(ctx *ValidateCtx, config *schema.IdentityProvidersOpenI
 			}
 		}
 
+		if n != 0 && len(client.Scopes) == 0 && !slices.Contains(client.GrantTypes, oidc.GrantTypeClientCredentials) {
+			defaultScopesClientIDs = append(defaultScopesClientIDs, client.ID)
+		}
+
 		validateOIDCClient(ctx, c, config, validator, errDeprecatedFunc)
+	}
+
+	// DEFAULT MISS ASVS v5.0.0-10.4.11: a client which has no 'scopes' configured is permitted more than it may require.
+	if len(defaultScopesClientIDs) != 0 {
+		validator.PushWarning(fmt.Errorf(errFmtOIDCClientsDefaultScopes, utils.StringJoinAnd(schema.DefaultOpenIDConnectClientConfiguration.Scopes), utils.StringJoinAnd(defaultScopesClientIDs)))
 	}
 
 	if errDeprecated {
@@ -1799,10 +1836,10 @@ func validateJWKSKeys(prefix string, keys []schema.JWK, allowedUses, allowedAlgs
 				checkEqualKey = false
 
 				validator.Push(errors.New(prefix + fmt.Sprintf(errFmtJWKSKeyRSAKeyLessThan2048Bits, i+1, jwk.KeyID, key.Size()*8)))
-			case key.N.BitLen() > jose.MaxRSAModulusBits:
+			case key.N.BitLen() > jose.DefaultMaxRSAModulusBits:
 				checkEqualKey = false
 
-				validator.Push(errors.New(prefix + fmt.Sprintf(errFmtJWKSKeyRSAKeyGreaterThanMaximumBits, i+1, jwk.KeyID, key.N.BitLen(), jose.MaxRSAModulusBits)))
+				validator.Push(errors.New(prefix + fmt.Sprintf(errFmtJWKSKeyRSAKeyGreaterThanMaximumBits, i+1, jwk.KeyID, key.N.BitLen(), jose.DefaultMaxRSAModulusBits)))
 			}
 		case *ecdsa.PublicKey:
 			checkEqualKey = true

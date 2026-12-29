@@ -86,6 +86,15 @@ func (p *SQLProvider) LoadOAuth2SessionIDsByUsername(ctx context.Context, userna
 	return records, nil
 }
 
+// LoadOAuth2Usernames returns the users with an OpenID Connect session or a refresh token which isn't revoked.
+func (p *SQLProvider) LoadOAuth2Usernames(ctx context.Context) (usernames []string, err error) {
+	if err = p.conn(ctx).SelectContext(ctx, &usernames, p.sqlOAuth2Logout.selectUsernames); err != nil {
+		return nil, fmt.Errorf("error selecting oauth2 usernames: %w", err)
+	}
+
+	return usernames, nil
+}
+
 // LoadOAuth2SessionIDsOldest pages the mappings by ascending id, which the liveness sweep walks.
 func (p *SQLProvider) LoadOAuth2SessionIDsOldest(ctx context.Context, after, limit int) (records []model.OAuth2SessionID, err error) {
 	if err = p.conn(ctx).SelectContext(ctx, &records, p.sqlSelectOAuth2SessionIDsOldest, after, limit); err != nil {

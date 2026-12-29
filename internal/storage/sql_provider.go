@@ -237,8 +237,11 @@ func NewSQLProvider(config *schema.Configuration, name, driverName, dataSourceNa
 		sqlSelectOAuth2ConsentSessionByChallengeID:         fmt.Sprintf(queryFmtSelectOAuth2ConsentSessionByChallengeID, tableOAuth2ConsentSession),
 		sqlSelectOAuth2ConsentSessionLatestGranted:         fmt.Sprintf(queryFmtSelectOAuth2ConsentSessionLatestGranted, tableOAuth2ConsentSession),
 
-		sqlCountStaleOAuth2ConsentSessions:  fmt.Sprintf(queryFmtCountStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
-		sqlDeleteStaleOAuth2ConsentSessions: fmt.Sprintf(queryFmtDeleteStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
+		sqlCountStaleOAuth2ConsentSessions:                fmt.Sprintf(queryFmtCountStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
+		sqlDeleteExpiredOAuth2DeviceCodeSessions:          fmt.Sprintf(queryFmtDeleteExpiredOAuth2DeviceCodeSessions, tableOAuth2DeviceCodeSession),
+		sqlDeleteExpiredOAuth2PushedAuthorizationSessions: fmt.Sprintf(queryFmtDeleteExpiredOAuth2PushedAuthorizationSessions, tableOAuth2PARContext),
+		sqlDeleteExpiredOAuth2ConsentSessions:             fmt.Sprintf(queryFmtDeleteExpiredOAuth2ConsentSessions, tableOAuth2ConsentSession),
+		sqlDeleteStaleOAuth2ConsentSessions:               fmt.Sprintf(queryFmtDeleteStaleOAuth2ConsentSessions, tableOAuth2ConsentSession, tableOAuth2AccessTokenSession, tableOAuth2RefreshTokenSession),
 
 		sqlInsertOAuth2AccessTokenSession:                fmt.Sprintf(queryFmtInsertOAuth2Session, tableOAuth2AccessTokenSession),
 		sqlSelectOAuth2AccessTokenSession:                fmt.Sprintf(queryFmtSelectOAuth2Session, tableOAuth2AccessTokenSession),
@@ -492,8 +495,11 @@ type SQLProvider struct {
 	sqlSelectOAuth2ConsentSessionByChallengeID         string
 	sqlSelectOAuth2ConsentSessionLatestGranted         string
 
-	sqlCountStaleOAuth2ConsentSessions  string
-	sqlDeleteStaleOAuth2ConsentSessions string
+	sqlCountStaleOAuth2ConsentSessions                string
+	sqlDeleteStaleOAuth2ConsentSessions               string
+	sqlDeleteExpiredOAuth2ConsentSessions             string
+	sqlDeleteExpiredOAuth2DeviceCodeSessions          string
+	sqlDeleteExpiredOAuth2PushedAuthorizationSessions string
 
 	// Table: oauth2_authorization_code_session.
 	sqlInsertOAuth2AuthorizeCodeSession                string
@@ -2528,6 +2534,36 @@ func (p *SQLProvider) DeleteExpiredOAuth2RequestReplays(ctx context.Context, now
 	return nil
 }
 
+// DeleteExpiredOAuth2ConsentSessions removes every OAuth2.0 consent session which expired at or before now without being
+// responded to.
+func (p *SQLProvider) DeleteExpiredOAuth2ConsentSessions(ctx context.Context, now time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExpiredOAuth2ConsentSessions, now.UTC()); err != nil {
+		return fmt.Errorf("error deleting expired oauth2 consent sessions: %w", err)
+	}
+
+	return nil
+}
+
+// DeleteExpiredOAuth2DeviceCodeSessions removes every OAuth2.0 device code session requested at or before the given time which was never
+// redeemed for a token.
+func (p *SQLProvider) DeleteExpiredOAuth2DeviceCodeSessions(ctx context.Context, requestedBefore time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExpiredOAuth2DeviceCodeSessions, requestedBefore.UTC()); err != nil {
+		return fmt.Errorf("error deleting expired oauth2 device code sessions: %w", err)
+	}
+
+	return nil
+}
+
+// DeleteExpiredOAuth2PushedAuthorizationSessions removes every OAuth2.0 pushed authorization request session requested at or before the
+// given time which was never consumed.
+func (p *SQLProvider) DeleteExpiredOAuth2PushedAuthorizationSessions(ctx context.Context, requestedBefore time.Time) (err error) {
+	if _, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteExpiredOAuth2PushedAuthorizationSessions, requestedBefore.UTC()); err != nil {
+		return fmt.Errorf("error deleting expired oauth2 pushed authorization request sessions: %w", err)
+	}
+
+	return nil
+}
+
 // CheckAndSetOAuth2DPoPProofUsed atomically determines if an OAuth2.0 DPoP proof replay record with the signature of
 // the given proof is currently recorded as used and, when it isn't, records it as used until the proof expires. The
 // check and the store occur within a single statement so that concurrent requests presenting the same proof cannot both
@@ -2925,21 +2961,21 @@ var (
 // and which the user has already responded to, excluding those referenced by an active access token issued after
 // accessIssuedAfter or an active refresh token issued after refreshIssuedAfter.
 func (p *SQLProvider) CountStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (count int, err error) {
-	if err = p.conn(ctx).GetContext(ctx, &count, p.sqlCountStaleOAuth2ConsentSessions, before, before, accessIssuedAfter, refreshIssuedAfter); err != nil {
+	if err = p.conn(ctx).GetContext(ctx, &count, p.sqlCountStaleOAuth2ConsentSessions, before.UTC(), before.UTC(), accessIssuedAfter.UTC(), refreshIssuedAfter.UTC()); err != nil {
 		return 0, fmt.Errorf("error counting stale oauth2 consent sessions: %w", err)
 	}
 
 	return count, nil
 }
 
-// DeleteStaleOAuth2ConsentSessions deletes the consent sessions which have expired before the given time and which
-// the user has already responded to, excluding those referenced by an active access token issued after
+// DeleteStaleOAuth2ConsentSessions deletes the consent sessions which have expired before the given time, and which were
+// either never responded to or were responded to before it, excluding those referenced by an active access token issued after
 // accessIssuedAfter or an active refresh token issued after refreshIssuedAfter. The session tables which reference
 // them cascade.
 func (p *SQLProvider) DeleteStaleOAuth2ConsentSessions(ctx context.Context, before, accessIssuedAfter, refreshIssuedAfter time.Time) (deleted int, err error) {
 	var result sql.Result
 
-	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteStaleOAuth2ConsentSessions, before, before, accessIssuedAfter, refreshIssuedAfter); err != nil {
+	if result, err = p.conn(ctx).ExecContext(ctx, p.sqlDeleteStaleOAuth2ConsentSessions, before.UTC(), before.UTC(), accessIssuedAfter.UTC(), refreshIssuedAfter.UTC()); err != nil {
 		return 0, fmt.Errorf("error deleting stale oauth2 consent sessions: %w", err)
 	}
 

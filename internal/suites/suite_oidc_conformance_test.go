@@ -189,10 +189,12 @@ func TestOIDCConformanceGenerateRoundTrip(t *testing.T) {
 
 	require.NotEmpty(t, ids)
 
-	providers := map[string]schema.AuthenticationBackendExternalIdentityProvider{}
+	providers := map[string]*schema.AuthenticationBackendIdentityProvidersClientOAuth2{}
 
-	for _, provider := range clients.AuthenticationBackend.ExternalIdentity.Providers {
-		providers[provider.ID] = provider
+	for id, client := range clients.AuthenticationBackend.IdentityProviders.Clients {
+		require.NotNil(t, client.OAuth2)
+
+		providers[id] = client.OAuth2
 	}
 
 	for _, plan := range plans {

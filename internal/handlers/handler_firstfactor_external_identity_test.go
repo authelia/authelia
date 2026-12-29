@@ -6,17 +6,23 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/valyala/fasthttp"
 
+	"authelia.com/client/oauth2"
+
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/mocks"
+	"github.com/authelia/authelia/v4/internal/model"
 )
 
 func TestFirstFactorExternalIdentityProvidersGET(t *testing.T) {
@@ -28,18 +34,16 @@ func TestFirstFactorExternalIdentityProvidersGET(t *testing.T) {
 		{
 			Name: "ShouldListConfiguredProviders",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders()
+				mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders(t)
 			},
 			Expected: `{"status":"OK","data":{"providers":[{"id":"example","type":"openid_connect","name":"Example"}]}}`,
 		},
 		{
 			Name: "ShouldListTheLogoURIWhenConfigured",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				mock.Ctx.Providers.ExternalIdentity = identity.NewProviders(&schema.AuthenticationBackendExternalIdentity{
-					Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-						{ID: "discord", Type: "discord", Name: "Discord", ClientID: "abc", ClientSecret: "secret", LogoURI: "https://cdn.example.com/discord.png"},
-					},
-				}, nil)
+				mock.Ctx.Providers.ExternalIdentity = newTestExternalIdentityProviders(t, nil, "discord",
+					schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: "discord", Name: "Discord", ClientID: "abc", ClientSecret: "secret", LogoURI: "https://cdn.example.com/discord.png"},
+				)
 			},
 			Expected: `{"status":"OK","data":{"providers":[{"id":"discord","type":"discord","name":"Discord","logo_uri":"https://cdn.example.com/discord.png"}]}}`,
 		},
@@ -92,12 +96,17 @@ func TestFirstFactorExternalIdentityPOST(t *testing.T) {
 				require.NoError(t, err)
 				require.NotNil(t, userSession.ExternalIdentity)
 
+				var state oauth2.State
+
+				_, err = state.UnmarshalMsg(userSession.ExternalIdentity.Handle)
+				require.NoError(t, err)
+
 				assert.Equal(t, "example", userSession.ExternalIdentity.Provider)
-				assert.Equal(t, userSession.ExternalIdentity.State, uri.Query().Get("state"))
-				assert.Equal(t, userSession.ExternalIdentity.Nonce, uri.Query().Get("nonce"))
+				assert.Equal(t, state.State, uri.Query().Get("state"))
+				assert.Equal(t, state.Nonce, uri.Query().Get("nonce"))
 				assert.Equal(t, "S256", uri.Query().Get("code_challenge_method"))
-				assert.NotEmpty(t, userSession.ExternalIdentity.CodeVerifier)
-				assert.NotEqual(t, userSession.ExternalIdentity.CodeVerifier, uri.Query().Get("code_challenge"))
+				assert.NotEmpty(t, state.CodeVerifier)
+				assert.NotEqual(t, state.CodeVerifier, uri.Query().Get("code_challenge"))
 				assert.False(t, userSession.ExternalIdentity.Expires.IsZero())
 				assert.Equal(t, "fr-CA", userSession.ExternalIdentity.Language)
 			},
@@ -196,11 +205,11 @@ func TestFirstFactorExternalIdentityPOST(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.Name, func(t *testing.T) {
-			mock := mocks.NewMockAutheliaCtx(t)
+			mock := newTestOpenIDConnectCallbackMock(t)
 
 			defer mock.Close()
 
-			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders()
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders(t)
 			mock.Ctx.SetUserValue("provider", tc.Provider)
 			body := tc.Body
 
@@ -221,26 +230,85 @@ func TestFirstFactorExternalIdentityPOST(t *testing.T) {
 	}
 }
 
-//nolint:gosec // Test Credentials.
-func newTestRelyingPartyProviders() *identity.Providers {
-	providers := identity.NewProviders(&schema.AuthenticationBackendExternalIdentity{
-		Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-			{
-				ID: "example", Name: "Example", Issuer: "https://op.example.com",
-				ClientID: "client", ClientSecret: "secret",
-				Scopes:                   []string{"openid", "email"},
-				TokenEndpointAuthMethod:  "client_secret_basic",
-				IDTokenSignedResponseAlg: "RS256",
-				PKCE:                     schema.AuthenticationBackendExternalIdentityProviderPKCE{ChallengeMethod: "S256"},
-				Discovery:                schema.AuthenticationBackendExternalIdentityProviderDiscovery{Disable: true},
-				Endpoints: schema.AuthenticationBackendExternalIdentityProviderEndpoints{
-					Authorization: "https://op.example.com/authorize",
-					Token:         "https://op.example.com/token",
-					JSONWebKeys:   "https://op.example.com/jwks.json",
-				},
-			},
-		},
-	}, nil)
+func TestFirstFactorExternalIdentityPOSTShouldRequireANewAuthentication(t *testing.T) {
+	const id = "0e1b7cbf-3a0c-4f0e-9d0a-2d1d3f6b1f4e"
 
-	return providers
+	testCases := []struct {
+		name     string
+		flowID   string
+		subflow  string
+		form     string
+		binding  string
+		err      error
+		load     bool
+		expected string
+	}{
+		{name: "ShouldAskWithAMaximumAge", flowID: id, form: "client_id=a&max_age=300", load: true, expected: "login"},
+		{name: "ShouldAskWithPromptLogin", flowID: id, form: "client_id=a&prompt=login", load: true, expected: "login"},
+		{name: "ShouldNotAskWithoutEither", flowID: id, form: "client_id=a&prompt=consent", load: true},
+		{name: "ShouldAskWhenTheRequestCanNotBeLoaded", flowID: id, err: errors.New("connection refused"), load: true, expected: "login"},
+		{name: "ShouldAskWhenTheRequestIsOfAnotherBrowser", flowID: id, form: "client_id=a", binding: "other", load: true, expected: "login"},
+		{name: "ShouldAskWhenTheFlowIDIsInvalid", flowID: "abc", expected: "login"},
+		{name: "ShouldNotAskWithoutAFlowID"},
+		{name: "ShouldNotAskForADevice", flowID: id, subflow: "device_authorization"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := newTestOpenIDConnectCallbackMock(t)
+
+			defer mock.Close()
+
+			if tc.binding == "" {
+				tc.binding = mocks.UserAgentBindingDigest
+			}
+
+			if tc.load {
+				consent := &model.OAuth2ConsentSession{Form: tc.form, Binding: tc.binding, RequestedAt: mock.Ctx.GetClock().Now()}
+
+				if tc.err != nil {
+					consent = nil
+				}
+
+				mock.StorageMock.EXPECT().LoadOAuth2ConsentSessionByChallengeID(mock.Ctx, uuid.MustParse(id)).Return(consent, tc.err)
+			}
+
+			mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProviders(t)
+			mock.Ctx.SetUserValue("provider", "example")
+			mock.Ctx.Request.SetBodyString(fmt.Sprintf(`{"flow":"openid_connect","flowID":%q,"subflow":%q}`, tc.flowID, tc.subflow))
+
+			FirstFactorExternalIdentityPOST(mock.Ctx)
+
+			response := struct {
+				Data bodyPOSTExternalIdentityStartResponse `json:"data"`
+			}{}
+
+			require.NoError(t, json.Unmarshal(mock.Ctx.Response.Body(), &response))
+
+			uri, err := url.Parse(response.Data.AuthorizationURL)
+			require.NoError(t, err)
+
+			assert.Equal(t, "client", uri.Query().Get("client_id"))
+			assert.Equal(t, tc.expected, uri.Query().Get("prompt"))
+		})
+	}
+}
+
+//nolint:gosec // Test Credentials.
+func newTestRelyingPartyProviders(t *testing.T) *identity.Providers {
+	return newTestExternalIdentityProviders(t, nil, "example", schema.AuthenticationBackendIdentityProvidersClientOAuth2{
+		Name: "Example", Issuer: "https://op.example.com",
+		ClientID: "client", ClientSecret: "secret",
+		Scopes:                   []string{"openid", "email"},
+		TokenEndpointAuthMethod:  "client_secret_basic",
+		IDTokenSignedResponseAlg: "RS256",
+		PKCE:                     schema.AuthenticationBackendIdentityProvidersClientOAuth2PKCE{ChallengeMethod: "S256"},
+		Discovery:                schema.AuthenticationBackendIdentityProvidersClientOAuth2Discovery{Disable: true},
+		AllowUndeclaredPKCE:      true,
+		Endpoints: schema.AuthenticationBackendIdentityProvidersClientOAuth2Endpoints{
+			Authorization: "https://op.example.com/authorize",
+			Token:         "https://op.example.com/token",
+			JSONWebKeys:   "https://op.example.com/jwks.json",
+		},
+	})
 }

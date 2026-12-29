@@ -168,7 +168,7 @@ func TestWebAuthnRegistrationPUT(t *testing.T) {
 			regexp.MustCompile(`^\{"status":"KO","code":"webauthn_register_failed","message":"Unable to register your security key."}$`),
 			fasthttp.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn registration challenge for user 'john': error parsing the request body", "invalid character 'e' in literal true (expecting 'r')")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a WebAuthn registration challenge for user 'john': error parsing the request body", "jsontext: invalid character 'e' in literal true (expecting 'r') within \"/description\" after offset 16")
 			},
 		},
 		{

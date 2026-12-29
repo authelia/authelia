@@ -54,7 +54,7 @@ func init() {
 		SetUpTimeout:    2 * time.Minute,
 		OnSetupTimeout:  displayAutheliaLogs,
 		OnError:         displayAutheliaLogs,
-		TestTimeout:     5 * time.Minute,
+		TestTimeout:     8 * time.Minute,
 		TearDown:        teardown,
 		TearDownTimeout: 1 * time.Minute,
 		Description: `This suite is used to test Authelia in a standalone

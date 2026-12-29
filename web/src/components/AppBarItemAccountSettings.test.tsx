@@ -61,6 +61,15 @@ it("opens menu on button click", () => {
     expect(screen.getByText("Logout")).toBeInTheDocument();
 });
 
+it("only offers to sign out when the settings are hidden", async () => {
+    vi.mocked(useFlowPresent).mockReturnValue(false);
+    render(<AppBarItemAccountSettings userInfo={mockUserInfo} hideSettings />);
+    openDropdown(screen.getByRole("button"));
+    expect(screen.queryByText("Settings")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Logout"));
+    await waitFor(() => expect(mockDoSignOut).toHaveBeenCalledWith(false));
+});
+
 it("renders switch user menu item when flow present", () => {
     vi.mocked(useFlowPresent).mockReturnValue(true);
     render(<AppBarItemAccountSettings userInfo={mockUserInfo} />);

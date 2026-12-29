@@ -17,7 +17,7 @@ type authenticationMethodsReferencePolicy struct {
 	defaults []string
 }
 
-func newAuthenticationMethodsReferencePolicy(config schema.AuthenticationBackendExternalIdentityProviderAMR) authenticationMethodsReferencePolicy {
+func newAuthenticationMethodsReferencePolicy(config schema.AuthenticationBackendIdentityProvidersClientOAuth2AMR) authenticationMethodsReferencePolicy {
 	return authenticationMethodsReferencePolicy{
 		trust:    config.Trust,
 		override: config.Override,
@@ -25,9 +25,7 @@ func newAuthenticationMethodsReferencePolicy(config schema.AuthenticationBackend
 	}
 }
 
-func newAssertionlessAuthenticationMethodsReferencePolicy(config schema.AuthenticationBackendExternalIdentityProviderAMR) authenticationMethodsReferencePolicy {
-	defaults := config.Default
-
+func newAssertionlessAuthenticationMethodsReferencePolicy(defaults []string) authenticationMethodsReferencePolicy {
 	if len(defaults) == 0 {
 		defaults = passwordAuthenticationMethodsReference()
 	}

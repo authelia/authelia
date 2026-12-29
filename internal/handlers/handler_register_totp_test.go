@@ -7,6 +7,7 @@ package handlers
 import (
 	"fmt"
 	"net/mail"
+	"regexp"
 	"testing"
 	"time"
 
@@ -153,7 +154,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 						Return(&model.TOTPConfiguration{Username: testUsername, Algorithm: mock.Ctx.Configuration.TOTP.DefaultAlgorithm, Digits: uint32(mock.Ctx.Configuration.TOTP.DefaultDigits), Period: uint(mock.Ctx.Configuration.TOTP.DefaultPeriod)}, nil), //nolint:gosec
 				)
 			},
-			`{"status":"OK","data":{"base32_secret":"","otpauth_url":"otpauth://totp/:john?algorithm=SHA1\u0026digits=6\u0026issuer=\u0026period=30\u0026secret="}}`,
+			`{"status":"OK","data":{"base32_secret":"","otpauth_url":"otpauth://totp/:john?algorithm=SHA1&digits=6&issuer=&period=30&secret="}}`,
 			fasthttp.StatusOK,
 			nil,
 		},
@@ -222,7 +223,7 @@ func TestTOTPRegisterPUT(t *testing.T) {
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
 			fasthttp.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a TOTP registration session for user 'john': error parsing the request body", "invalid character 'S' after object key")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred generating a TOTP registration session for user 'john': error parsing the request body", "jsontext: invalid character 'S' after object name (expecting ':') within \"/algorithm:\" after offset 13")
 			},
 		},
 		{
@@ -441,7 +442,7 @@ func TestTOTPRegisterPOST(t *testing.T) {
 			`{"status":"KO","code":"totp_register_failed","message":"Unable to set up one-time password."}`,
 			fasthttp.StatusBadRequest,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': error parsing the request body", "invalid character '1' after object key:value pair")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating a TOTP registration session for user 'john': error parsing the request body", regexp.MustCompile(`^json: (cannot|unable to) unmarshal JSON number into Go string within "/token"$`))
 			},
 		},
 		{

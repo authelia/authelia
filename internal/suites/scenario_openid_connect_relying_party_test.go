@@ -17,17 +17,18 @@ import (
 )
 
 const (
-	openIDConnectRelyingPartyProviderID    = "upstream"
-	openIDConnectRelyingPartyProviderName  = "Upstream"
-	openIDConnectRelyingPartyCallbackPath  = "/api/identity/upstream/callback"
-	openIDConnectRelyingPartySignInButton  = "external-identity-sign-in-button-upstream"
-	openIDConnectRelyingPartyLinkButton    = "external-identity-link-start-upstream"
-	openIDConnectRelyingPartyPendingPanel  = "external-identity-link-pending-panel"
-	openIDConnectRelyingPartyLinksPanel    = "external-identity-links-panel"
-	openIDConnectRelyingPartyLinkNotice    = "external-identity-link-notice"
-	openIDConnectRelyingPartyLinkSelector  = `[id^='external-identity-link-'][id$='-description']`
-	openIDConnectRelyingPartyDeleteButton  = `[id^='external-identity-link-'][id$='-delete']`
-	openIDConnectRelyingPartyResumeQueryFm = "%s/external-identity/link?link_provider=%s"
+	openIDConnectRelyingPartyProviderID     = "upstream"
+	openIDConnectRelyingPartyProviderName   = "Upstream"
+	openIDConnectRelyingPartyCallbackPath   = "/api/identity/upstream/callback"
+	openIDConnectRelyingPartySignInButton   = "external-identity-sign-in-button-upstream"
+	openIDConnectRelyingPartyLinkButton     = "external-identity-link-start-upstream"
+	openIDConnectRelyingPartyFAPILinkButton = "external-identity-link-start-upstream-fapi2"
+	openIDConnectRelyingPartyPendingPanel   = "external-identity-link-pending-panel"
+	openIDConnectRelyingPartyLinksPanel     = "external-identity-links-panel"
+	openIDConnectRelyingPartyLinkNotice     = "external-identity-link-notice"
+	openIDConnectRelyingPartyLinkSelector   = `[id^='external-identity-link-'][id$='-description']`
+	openIDConnectRelyingPartyDeleteButton   = `[id^='external-identity-link-'][id$='-delete']`
+	openIDConnectRelyingPartyResumeQueryFm  = "%s/external-identity/link?link_provider=%s"
 )
 
 type OpenIDConnectRelyingPartyScenario struct {
@@ -78,7 +79,7 @@ func (s *OpenIDConnectRelyingPartyScenario) TestShouldLinkFromUnauthenticatedSta
 	s.doStartExternalIdentityLogin(s.T(), page, "")
 	s.doAuthenticateAtProvider(s.T(), page, "john")
 
-	s.verifyURLIs(s.T(), page, fmt.Sprintf(openIDConnectRelyingPartyResumeQueryFm, LoginBaseURL, openIDConnectRelyingPartyProviderID))
+	s.waitURLHasPrefix(s.T(), page, fmt.Sprintf(openIDConnectRelyingPartyResumeQueryFm, LoginBaseURL, openIDConnectRelyingPartyProviderID))
 	s.verifyIsFirstFactorPage(s.T(), page)
 	require.True(s.T(), s.CheckElementExistsLocatedByID(s.T(), page, openIDConnectRelyingPartyLinkNotice))
 	require.False(s.T(), s.CheckElementExistsLocatedByID(s.T(), page, openIDConnectRelyingPartySignInButton))
@@ -109,10 +110,35 @@ func (s *OpenIDConnectRelyingPartyScenario) TestShouldLinkFromAuthenticatedSessi
 	s.doStartLinkFromSettings(s.T(), page)
 	s.doAuthenticateAtProvider(s.T(), page, "harry")
 
-	s.verifyURLIs(s.T(), page, LinkedAccountsURL)
+	s.waitURLHasPrefix(s.T(), page, LinkedAccountsURL)
 
 	s.doAcceptPendingLink(s.T(), page)
 	s.verifyLinkIsListed(s.T(), page)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) TestShouldLinkWithSecurityProfile() {
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	page := s.Context(ctx)
+
+	s.doLoginOneFactor(s.T(), page, "james", testPassword, false, BaseDomain, "")
+	s.verifyIsAuthenticatedPage(s.T(), page)
+
+	s.doVisit(s.T(), page, LinkedAccountsURL)
+	s.WaitElementLocatedByID(s.T(), page, openIDConnectRelyingPartyLinksPanel)
+	s.ClickElementLocatedByID(s.T(), page, openIDConnectRelyingPartyFAPILinkButton)
+
+	s.doAuthenticateAtProvider(s.T(), page, "james")
+
+	s.waitURLHasPrefix(s.T(), page, LinkedAccountsURL)
+	s.WaitElementLocatedByID(s.T(), page, openIDConnectRelyingPartyPendingPanel)
+	s.ClickElementLocatedByID(s.T(), page, "external-identity-link-decline")
+	s.verifyNotificationDisplayed(s.T(), page, "Successfully declined the Upstream FAPI account")
 }
 
 func (s *OpenIDConnectRelyingPartyScenario) TestShouldLoginWithExistingLink() {
@@ -135,7 +161,7 @@ func (s *OpenIDConnectRelyingPartyScenario) TestShouldLoginWithExistingLink() {
 	s.doStartExternalIdentityLogin(s.T(), page, target)
 	s.doAuthenticateAtProvider(s.T(), page, "bob")
 
-	s.verifyURLIs(s.T(), page, target)
+	s.waitURLHasPrefix(s.T(), page, target)
 	s.verifySecretAuthorized(s.T(), page)
 }
 

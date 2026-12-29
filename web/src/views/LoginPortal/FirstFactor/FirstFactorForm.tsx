@@ -26,6 +26,7 @@ import { useRestoreFocus } from "@hooks/RestoreFocus";
 import LoginLayout from "@layouts/LoginLayout";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postFirstFactor } from "@services/Password";
+import { clearSignedOutNotice } from "@services/SignedOutNotice";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
 import ExternalIdentityForm from "@views/LoginPortal/FirstFactor/ExternalIdentityForm";
 import ExternalIdentityLinkNotice from "@views/LoginPortal/FirstFactor/ExternalIdentityLinkNotice";
@@ -40,6 +41,7 @@ export interface Props {
     resetPassword: boolean;
     resetPasswordCustomURL: string;
     registrationURL: string;
+    signedOut?: boolean;
 
     onAuthenticationStart: () => void;
     onAuthenticationStop: () => void;
@@ -69,6 +71,14 @@ const FirstFactorForm = function (props: Props) {
     const [passwordError, setPasswordError] = useState(false);
     const [loading, setLoading] = useState(false);
     const [externalLoading, setExternalLoading] = useState(false);
+
+    // The notice is kept until it's on screen, so it survives the page being loaded again before then, and isn't shown again
+    // when the page is refreshed afterwards.
+    useEffect(() => {
+        if (props.signedOut) {
+            clearSignedOutNotice();
+        }
+    }, [props.signedOut]);
 
     const usernameRef = useRef<HTMLInputElement | null>(null);
     const passwordRef = useRef<HTMLInputElement | null>(null);
@@ -279,6 +289,13 @@ const FirstFactorForm = function (props: Props) {
         >
             <form id={"form-login"} onSubmit={(e) => e.preventDefault()}>
                 <div className="grid grid-cols-1 gap-5">
+                    {props.signedOut ? (
+                        <div className="w-full">
+                            <Alert id="signed-out-notice" role="status">
+                                <AlertTitle>{translate("You have been signed out")}</AlertTitle>
+                            </Alert>
+                        </div>
+                    ) : null}
                     {props.externalIdentityLink ? (
                         <div className="w-full">
                             <ExternalIdentityLinkNotice provider={props.externalIdentityLink} />

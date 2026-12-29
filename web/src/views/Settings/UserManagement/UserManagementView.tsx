@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { KeyRound, Mail, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { KeyRound, LogOut, Mail, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { ColumnDef, DataTable, RowAction } from "@components/DataTable";
@@ -28,6 +28,7 @@ import VerifyActionDialog from "@views/Settings/Common/VerifyActionDialog";
 import EditUserDialog from "@views/Settings/UserManagement/EditUserDialog";
 import NewUserDialog from "@views/Settings/UserManagement/NewUserDialog";
 import SetPasswordDialog from "@views/Settings/UserManagement/SetPasswordDialog";
+import SignOutUserDialog from "@views/Settings/UserManagement/SignOutUserDialog";
 import VerifyDeleteUserDialog from "@views/Settings/UserManagement/VerifyDeleteUserDialog";
 
 interface MoreMenuAnchor {
@@ -58,12 +59,14 @@ const UserManagementView = () => {
     const [userToDelete, setUserToDelete] = useState("");
     const [userForPasswordReset, setUserForPasswordReset] = useState("");
     const [userForPasswordChange, setUserForPasswordChange] = useState("");
+    const [userToSignOut, setUserToSignOut] = useState("");
 
     const [isEditUserDialogOpen, setIsEditUserDialogOpen] = useState(false);
     const [isNewUserDialogOpen, setIsNewUserDialogOpen] = useState(false);
     const [isVerifyDeleteUserDialogOpen, setIsVerifyDeleteUserDialogOpen] = useState(false);
     const [isPasswordResetDialogOpen, setIsPasswordResetDialogOpen] = useState(false);
     const [isPasswordChangeDialogOpen, setIsPasswordChangeDialogOpen] = useState(false);
+    const [isSignOutDialogOpen, setIsSignOutDialogOpen] = useState(false);
 
     const [moreMenuAnchor, setMoreMenuAnchor] = useState<MoreMenuAnchor | null>(null);
 
@@ -132,6 +135,10 @@ const UserManagementView = () => {
         setIsPasswordChangeDialogOpen(false);
     }, []);
 
+    const handleCloseSignOutDialog = useCallback(() => {
+        setIsSignOutDialogOpen(false);
+    }, []);
+
     const handleSendPasswordResetEmail = useCallback(
         () =>
             run(async () => {
@@ -168,6 +175,12 @@ const UserManagementView = () => {
         handleOpenPasswordChangeDialog(menuUsername);
     }, [handleCloseMoreMenu, handleOpenPasswordChangeDialog, menuUsername]);
 
+    const handleMenuSignOut = useCallback(() => {
+        handleCloseMoreMenu();
+        setUserToSignOut(menuUsername);
+        setIsSignOutDialogOpen(true);
+    }, [handleCloseMoreMenu, menuUsername]);
+
     const handleMenuEdit = useCallback(() => {
         handleCloseMoreMenu();
         handleOpenEditUserDialog(menuUsername);
@@ -198,14 +211,14 @@ const UserManagementView = () => {
             {
                 field: "display_name",
                 header: translate("Display Name"),
-                text: (row) => row.display_name ?? "",
+                text: (row) => row.display_name,
                 value: (row) => row.display_name || "-",
             },
             {
                 field: "mail",
                 header: translate("Email"),
-                text: (row) => (row.mail ?? []).join("; "),
-                value: (row) => (row.mail && row.mail.length > 0 ? row.mail.join(", ") : "-"),
+                text: (row) => row.mail.join("; "),
+                value: (row) => row.mail.join(", ") || "-",
             },
             {
                 field: "last_logged_in",
@@ -310,6 +323,7 @@ const UserManagementView = () => {
                 open={isPasswordChangeDialogOpen}
                 username={userForPasswordChange || ""}
             />
+            <SignOutUserDialog onClose={handleCloseSignOutDialog} open={isSignOutDialogOpen} username={userToSignOut} />
             <VerifyActionDialog
                 cancelText={translate("Cancel")}
                 confirmText={translate("Send Password Reset Email")}
@@ -335,6 +349,10 @@ const UserManagementView = () => {
                             <DropdownMenuItem id="user-menu-change-password" onClick={handleMenuChangePassword}>
                                 <KeyRound />
                                 {translate("Change Password")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem id="user-menu-sign-out" onClick={handleMenuSignOut}>
+                                <LogOut />
+                                {translate("Sign Out")}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                         </>

@@ -15,7 +15,7 @@ type Suite struct {
 	Name      string
 	Plan      Plan
 	Clients   []schema.IdentityProvidersOpenIDConnectClient
-	Providers []schema.AuthenticationBackendExternalIdentityProvider
+	Providers map[string]schema.AuthenticationBackendIdentityProvidersClient
 
 	// TrustAnchors are the PEM encoded certificate authorities which issued the client certificates of the Plan, which
 	// Authelia must trust for the tls_client_auth client authentication method.

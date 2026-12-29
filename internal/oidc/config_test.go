@@ -977,13 +977,30 @@ func TestMisc(t *testing.T) {
 	assert.Nil(t, config.GetIntrospectionJWTResponseStrategy(context.Background()))
 	assert.Nil(t, config.GetJWTSecuredAuthorizeResponseModeStrategy(context.Background()))
 
-	secret, err := config.GetGlobalSecret(context.Background())
+	key, err := config.GetGlobalSecretKey(t.Context(), "")
 	assert.NoError(t, err)
-	assert.Nil(t, secret)
+	assert.Nil(t, key)
 
-	secrets, err := config.GetRotatedGlobalSecrets(context.Background())
+	keys, err := config.GetRotatedGlobalSecretKeys(t.Context())
 	assert.NoError(t, err)
-	assert.Nil(t, secrets)
+	assert.Nil(t, keys)
+
+	assert.False(t, config.GetPreserveIDTokenNullClaims(t.Context()))
+	assert.False(t, config.GetPreserveUserinfoNullClaims(t.Context()))
+
+	secrets := &oidc.Config{GlobalSecret: []byte("current"), RotatedGlobalSecrets: [][]byte{[]byte("first"), []byte("second")}}
+
+	key, err = secrets.GetGlobalSecretKey(t.Context(), "")
+	assert.NoError(t, err)
+	assert.Equal(t, &oauthelia2.HMACKey{Secret: []byte("current")}, key)
+
+	key, err = secrets.GetGlobalSecretKey(t.Context(), oauthelia2.HMACAlgorithmHS256)
+	assert.NoError(t, err)
+	assert.Nil(t, key, "there is no key for a specific algorithm")
+
+	keys, err = secrets.GetRotatedGlobalSecretKeys(t.Context())
+	assert.NoError(t, err)
+	assert.Equal(t, []oauthelia2.HMACKey{{Secret: []byte("first")}, {Secret: []byte("second")}}, keys)
 
 	assert.Equal(t, time.Minute*5, config.GetJWTSecuredAuthorizeResponseModeLifespan(context.Background()))
 
@@ -1324,7 +1341,7 @@ func getTestHandlerIndex[T any, H any](handlers []H) int {
 func TestNewHTTPClientShouldUseTheLogger(t *testing.T) {
 	client := oidc.NewHTTPClient(nil)
 
-	assert.IsType(t, &logging.LeveledLogger{}, client.Logger)
+	assert.IsType(t, &logging.LeveledHandler{}, client.Logger.Handler())
 	assert.Equal(t, 3, client.RetryMax)
 	assert.Equal(t, time.Millisecond*500, client.RetryWaitMin)
 	assert.Equal(t, time.Second*4, client.RetryWaitMax)

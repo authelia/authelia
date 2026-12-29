@@ -1,0 +1,36 @@
+---
+authentication_backend:
+  identity_providers:
+    clients:
+      example:
+        oauth2:
+          name: 'Example'
+          issuer: 'https://id.example.com'
+          client_id: 'authelia'
+          client_secret: 'insecure_secret'
+          response_type: 'code id_token'
+          authorization_parameters:
+            prompt: 'login'
+          pkce:
+            challenge_method: 'S256'
+          authentication_methods_reference:
+            trust: false
+            default: []
+            override: false
+          claims_mapping: {}
+          discovery:
+            disable: false
+          endpoints:
+            authorization: ''
+            jwks: ''
+      discord:
+        oauth2:
+          type: 'discord'
+          name: 'Discord'
+          client_id: 'example_client_id'
+          client_secret: 'insecure_secret'
+      plex:
+        plex:
+          name: 'Plex'
+          client_id: 'example_random_client_id'
+...

@@ -20,8 +20,10 @@ var (
 	ErrorMessagePasswordBackendComplexity       = ErrorMessage{Code: "password_backend_complexity", Message: "0000052D."}
 	ErrorMessagePasswordIncorrect               = ErrorMessage{Code: "password_incorrect", Message: "Incorrect Password"}
 	ErrorMessagePasswordResetFailed             = ErrorMessage{Code: "password_reset_failed", Message: "Unable to reset your password."}
+	ErrorMessagePasswordResetLogoutIncomplete   = ErrorMessage{Code: "password_reset_logout_incomplete", Message: "The password has been reset but other sessions may still be signed in."}
 	ErrorMessagePasswordChangeFailed            = ErrorMessage{Code: "password_change_failed", Message: "Unable to change your password."}
 	ErrorMessagePasswordChangeLogoutIncomplete  = ErrorMessage{Code: "password_change_logout_incomplete", Message: "The password has been changed but some sessions could not be signed out."}
+	ErrorMessageUserSessionsLogoutIncomplete    = ErrorMessage{Code: "user_sessions_logout_incomplete", Message: "Some sessions could not be signed out."}
 	ErrorMessageTOTPOptionsFailed               = ErrorMessage{Code: "totp_options_failed", Message: "Unable to retrieve TOTP registration options."}
 	ErrorMessageTOTPRegisterFailed              = ErrorMessage{Code: "totp_register_failed", Message: "Unable to set up one-time password."}
 	ErrorMessageTOTPRegisterSessionDeleteFailed = ErrorMessage{Code: "totp_register_session_delete_failed", Message: "Unable to delete one-time password registration session."}
@@ -55,6 +57,8 @@ var (
 	ErrorMessageUserSelfDeleteForbidden         = ErrorMessage{Code: "user_self_delete_forbidden", Message: "An administrator cannot delete their own account."}
 	ErrorMessageUserSelfDemoteForbidden         = ErrorMessage{Code: "user_self_demote_forbidden", Message: "An administrator cannot remove themselves from the administrator group."}
 	ErrorMessageUserSelfResetForbidden          = ErrorMessage{Code: "user_self_reset_forbidden", Message: "An administrator cannot send themselves a password reset. Use the password change in the user settings."}
+	ErrorMessageUserSelfLogoutForbidden         = ErrorMessage{Code: "user_self_logout_forbidden", Message: "An administrator cannot sign themselves out here. Use the security settings."}
+	ErrorMessageUserLogoutIncomplete            = ErrorMessage{Code: "user_logout_incomplete", Message: "Some of the user's sessions could not be signed out."}
 	ErrorMessageUserNoEmail                     = ErrorMessage{Code: "user_no_email", Message: "The user has no email address. Change their password directly instead."}
 	ErrorMessageUserPasswordResetEmailFailed    = ErrorMessage{Code: "user_password_reset_email_failed", Message: "Unable to send password reset email."}
 	ErrorMessageGroupNotFound                   = ErrorMessage{Code: "group_not_found", Message: "Group not found."}
@@ -81,8 +85,10 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessagePasswordBackendComplexity,
 	ErrorMessagePasswordIncorrect,
 	ErrorMessagePasswordResetFailed,
+	ErrorMessagePasswordResetLogoutIncomplete,
 	ErrorMessagePasswordChangeFailed,
 	ErrorMessagePasswordChangeLogoutIncomplete,
+	ErrorMessageUserSessionsLogoutIncomplete,
 	ErrorMessageTOTPOptionsFailed,
 	ErrorMessageTOTPRegisterFailed,
 	ErrorMessageTOTPRegisterSessionDeleteFailed,
@@ -116,6 +122,8 @@ var ErrorMessages = []ErrorMessage{
 	ErrorMessageUserSelfDeleteForbidden,
 	ErrorMessageUserSelfDemoteForbidden,
 	ErrorMessageUserSelfResetForbidden,
+	ErrorMessageUserSelfLogoutForbidden,
+	ErrorMessageUserLogoutIncomplete,
 	ErrorMessageUserNoEmail,
 	ErrorMessageUserPasswordResetEmailFailed,
 	ErrorMessageGroupNotFound,

@@ -62,6 +62,19 @@ it("keeps the client header visible when it is collapsible", () => {
     expect(screen.getByTestId("openid-consent-client-name")).toHaveTextContent("Test Client");
 });
 
+it.each([true, false])("renders how long the access lasts when collapsible is %s", (collapsible) => {
+    render(
+        <DecisionFormRequest
+            collapsible={collapsible}
+            response={response({ access_lifespan: 3600, access_mode: "token" })}
+            claims={["name"]}
+            onChangeClaims={vi.fn()}
+        />,
+    );
+
+    expect(screen.getByText("It can keep this access for up to {{duration}}")).toBeInTheDocument();
+});
+
 it("hides the sections until the disclosure is opened", () => {
     render(<DecisionFormRequest collapsible response={response()} claims={["name"]} onChangeClaims={vi.fn()} />);
 
@@ -98,7 +111,7 @@ it("does not render a disclosure when there is nothing to disclose", () => {
     render(
         <DecisionFormRequest
             collapsible
-            response={response({ audience: [], claims: null, essential_claims: null, resource: null, scopes: [] })}
+            response={response({ audience: [], claims: [], essential_claims: [], resource: [], scopes: [] })}
             claims={[]}
             onChangeClaims={vi.fn()}
         />,
@@ -111,7 +124,7 @@ it("renders a disclosure when every optional claim is deselected", () => {
     render(
         <DecisionFormRequest
             collapsible
-            response={response({ audience: [], essential_claims: null, resource: null, scopes: [] })}
+            response={response({ audience: [], essential_claims: [], resource: [], scopes: [] })}
             claims={[]}
             onChangeClaims={vi.fn()}
         />,
@@ -187,7 +200,7 @@ it("does not render a card header when there are no scopes", () => {
 
 it("does not render a card header when the scopes are absent", () => {
     const { container } = render(
-        <DecisionFormRequest response={response({ scopes: null })} claims={["name"]} onChangeClaims={vi.fn()} />,
+        <DecisionFormRequest response={response({ scopes: [] })} claims={["name"]} onChangeClaims={vi.fn()} />,
     );
 
     expect(container.querySelector("[data-slot='card-header']")).toBeNull();

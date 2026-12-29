@@ -24,6 +24,11 @@ Delete a user.
 
 The command asks for confirmation before deleting the user unless the --force flag is provided.
 
+All of the sessions of the user are ended including their OpenID Connect 1.0 sessions, and all of their access tokens
+and refresh tokens are revoked. The session configuration must be the same as the running Authelia instance. When the
+sessions are stored in the memory of the running Authelia instance they're ended by it instead, once it determines the
+user no longer exists.
+
 When the file authentication backend is used, a running Authelia instance only sees the change when
 authentication_backend.file.watch is true, otherwise the instance must be restarted.
 The instance must also be restarted when authentication_backend.file.path is a symbolic link, as the watch only

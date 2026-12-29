@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"testing"
 	"time"
 
@@ -75,7 +76,7 @@ func TestGetUserGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"method":"totp","has_totp":true}}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -87,7 +88,7 @@ func TestGetUserGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[]}}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"john","display_name":"","mail":[],"groups":[],"has_totp":false,"has_webauthn":false,"has_duo":false}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -99,7 +100,7 @@ func TestGetUserGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":{"username":"disabled","display_name":"Disabled User","mail":[],"groups":[]}}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":{"username":"disabled","display_name":"Disabled User","mail":[],"groups":[],"has_totp":false,"has_webauthn":false,"has_duo":false}}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -143,7 +144,7 @@ func TestGetUserGET(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: +Inf", nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data/extra/score": unsupported value: \+Inf$`), nil)
 			},
 		},
 	}
@@ -295,7 +296,7 @@ func TestUserInfoGET(t *testing.T) {
 				config.Administration.AdminGroup = "admins"
 			},
 			Groups:   []string{"admins"},
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
+			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false,"administration":{"user_management":false,"group_management":false}}`,
 		},
 		{
 			Name: "ShouldOmitAdministrationForNonAdmin",
@@ -377,7 +378,7 @@ func TestUserInfoPOST(t *testing.T) {
 	}{
 		{
 			Name:     "ShouldMatchMasterResponseShape",
-			Expected: `{"display_name":"John Smith","emails":null,"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
+			Expected: `{"display_name":"John Smith","emails":[],"method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false,"has_recovery_codes":false,"low_recovery_codes":false}`,
 		},
 	}
 
@@ -749,7 +750,7 @@ func TestAllUsersInfoGET(t *testing.T) {
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-				assert.JSONEq(t, `{"status":"OK","data":[{"username":"john","display_name":"John","mail":[],"groups":[],"last_logged_in":"2026-01-02T10:00:00Z","method":"totp","has_totp":true},{"username":"jane","display_name":"","mail":[],"groups":[]}]}`, string(mock.Ctx.Response.Body()))
+				assert.JSONEq(t, `{"status":"OK","data":[{"username":"john","display_name":"John","mail":[],"groups":[],"last_logged_in":"2026-01-02T10:00:00Z","method":"totp","has_totp":true,"has_webauthn":false,"has_duo":false},{"username":"jane","display_name":"","mail":[],"groups":[],"has_totp":false,"has_webauthn":false,"has_duo":false}]}`, string(mock.Ctx.Response.Body()))
 			},
 		},
 		{
@@ -787,6 +788,30 @@ func TestAllUsersInfoGET(t *testing.T) {
 			},
 		},
 		{
+			Name: "ShouldReplaceInvalidUTF8InAttributes",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{*authentication.NewUser("john", "").WithDisplayName("J\xffhn").WithExtra("site", "bad\xff").Build(), *authentication.NewUser("jane", "").Build()}, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Contains(t, string(mock.Ctx.Response.Body()), "\"display_name\":\"J\ufffdhn\"")
+				assert.Contains(t, string(mock.Ctx.Response.Body()), "\"site\":\"bad\ufffd\"")
+				assert.Contains(t, string(mock.Ctx.Response.Body()), `"username":"jane"`)
+			},
+		},
+		{
+			Name: "ShouldReturnEmptyListWhenThereAreNoUsers",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{}, nil)
+				mock.StorageMock.EXPECT().LoadAllUserInfoAndMetadata(mock.Ctx).Return(nil, nil)
+			},
+			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
+				assert.Equal(t, `{"status":"OK","data":[]}`, string(mock.Ctx.Response.Body()))
+			},
+		},
+		{
 			Name: "ShouldReturnErrorWhenResponseCannotBeEncoded",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.UserProviderMock.EXPECT().ListUsers().Return([]authentication.UserDetailsExtended{*authentication.NewUser("john", "").WithExtra("score", math.NaN()).Build()}, nil)
@@ -795,7 +820,7 @@ func TestAllUsersInfoGET(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.Assert500KO(t, middlewares.ErrorMessageOperationFailed)
 
-				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, "Unable to set user info response in body: unable to marshal JSON body: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported value: NaN", nil)
+				mock.AssertLogEntryAdvanced(t, 0, logrus.ErrorLevel, regexp.MustCompile(`^Unable to set user info response in body: unable to marshal JSON body: json: .+ within "/data/0/extra/score": unsupported value: NaN$`), nil)
 			},
 		},
 	}
@@ -960,7 +985,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenNoBodyProvided() {
 	MethodPreferencePOST(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), messageOperationFailed)
-	s.mock.AssertLastLogMessage(s.T(), "Error occurred parsing the second factor method preference request body", "unable to parse body: unexpected end of JSON input")
+	s.mock.AssertLastLogMessage(s.T(), "Error occurred parsing the second factor method preference request body", "unable to parse body: jsontext: unexpected EOF")
 	assert.Equal(s.T(), logrus.ErrorLevel, s.mock.Hook.LastEntry().Level)
 }
 
@@ -969,7 +994,7 @@ func (s *SaveSuite) TestShouldReturnError500WhenMalformedBodyProvided() {
 	MethodPreferencePOST(s.mock.Ctx)
 
 	s.mock.Assert200KO(s.T(), messageOperationFailed)
-	s.mock.AssertLastLogMessage(s.T(), "Error occurred parsing the second factor method preference request body", "unable to parse body: unexpected end of JSON input")
+	s.mock.AssertLastLogMessage(s.T(), "Error occurred parsing the second factor method preference request body", "unable to parse body: jsontext: unexpected EOF after offset 15")
 	assert.Equal(s.T(), logrus.ErrorLevel, s.mock.Hook.LastEntry().Level)
 }
 

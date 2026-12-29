@@ -6,7 +6,7 @@ package oidc
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"mime"
@@ -636,7 +636,7 @@ func getSectorIdentifierURICache(ctx ClientContext, cache map[string][]string, s
 		return nil, fmt.Errorf("error occurred making request to '%s' for the sector identifier document: %w", sectorURI, err)
 	}
 
-	if err = json.NewDecoder(resp.Body).Decode(&redirectURIs); err != nil {
+	if err = json.UnmarshalRead(resp.Body, &redirectURIs); err != nil {
 		return nil, fmt.Errorf("error occurred decoding request from '%s' with the sector identifier document: %w", sectorURI, err)
 	}
 
@@ -821,6 +821,21 @@ func RequesterIsAuthorizeCodeFlow(requester oauthelia2.Requester) (is bool) {
 	}
 
 	return false
+}
+
+// RequesterMitigatesCodeInjection returns true if the client is able to detect that the Authorization Code which would be
+// issued for the requester was injected, either with PKCE or by validating the 'nonce' value of the ID Token. This is also
+// true if the requester would not result in an Authorization Code.
+//
+// See: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-18#section-7.5.1.1
+func RequesterMitigatesCodeInjection(requester oauthelia2.Requester) (mitigates bool) {
+	if !RequesterIsAuthorizeCodeFlow(requester) {
+		return true
+	}
+
+	form := requester.GetRequestForm()
+
+	return form.Get(FormParameterCodeChallenge) != "" || (form.Get(FormParameterNonce) != "" && requester.GetRequestedScopes().Has(ScopeOpenID))
 }
 
 // AudienceMatchesRequester is used to dynamically match a requested resource to a access requester.

@@ -149,25 +149,3 @@ export async function Get<T = undefined>(path: string, signal?: AbortSignal): Pr
 
     return d;
 }
-
-export async function GetWithOptionalData<T = undefined>(path: string, signal?: AbortSignal): Promise<null | T> {
-    const res = await axios.get<ServiceResponse<T>>(path, { signal });
-
-    const { code, errored } = hasServiceError(res);
-
-    if (res.status !== 200 || errored) {
-        throw new ServiceError(`Failed GET from ${path}. Code: ${res.status}.`, res.status, code);
-    }
-
-    const d = toData<T>(res);
-
-    if (d === null) {
-        return null;
-    }
-
-    if (!d) {
-        throw new Error("unexpected type of response");
-    }
-
-    return d;
-}

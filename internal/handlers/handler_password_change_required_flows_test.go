@@ -24,6 +24,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
@@ -351,9 +352,9 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 
 	mock.Ctx.Providers.UserAttributeResolver = &expression.UserAttributes{}
 	mock.Ctx.Configuration.AuthenticationBackend.PasswordChange.RequiredAttribute = "pwd_reset"
-	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(server.URL+"/token", key, false)
+	mock.Ctx.Providers.ExternalIdentity = newTestRelyingPartyProvidersWithUpstream(t, server, "/token", key, false)
 	mock.Ctx.SetUserValue("provider", "example")
-	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state")
+	mock.Ctx.Request.SetRequestURI("/api/identity/example/callback?code=the-code&state=the-state&iss=https%3A%2F%2Fop.example.com")
 	mock.Ctx.Request.SetHost("login.example.com:8080")
 
 	userSession, err := mock.Ctx.GetSession()
@@ -361,9 +362,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 
 	userSession.ExternalIdentity = &session.ExternalIdentityFlow{
 		Provider:      "example",
-		State:         "the-state",
-		Nonce:         "the-nonce",
-		CodeVerifier:  "the-verifier",
+		Handle:        newTestExternalIdentityHandle("the-state", "the-nonce", "the-verifier", identity.ResponseModeQuery, false),
 		TargetURL:     "https://app.example.com",
 		RequestMethod: fasthttp.MethodGet,
 		Expires:       mock.Ctx.GetClock().Now().Add(time.Minute * 3),
@@ -380,7 +379,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 		Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}, Extra: map[string]any{"pwd_reset": true}}, nil)
 	mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
 
-	FirstFactorExternalIdentityCallbackGET(mock.Ctx)
+	testExternalIdentityCallbackGET(mock, false)
 
 	assert.Equal(t, fasthttp.StatusFound, mock.Ctx.Response.StatusCode())
 	assert.NotEqual(t, "https://app.example.com/", string(mock.Ctx.Response.Header.Peek(fasthttp.HeaderLocation)))

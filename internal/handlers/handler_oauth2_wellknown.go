@@ -5,6 +5,8 @@
 package handlers
 
 import (
+	"encoding/json"
+
 	"github.com/valyala/fasthttp"
 
 	oauthelia2 "authelia.com/provider/oauth2"
@@ -43,7 +45,8 @@ func WellKnownOAuthAuthorizationServerGET(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = ctx.ReplyJSON(metadata, fasthttp.StatusOK); err != nil {
+	// The metadata omits the values which are not supported, which relies on false being considered empty.
+	if err = ctx.ReplyJSON(metadata, fasthttp.StatusOK, json.OmitEmptyWithLegacySemantics(true)); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred encoding JSON response")
 
 		ctx.ReplyStatusCode(fasthttp.StatusInternalServerError)

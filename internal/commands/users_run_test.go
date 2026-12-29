@@ -7,11 +7,13 @@ package commands
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,6 +22,7 @@ import (
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,9 +30,11 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/authelia/authelia/v4/internal/authentication"
+	"github.com/authelia/authelia/v4/internal/cache"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/mocks"
 	"github.com/authelia/authelia/v4/internal/model"
+	"github.com/authelia/authelia/v4/internal/session"
 	"github.com/authelia/authelia/v4/internal/storage"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
@@ -712,7 +717,7 @@ func TestUsersGetRunE(t *testing.T) {
 				up.EXPECT().GetUser("JOHN").Return(john(), nil)
 				sp.EXPECT().LoadUserInfoAndMetadataByUsername(gomock.Any(), "john").Return(model.UserInfo{Username: "john", Method: "totp", HasTOTP: true, LastLoggedIn: &loggedIn}, nil)
 			},
-			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"has_totp\": true,\n    \"last_logged_in\": \"2026-01-02T03:04:05Z\",\n    \"mail\": [\n      \"john@example.com\"\n    ],\n    \"method\": \"totp\",\n    \"username\": \"john\"\n  }\n]\n",
+			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"has_duo\": false,\n    \"has_totp\": true,\n    \"has_webauthn\": false,\n    \"last_logged_in\": \"2026-01-02T03:04:05Z\",\n    \"mail\": [\n      \"john@example.com\"\n    ],\n    \"method\": \"totp\",\n    \"username\": \"john\"\n  }\n]\n",
 		},
 		{
 			Name: "ShouldReturnMetadataError",
@@ -858,7 +863,7 @@ func TestUsersListRunE(t *testing.T) {
 				up.EXPECT().ListUsers().Return(users(), nil)
 				sp.EXPECT().LoadAllUserInfoAndMetadata(gomock.Any()).Return([]model.UserInfo{{Username: "harry", HasWebAuthn: true, UserCreatedAt: &created}}, nil)
 			},
-			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"username\": \"john\"\n  },\n  {\n    \"display_name\": \"Harry Potter\",\n    \"has_webauthn\": true,\n    \"user_created_at\": \"2026-01-02T03:04:05Z\",\n    \"username\": \"harry\"\n  }\n]\n",
+			stdout: "[\n  {\n    \"display_name\": \"John Doe\",\n    \"has_duo\": false,\n    \"has_totp\": false,\n    \"has_webauthn\": false,\n    \"username\": \"john\"\n  },\n  {\n    \"display_name\": \"Harry Potter\",\n    \"has_duo\": false,\n    \"has_totp\": false,\n    \"has_webauthn\": true,\n    \"user_created_at\": \"2026-01-02T03:04:05Z\",\n    \"username\": \"harry\"\n  }\n]\n",
 		},
 		{
 			Name: "ShouldReturnMetadataError",
@@ -1017,6 +1022,7 @@ func TestFormatUserOutput(t *testing.T) {
 		format      string
 		contains    []string
 		notContains []string
+		errRegexp   string
 		expected    string
 		err         string
 	}{
@@ -1108,12 +1114,28 @@ func TestFormatUserOutput(t *testing.T) {
 			contains: []string{"Mid", "John Common", "Johnny", "male", "1990-01-02", "https://example.com/site", "https://example.com/pic.png", "Australia/Melbourne", "en-AU", "+61400000000", "123", "1 Main St", "Melbourne", "VIC", "3000", "AU"},
 		},
 		{
+			Name: "ShouldReplaceInvalidUTF8",
+			setup: func(users []authentication.UserDetailsExtended) {
+				users[0].Extra = map[string]any{"site": "bad\xff"}
+			},
+			format:   cmdFlagValueFormatJSON,
+			contains: []string{"\"site\": \"bad\ufffd\""},
+		},
+		{
+			Name: "ShouldRetainNumberPrecision",
+			setup: func(users []authentication.UserDetailsExtended) {
+				users[0].Extra = map[string]any{"id": int64(math.MaxInt64), "nested": map[string]any{"ids": []any{uint64(math.MaxUint64)}}}
+			},
+			format:   cmdFlagValueFormatJSON,
+			contains: []string{`"id": 9223372036854775807`, `18446744073709551615`},
+		},
+		{
 			Name: "ShouldReturnErrorWhenUserCannotBeEncodedAsJSON",
 			setup: func(users []authentication.UserDetailsExtended) {
 				users[0].Extra = map[string]any{"bad": make(chan int)}
 			},
-			format: cmdFlagValueFormatJSON,
-			err:    "error occurred encoding users as JSON: json: error calling MarshalJSON for type *authentication.UserDetailsExtended: json: unsupported type: chan int",
+			format:    cmdFlagValueFormatJSON,
+			errRegexp: `^error occurred encoding users as JSON: json: .+ within "/extra/bad"`,
 		},
 		{
 			Name:   "ShouldReturnErrorWhenWriterFailsWritingJSON",
@@ -1140,6 +1162,13 @@ func TestFormatUserOutput(t *testing.T) {
 			}
 
 			err := FormatUserOutput(writer, users, tc.fields, tc.format)
+
+			if tc.errRegexp != "" {
+				require.Error(t, err)
+				assert.Regexp(t, tc.errRegexp, err.Error())
+
+				return
+			}
 
 			if tc.err != "" {
 				assert.EqualError(t, err, tc.err)
@@ -1253,7 +1282,7 @@ func TestUsersAddRunE(t *testing.T) {
 		{
 			Name:    "ShouldErrorOnMalformedJSON",
 			payload: "{not-json",
-			err:     "error parsing user JSON: invalid character 'n' looking for beginning of object key string",
+			err:     "error parsing user JSON: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 2",
 		},
 		{
 			Name:    "ShouldRejectUnknownJSONField",
@@ -1273,7 +1302,7 @@ func TestUsersAddRunE(t *testing.T) {
 		{
 			Name:    "ShouldRejectNonObjectJSONAddress",
 			payload: `{"username":"john","password":"apple123","address":"1 Main St"}`,
-			err:     "error parsing user JSON: invalid address: json: cannot unmarshal string into Go value of type map[string]jsontext.Value",
+			err:     "error parsing user JSON: invalid address: json: cannot unmarshal JSON string into Go map[string]jsontext.Value",
 		},
 		{
 			Name:    "ShouldAcceptKnownJSONAddressFields",
@@ -1568,7 +1597,9 @@ func TestUsersAddRunE(t *testing.T) {
 			err := ctx.UsersAddRunE()(cmd, nil)
 
 			if tc.err != "" {
-				require.EqualError(t, err, tc.err)
+				require.Error(t, err)
+
+				require.Equal(t, tc.err, strings.ReplaceAll(err.Error(), "unable to unmarshal", "cannot unmarshal"))
 			} else {
 				require.NoError(t, err)
 			}
@@ -1654,13 +1685,19 @@ func TestUsersAddFromJSON(t *testing.T) {
 			Name:  "ShouldErrorOnBadJSON",
 			file:  func(t *testing.T) string { return "-" },
 			stdin: strings.NewReader(`{"username":`),
-			err:   "error parsing user JSON: unexpected end of JSON input",
+			err:   "error parsing user JSON: jsontext: unexpected EOF within \"/username\" after offset 12",
 		},
 		{
 			Name:  "ShouldErrorOnInvalidFieldType",
 			file:  func(t *testing.T) string { return "-" },
 			stdin: strings.NewReader(`{"username":"john","password":5}`),
-			err:   "error parsing user JSON: invalid password: json: cannot unmarshal number into Go value of type string",
+			err:   "error parsing user JSON: json: cannot unmarshal JSON object into Go authentication.UserDetailsExtended: invalid password: json: cannot unmarshal JSON number into Go string",
+		},
+		{
+			Name:  "ShouldErrorOnDuplicateNames",
+			file:  func(t *testing.T) string { return "-" },
+			stdin: strings.NewReader(`{"username":"john","username":"jane"}`),
+			err:   "error parsing user JSON: jsontext: duplicate object member name \"username\"",
 		},
 		{
 			Name:     "ShouldErrorWhenFileFlagIsNotAString",
@@ -1689,7 +1726,9 @@ func TestUsersAddFromJSON(t *testing.T) {
 			user, err := usersAddFromJSON(cmd)
 
 			if tc.err != "" {
-				assert.EqualError(t, err, strings.ReplaceAll(tc.err, "{file}", file))
+				require.Error(t, err)
+
+				assert.Equal(t, strings.ReplaceAll(tc.err, "{file}", file), strings.ReplaceAll(err.Error(), "unable to unmarshal", "cannot unmarshal"))
 				assert.Nil(t, user)
 
 				return
@@ -2615,6 +2654,8 @@ func TestUsersDeleteRunE(t *testing.T) {
 			ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
 			defer ctrl.Finish()
 
+			ctx.providers.Session = &fakeSessionProvider{}
+
 			if tc.ctxSetup != nil {
 				tc.ctxSetup(ctx)
 			}
@@ -2663,6 +2704,174 @@ func TestUsersDeleteRunE(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestUsersDeleteRunEShouldEndSessions(t *testing.T) {
+	const (
+		domain = "example.com"
+		issuer = "https://auth.example.com"
+	)
+
+	john := &authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}
+
+	testCases := []struct {
+		name              string
+		storage           string
+		oidc              bool
+		expectedRemaining map[string]int
+		expectedTasks     int
+		expectedLog       string
+	}{
+		{"ShouldEndSessionsAndOpenIDConnectSessions", schema.SessionStorageInternal, true, map[string]int{"john": 0, "fred": 1}, 1, ""},
+		{"ShouldOnlyEndSessionsWithoutOpenIDConnect", schema.SessionStorageInternal, false, map[string]int{"john": 0, "fred": 1}, 0, ""},
+		{"ShouldWarnWhenSessionsAreInTheMemoryOfTheServer", schema.SessionStorageCache, true, map[string]int{"john": 1, "fred": 1}, 1, usersSessionMemoryWarning + "\n"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, ctrl, userProvider, _ := newTestUsersCmdCtx(t)
+			defer ctrl.Finish()
+
+			store := newTestSQLiteStore(t)
+
+			defer func() {
+				_ = store.Close()
+			}()
+
+			ctx.providers.StorageProvider = &unclosableStorage{Provider: store}
+			ctx.config.Session = schema.Session{
+				Storage: tc.storage,
+				Secret:  "a-session-secret-for-tests",
+				Cookies: []schema.SessionCookie{{Domain: domain}},
+			}
+
+			if tc.oidc {
+				ctx.config.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{}
+			}
+
+			server := NewCmdCtx()
+
+			server.config = ctx.config
+			server.providers.StorageProvider = store
+			server.providers.Cache = cache.NewMemory()
+
+			require.NoError(t, server.providers.Finalize(server))
+
+			strategy, err := server.providers.Session.GetStrategy(domain)
+			require.NoError(t, err)
+
+			repository, sector := storage.NewSessionRepository(store), strategy.GetIssuer()
+
+			for username := range tc.expectedRemaining {
+				subject := uuid.Must(uuid.NewRandom())
+
+				require.NoError(t, repository.Save(t.Context(), sector, username+"-id", username+"-pid", username, time.Hour, []byte("data")))
+				require.NoError(t, store.SaveUserOpaqueIdentifier(t.Context(), model.UserOpaqueIdentifier{Service: "openid", Username: username, Identifier: subject}))
+
+				record, err := store.GetOrCreateOAuth2SessionID(t.Context(), sector, "", username+"-pid")
+				require.NoError(t, err)
+				require.NoError(t, store.SaveOAuth2SessionIDClient(t.Context(), sector, issuer, username+"-pid", record.SessionID.String(), "client", subject.String()))
+			}
+
+			userProvider.EXPECT().GetUser("john").Return(john, nil)
+			userProvider.EXPECT().DeleteUser("john").Return(nil)
+			userProvider.EXPECT().Close().Return(nil)
+
+			cmd, _, stderr := newTestCmd(t)
+
+			cmd.Flags().Bool(cmdFlagNameForce, true, "")
+
+			require.NoError(t, ctx.UsersDeleteRunE()(cmd, []string{"john"}))
+
+			assert.Equal(t, tc.expectedLog, stderr.String())
+
+			for username, expected := range tc.expectedRemaining {
+				ids, err := repository.GetIDsByUsername(t.Context(), sector, username)
+				require.NoError(t, err)
+				assert.Len(t, ids, expected, username)
+			}
+
+			tasks, err := store.LoadOAuth2SessionLogoutTasksDue(t.Context(), time.Now(), 10)
+			require.NoError(t, err)
+
+			backchannel := 0
+
+			for _, task := range tasks {
+				if task.Kind == model.OAuth2SessionLogoutTaskKindBackChannel {
+					backchannel++
+				}
+			}
+
+			assert.Equal(t, tc.expectedTasks, backchannel)
+		})
+	}
+}
+
+func TestUsersDeleteRunEShouldNotDeleteUserWhenSessionsCanNotBeReached(t *testing.T) {
+	ctx, ctrl, userProvider, storageProvider := newTestUsersCmdCtx(t)
+	defer ctrl.Finish()
+
+	expectCheckSchemaSuccess(storageProvider)
+	storageProvider.EXPECT().LoadHMACKey(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil, errors.New("no key"))
+	storageProvider.EXPECT().Close().Return(nil)
+	userProvider.EXPECT().GetUser("john").Return(&authentication.UserDetailsExtended{UserDetails: &authentication.UserDetails{Username: "john"}}, nil)
+	userProvider.EXPECT().Close().Return(nil)
+
+	cmd, _, _ := newTestCmd(t)
+
+	cmd.Flags().Bool(cmdFlagNameForce, true, "")
+
+	assert.EqualError(t, ctx.UsersDeleteRunE()(cmd, []string{"john"}), "error occurred initializing the session provider: no key")
+}
+
+func TestUsersLogoutDeletedShouldReturnErrors(t *testing.T) {
+	ctx, ctrl, _, storageProvider := newTestUsersCmdCtx(t)
+	defer ctrl.Finish()
+
+	provider := &fakeSessionProvider{err: errors.New("sessions down")}
+
+	ctx.providers.Session = provider
+	ctx.config.IdentityProviders.OIDC = &schema.IdentityProvidersOpenIDConnect{}
+
+	storageProvider.EXPECT().LoadOAuth2SessionIDsByUsername(gomock.Any(), "john").Return(nil, errors.New("storage down")).AnyTimes()
+
+	err := ctx.usersLogoutDeleted("john")
+
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "error ending the sessions: sessions down\nerror ending the OpenID Connect sessions: ")
+	assert.ErrorContains(t, err, "storage down")
+	assert.Equal(t, []string{"john"}, provider.destroyed)
+}
+
+func TestConfigValidateSessionRunE(t *testing.T) {
+	ctx, ctrl, _, _ := newTestUsersCmdCtx(t)
+	defer ctrl.Finish()
+
+	ctx.config.Session = schema.Session{Secret: "secret", Storage: "nowhere"}
+
+	assert.ErrorContains(t, ctx.ConfigValidateSessionRunE(nil, nil), "storage")
+	assert.Error(t, ctx.ConfigValidateSessionRunE(nil, nil))
+}
+
+type fakeSessionProvider struct {
+	session.Provider
+
+	destroyed []string
+	err       error
+}
+
+func (p *fakeSessionProvider) DestroyByUsername(_ context.Context, username string, _ ...string) (err error) {
+	p.destroyed = append(p.destroyed, username)
+
+	return p.err
+}
+
+type unclosableStorage struct {
+	storage.Provider
+}
+
+func (s *unclosableStorage) Close() (err error) {
+	return nil
 }
 
 func TestUsersGroupsListRunE(t *testing.T) {

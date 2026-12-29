@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-import { ChangeEvent, KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChangeEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { useTranslation } from "react-i18next";
 
@@ -64,7 +64,8 @@ const IdentityVerificationDialog = function (props: Props) {
         };
     }, []);
 
-    const open = useMemo(() => ready && !closing && opening && !!elevation, [ready, closing, opening, elevation]);
+    // The parent stops asking for the dialog to open once it has, so whether it still is doesn't decide if it's shown.
+    const open = ready && !closing && !!elevation;
     const { captureFocus, restoreFocus } = useRestoreFocus(loading || !open);
 
     const wasRateLimitedRef = useRef(rateLimited);
