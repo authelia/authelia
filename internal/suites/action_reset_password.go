@@ -32,7 +32,18 @@ func (rs *RodSession) doCompletePasswordReset(t *testing.T, page *rod.Page, newP
 
 func (rs *RodSession) doSuccessfullyCompletePasswordReset(t *testing.T, page *rod.Page, newPassword1, newPassword2 string) {
 	rs.doCompletePasswordReset(t, page, newPassword1, newPassword2)
+	rs.doMaybeDismissPasswordResetRetained(t, page)
 	rs.verifyIsFirstFactorPage(t, page)
+}
+
+func (rs *RodSession) doMaybeDismissPasswordResetRetained(t *testing.T, page *rod.Page) {
+	rs.WaitElementLocatedBySelector(t, page, "#reset-password-sessions-stage, #first-factor-stage")
+
+	if !rs.CheckElementExistsLocatedByID(t, page, "reset-password-sessions-stage") {
+		return
+	}
+
+	rs.ClickElementLocatedBySelector(t, page, "#reset-password-sessions-stage #sign-in-button")
 }
 
 func (rs *RodSession) doUnsuccessfulPasswordReset(t *testing.T, page *rod.Page, newPassword1, newPassword2 string) {

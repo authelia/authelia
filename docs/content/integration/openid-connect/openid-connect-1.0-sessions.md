@@ -139,7 +139,7 @@ itself rather than introspecting it can't determine that it was revoked, and may
 An End-User who resets their password and has no second factor method is treated in the same way, i.e. all of their
 refresh tokens and Access Tokens are revoked in addition to ending their other sessions. The Access Tokens and the
 refresh tokens granted with the `offline_access` scope of an End-User who has a second factor method are retained, as a
-reset only proves access to their mailbox.
+reset only proves access to their mailbox. They're offered to sign in and sign out everywhere instead.
 
 An administrator who signs out a user, or changes their password, always ends all of their sessions, and can also choose
 to sign the user out everywhere, which revokes all of their refresh tokens and Access Tokens in the same way.
