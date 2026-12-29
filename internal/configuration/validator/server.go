@@ -5,7 +5,6 @@
 package validator
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -257,7 +256,7 @@ func validateServerAssets(config *schema.Configuration, validator *schema.Struct
 				continue
 			}
 
-			if err = json.Unmarshal(data, &translations); err != nil {
+			if err = utils.UnmarshalJSON(data, &translations); err != nil {
 				validator.Push(fmt.Errorf("server: asset_path: error occurred decoding the '%s' file: %w", path, err))
 
 				continue

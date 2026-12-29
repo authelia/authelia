@@ -1589,7 +1589,7 @@ func TestAdminSessionElevationPUT(t *testing.T) {
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				assertTestNoAdminElevation(t, mock)
 
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating administrator session elevation One-Time Code challenge for user 'john': error parsing the request body", "unable to parse body: invalid character 'A' looking for beginning of value")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred validating administrator session elevation One-Time Code challenge for user 'john': error parsing the request body", "unable to parse body: jsontext: invalid character 'A' at start of value")
 			},
 		},
 		{

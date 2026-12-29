@@ -50,7 +50,16 @@ it("tags every user visible string and labels extra attributes readably", () => 
             onClose={vi.fn()}
             onSuccess={vi.fn()}
             open={true}
-            user={{ extra: { custom_field: "a" }, groups: [], mail: [], username: "«john»" }}
+            user={{
+                display_name: "",
+                extra: { custom_field: "a" },
+                groups: [],
+                has_duo: false,
+                has_totp: false,
+                has_webauthn: false,
+                mail: [],
+                username: "«john»",
+            }}
         />,
     );
 

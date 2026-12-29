@@ -235,13 +235,13 @@ func TestLogoutPOSTWithPendingLogout(t *testing.T) {
 			"ShouldAppendStateToTheStoredURIsExistingQuery",
 			testLogoutPendingFn(model.OAuth2SessionLogout{ClientID: testOIDCEndSessionClientID, RedirectURI: "https://app.example.com/logged-out?b=2&a=1", State: "abc"}, time.Minute),
 			withFlow,
-			`{"status":"OK","data":{"safeTargetURL":false,"redirectURL":"https://app.example.com/logged-out?b=2\u0026a=1\u0026state=abc"}}`,
+			`{"status":"OK","data":{"safeTargetURL":false,"redirectURL":"https://app.example.com/logged-out?b=2&a=1&state=abc"}}`,
 		},
 		{
 			"ShouldKeepTheStoredURIExactlyAsRegistered",
 			testLogoutPendingFn(model.OAuth2SessionLogout{ClientID: testOIDCEndSessionClientID, RedirectURI: "HTTPS://App.example.com/logged-out?", State: "abc"}, time.Minute),
 			withFlow,
-			`{"status":"OK","data":{"safeTargetURL":false,"redirectURL":"HTTPS://App.example.com/logged-out?\u0026state=abc"}}`,
+			`{"status":"OK","data":{"safeTargetURL":false,"redirectURL":"HTTPS://App.example.com/logged-out?&state=abc"}}`,
 		},
 		{
 			"ShouldRedirectToTheStoredURIWithoutState",
@@ -440,7 +440,7 @@ func TestLogoutPOSTShouldLogoutOnBodyParseError(t *testing.T) {
 	assert.Equal(t, `{"status":"OK","data":{"safeTargetURL":false}}`, string(mock.Ctx.Response.Body()))
 	assert.True(t, strings.HasPrefix(string(mock.Ctx.Response.Header.PeekCookie("__Host-Http-authelia_session")), "__Host-Http-authelia_session=;"))
 
-	AssertLogEntryMessageAndError(t, mock.Hook.AllEntries()[0], "Error occurred parsing the logout request body", "unable to parse body: invalid character 'o' in literal null (expecting 'u')")
+	AssertLogEntryMessageAndError(t, mock.Hook.AllEntries()[0], "Error occurred parsing the logout request body", "unable to parse body: jsontext: invalid character 'o' in literal null (expecting 'u') after offset 1")
 }
 
 func TestLogoutPOSTShouldHandleSessionDestroyError(t *testing.T) {
@@ -618,7 +618,7 @@ func TestLogoutPOSTFrontChannelLogout(t *testing.T) {
 		LogoutPOST(mock.Ctx)
 
 		assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
-		assert.Equal(t, fmt.Sprintf(`{"status":"OK","data":{"safeTargetURL":false,"frontChannelLogoutURIs":["%s?iss=%s\u0026sid=%s"]}}`, uri, url.QueryEscape(issuerURL.String()), sid), string(mock.Ctx.Response.Body()))
+		assert.Equal(t, fmt.Sprintf(`{"status":"OK","data":{"safeTargetURL":false,"frontChannelLogoutURIs":["%s?iss=%s&sid=%s"]}}`, uri, url.QueryEscape(issuerURL.String()), sid), string(mock.Ctx.Response.Body()))
 	})
 
 	t.Run("ShouldIncludeHintedSessionOfTheUser", func(t *testing.T) {

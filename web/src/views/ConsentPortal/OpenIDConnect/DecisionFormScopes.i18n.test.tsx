@@ -46,7 +46,7 @@ it("does not truncate a colon delimited custom scope to its suffix", () => {
 
 it("renders a known claim with its description", () => {
     render(
-        <DecisionFormClaims claims={["email"]} checked={["email"]} essential_claims={null} onChangeChecked={vi.fn()} />,
+        <DecisionFormClaims claims={["email"]} checked={["email"]} essential_claims={[]} onChangeChecked={vi.fn()} />,
     );
 
     expect(screen.getByText("E-mail Address")).toBeInTheDocument();
@@ -57,7 +57,7 @@ it("does not truncate a colon delimited custom claim to its suffix", () => {
         <DecisionFormClaims
             claims={["urn:example:role"]}
             checked={["urn:example:role"]}
-            essential_claims={null}
+            essential_claims={[]}
             onChangeChecked={vi.fn()}
         />,
     );
@@ -84,7 +84,7 @@ it("does not repeat a custom claim that differs from its label only by case", ()
         <DecisionFormClaims
             claims={["urn:example:role"]}
             checked={["urn:example:role"]}
-            essential_claims={null}
+            essential_claims={[]}
             onChangeChecked={vi.fn()}
         />,
     );
@@ -94,7 +94,7 @@ it("does not repeat a custom claim that differs from its label only by case", ()
 
 it("shows the raw claim beside a described claim", () => {
     render(
-        <DecisionFormClaims claims={["email"]} checked={["email"]} essential_claims={null} onChangeChecked={vi.fn()} />,
+        <DecisionFormClaims claims={["email"]} checked={["email"]} essential_claims={[]} onChangeChecked={vi.fn()} />,
     );
 
     expect(screen.getByText("E-mail Address")).toBeInTheDocument();

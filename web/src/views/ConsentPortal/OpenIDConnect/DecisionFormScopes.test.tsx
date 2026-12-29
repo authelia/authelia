@@ -50,12 +50,6 @@ it("renders nothing when no scopes", () => {
     expect(container).toBeEmptyDOMElement();
 });
 
-it("renders nothing when the scopes are null", () => {
-    const { container } = render(<DecisionFormScopes scopes={null} />);
-
-    expect(container).toBeEmptyDOMElement();
-});
-
 it("shows the raw scope alongside its description", () => {
     render(<DecisionFormScopes scopes={["openid"]} />);
 

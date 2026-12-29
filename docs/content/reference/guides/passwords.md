@@ -124,7 +124,8 @@ example = 'value'
 ### JSON Format
 
 The [JSON] format uses the same keys as the [YAML Format](#yaml-format), and the same
-[JSONSchema](schemas.md#json-schema) applies to it directly. An abbreviated example of this is as follows:
+[JSONSchema](schemas.md#json-schema) applies to it directly. It is an error for a user, or a key of a user, to be
+included more than once. An abbreviated example of this is as follows:
 
 ```json {title="users-database.json"}
 {

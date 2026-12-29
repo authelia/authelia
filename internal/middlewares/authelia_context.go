@@ -6,7 +6,8 @@ package middlewares
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"net"
@@ -117,13 +118,21 @@ func (ctx *AutheliaCtx) ReplyStatusCode(statusCode int) {
 	ctx.SetBodyString(fmt.Sprintf("%d %s", statusCode, fasthttp.StatusMessage(statusCode)))
 }
 
-// ReplyJSON writes a JSON response.
-func (ctx *AutheliaCtx) ReplyJSON(data any, statusCode int) (err error) {
+// ReplyJSON writes a JSON response. A nil slice is written as an empty array, a nil map is written as null, and the names
+// of a map are written in order. Invalid UTF-8 is replaced rather than being an error, as a single value from a user
+// directory should not prevent a response. The options are applied after these and can be used to adjust them for a
+// response.
+func (ctx *AutheliaCtx) ReplyJSON(data any, statusCode int, opts ...jsonv2.Options) (err error) {
 	var (
 		body []byte
 	)
 
-	if body, err = json.Marshal(data); err != nil {
+	if body, err = jsonv2.Marshal(data,
+		jsonv2.Deterministic(true),
+		jsonv2.FormatNilMapAsNull(true),
+		jsontext.AllowInvalidUTF8(true),
+		jsonv2.JoinOptions(opts...),
+	); err != nil {
 		return fmt.Errorf("unable to marshal JSON body: %w", err)
 	}
 
@@ -527,9 +536,10 @@ func (ctx *AutheliaCtx) ReplyOK() {
 	ctx.SetBody(okMessageBytes)
 }
 
-// ParseBody parse the request body into the type of value.
+// ParseBody parse the request body into the type of value, which must be a pointer. A body is rejected if it has duplicate
+// names or invalid UTF-8, and a name only matches a field if the case is the same.
 func (ctx *AutheliaCtx) ParseBody(value any) (err error) {
-	if err = json.Unmarshal(ctx.PostBody(), &value); err != nil {
+	if err = jsonv2.Unmarshal(ctx.PostBody(), value); err != nil {
 		return fmt.Errorf("unable to parse body: %w", err)
 	}
 

@@ -97,7 +97,7 @@ function DecisionFormView({ state, userInfo }: Props) {
             getConsentResponse(flowID, subflow)
                 .then((r) => {
                     setResponse(r);
-                    setClaims(r.claims || []);
+                    setClaims(r.claims);
                 })
                 .catch((error) => {
                     setError(error);

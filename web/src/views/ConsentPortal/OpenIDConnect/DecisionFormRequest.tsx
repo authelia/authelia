@@ -28,7 +28,7 @@ function DecisionFormRequest({ claims, collapsible, onChangeClaims, response }: 
 
     const [open, setOpen] = useState(false);
 
-    const hasScopes = (response.scopes?.length ?? 0) > 0;
+    const hasScopes = response.scopes.length > 0;
 
     const sections = (
         <CardContent className="flex flex-col gap-5 px-4 py-5">
@@ -45,11 +45,11 @@ function DecisionFormRequest({ claims, collapsible, onChangeClaims, response }: 
     );
 
     const empty =
-        (response.scopes?.length ?? 0) === 0 &&
-        (response.claims?.length ?? 0) === 0 &&
-        (response.essential_claims?.length ?? 0) === 0 &&
-        (response.audience?.length ?? 0) === 0 &&
-        (response.resource?.length ?? 0) === 0;
+        !hasScopes &&
+        response.claims.length === 0 &&
+        response.essential_claims.length === 0 &&
+        response.audience.length === 0 &&
+        response.resource.length === 0;
 
     return (
         <div className="flex w-full flex-col gap-4">

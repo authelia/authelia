@@ -6,7 +6,7 @@ package identity
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -100,9 +100,9 @@ func (p *OpenIDConnectProvider) pushAuthorizationRequest(ctx context.Context, au
 		Hint        string `json:"error_hint"`
 	}{}
 
-	// A body which is not JSON leaves every value empty, which is reported below as an error response without detail
-	// or as an invalid response, so the error is not otherwise needed.
-	_ = json.Unmarshal(data, &body)
+	// The values which precede the error are retained when the body is invalid. They're only suitable for the detail of an
+	// error response, which is reported without detail if there are none, so the error is only returned for a success.
+	errBody := json.Unmarshal(data, &body)
 
 	// RFC9126 Section 2.2 specifies 201 Created, however some providers respond with 200 OK and there is nothing to
 	// gain by rejecting a response which is otherwise valid.
@@ -113,6 +113,10 @@ func (p *OpenIDConnectProvider) pushAuthorizationRequest(ctx context.Context, au
 			Description: SanitizeProviderErrorValue(body.Description),
 			Hint:        SanitizeProviderErrorValue(body.Hint),
 		})
+	}
+
+	if errBody != nil {
+		return "", fmt.Errorf("error pushing the authorization request: %w: %w", ErrPushedAuthorizationResponseInvalid, errBody)
 	}
 
 	if body.RequestURI == "" {

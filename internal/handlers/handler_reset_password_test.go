@@ -49,7 +49,7 @@ func TestResetPasswordDELETE(t *testing.T) {
 			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing reset password delete body", "unable to parse body: unexpected end of JSON input")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing reset password delete body", "unable to parse body: jsontext: unexpected EOF")
 			},
 		},
 		{
@@ -379,7 +379,7 @@ func TestResetPasswordPOST(t *testing.T) {
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
 			fasthttp.StatusOK,
 			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
-				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the reset password request body", "unable to parse body: unexpected end of JSON input")
+				AssertLogEntryMessageAndError(t, mock.Hook.LastEntry(), "Error occurred parsing the reset password request body", "unable to parse body: jsontext: unexpected EOF")
 			},
 		},
 		{
@@ -1445,7 +1445,7 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 			"ShouldHandleBodyParseError",
 			nil,
 			nil,
-			"unexpected end of JSON input",
+			"jsontext: unexpected EOF",
 		},
 		{
 			"ShouldHandleUserProviderError",

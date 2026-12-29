@@ -698,6 +698,37 @@ func TestShouldLoadJSONWithSchemaMember(t *testing.T) {
 	assert.Equal(t, "debug", config.Log.Level)
 }
 
+func TestShouldRejectDuplicateKeysInEveryFormat(t *testing.T) {
+	testCases := []struct {
+		name     string
+		file     string
+		have     string
+		expected string
+	}{
+		{"ShouldRejectYAML", "configuration.yml", "access_control:\n  default_policy: 'two_factor'\naccess_control:\n  default_policy: 'bypass'\n", `mapping key "access_control" already defined`},
+		{"ShouldRejectTOML", "configuration.toml", "[access_control]\ndefault_policy = 'two_factor'\n[access_control]\ndefault_policy = 'bypass'\n", "table access_control already exists"},
+		{"ShouldRejectJSON", "configuration.json", `{"access_control": {"default_policy": "two_factor"}, "access_control": {"default_policy": "bypass"}}`, `duplicate object member name "access_control"`},
+		{"ShouldRejectNestedJSON", "configuration.json", `{"access_control": {"default_policy": "two_factor", "default_policy": "bypass"}}`, `duplicate object member name "default_policy" within "/access_control"`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), tc.file)
+
+			require.NoError(t, os.WriteFile(path, []byte(tc.have), 0600))
+
+			val := schema.NewStructValidator()
+
+			_, config, err := Load(val, NewDefaultSources([]string{path}, DefaultEnvPrefix, DefaultEnvDelimiter)...)
+
+			require.NoError(t, err)
+			require.NotEmpty(t, val.Errors())
+			assert.ErrorContains(t, val.Errors()[0], tc.expected)
+			assert.NotEqual(t, "bypass", config.AccessControl.DefaultPolicy)
+		})
+	}
+}
+
 func TestShouldHandleNoAddressMySQLWithHostEnv(t *testing.T) {
 	testSetEnv(t, "STORAGE_MYSQL_HOST", "mysql")
 

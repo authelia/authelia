@@ -182,7 +182,7 @@ func TestDuoProvider_PreAuthCall_JSONError(t *testing.T) {
 
 	response, err := provider.PreAuthCall(ctx, &session.UserSession{Username: "Jane"}, url.Values{"username": {"Jane"}})
 
-	assert.EqualError(t, err, "error occurred making the preauth call to the duo api: error occurred parsing response: unexpected end of JSON input")
+	assert.EqualError(t, err, "error occurred making the preauth call to the duo api: error occurred parsing response: jsontext: unexpected EOF")
 	assert.Nil(t, response)
 }
 
@@ -270,7 +270,7 @@ func TestDuoProvider_PreAuthCall_OKWithoutResponse(t *testing.T) {
 
 	response, err := provider.PreAuthCall(ctx, &session.UserSession{Username: "Jane"}, url.Values{"username": {"Jane"}})
 
-	assert.EqualError(t, err, "error occurred parsing the duo api preauth json response: unexpected end of JSON input")
+	assert.EqualError(t, err, "error occurred parsing the duo api preauth json response: jsontext: unexpected EOF")
 	assert.Nil(t, response)
 }
 
@@ -293,7 +293,7 @@ func TestDuoProvider_PreAuthCall(t *testing.T) {
 			[]byte(""),
 			"",
 			nil,
-			"error occurred making the preauth call to the duo api: error occurred parsing response: unexpected end of JSON input",
+			"error occurred making the preauth call to the duo api: error occurred parsing response: jsontext: unexpected EOF",
 		},
 		{
 			"ShouldHandleAPIError",
@@ -333,7 +333,7 @@ func TestDuoProvider_PreAuthCall(t *testing.T) {
 			[]byte(`{"stat":"OK"}`),
 			"",
 			nil,
-			"error occurred parsing the duo api preauth json response: unexpected end of JSON input",
+			"error occurred parsing the duo api preauth json response: jsontext: unexpected EOF",
 		},
 		{
 			"ShouldHandleAPIOKWithResponse",
@@ -420,7 +420,7 @@ func TestDuoProvider_AuthCall(t *testing.T) {
 			[]byte(""),
 			"",
 			nil,
-			"error occurred making the auth call to the duo api: error occurred parsing response: unexpected end of JSON input",
+			"error occurred making the auth call to the duo api: error occurred parsing response: jsontext: unexpected EOF",
 		},
 		{
 			"ShouldHandleAPIError",
@@ -460,7 +460,17 @@ func TestDuoProvider_AuthCall(t *testing.T) {
 			[]byte(`{"stat":"OK"}`),
 			"",
 			nil,
-			"error occurred parsing the duo api auth json response: unexpected end of JSON input",
+			"error occurred parsing the duo api auth json response: jsontext: unexpected EOF",
+		},
+		{
+			"ShouldHandleDuplicateResult",
+			"127.0.0.1",
+			"Jane",
+			&http.Response{StatusCode: 200},
+			[]byte(`{"stat":"OK","response":{"result":"deny","result":"allow"}}`),
+			"",
+			nil,
+			"error occurred making the auth call to the duo api: error occurred parsing response: jsontext: duplicate object member name \"result\" within \"/response\"",
 		},
 		{
 			"ShouldHandleAPIOKWithResponse",

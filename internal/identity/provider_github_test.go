@@ -7,6 +7,7 @@ package identity
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -468,7 +469,7 @@ func TestGitHubProviderCompleteShouldExposeEmailsToTheClaimsMapping(t *testing.T
 			scopes:  []string{"user:email"},
 			status:  http.StatusOK,
 			body:    `[{`,
-			failure: "the github response is invalid: unexpected end of JSON input",
+			failure: "the github response is invalid: jsontext: unexpected EOF",
 		},
 	}
 
@@ -721,6 +722,18 @@ func TestGitHubProviderCompleteShouldFailClosedRetrievingOrganizations(t *testin
 			assert.EqualError(t, err, tc.expected)
 		})
 	}
+}
+
+func TestGitHubUserUnmarshalJSON(t *testing.T) {
+	user := &githubUser{}
+
+	require.NoError(t, jsonv2.Unmarshal([]byte(`{"id":1,"login":"octocat","ID":2,"Login":"mallory"}`), user))
+
+	assert.Equal(t, int64(1), user.ID)
+	assert.Equal(t, "octocat", user.Login)
+	assert.Equal(t, float64(1), user.raw["id"])
+
+	assert.EqualError(t, jsonv2.Unmarshal([]byte(`{"id":1,"id":2}`), &githubUser{}), `jsontext: duplicate object member name "id"`)
 }
 
 func newTestGitHubProvider(base, method string) *GitHubProvider {
