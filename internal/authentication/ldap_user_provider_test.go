@@ -7121,7 +7121,7 @@ func TestShouldCallStartTLSWhenEnabled(t *testing.T) {
 			},
 		}, nil)
 
-	gomock.InOrder(dialURL, setTimeout, dseSearch, connStartTLS, clientBind, searchProfile, searchGroups, clientClose)
+	gomock.InOrder(dialURL, setTimeout, connStartTLS, dseSearch, clientBind, searchProfile, searchGroups, clientClose)
 
 	details, err := provider.GetDetails("john")
 	require.NoError(t, err)
@@ -7259,7 +7259,7 @@ func TestShouldCallStartTLSWithInsecureSkipVerifyWhenSkipVerifyTrue(t *testing.T
 			},
 		}, nil)
 
-	gomock.InOrder(dialURL, setTimeout, dseSearch, connStartTLS, clientBind, searchProfile, searchGroups, clientClose)
+	gomock.InOrder(dialURL, setTimeout, connStartTLS, dseSearch, clientBind, searchProfile, searchGroups, clientClose)
 
 	details, err := provider.GetDetails("john")
 	require.NoError(t, err)
