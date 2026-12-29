@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  adm-zip: 0.6.1
+  adm-zip: 0.6.3
   brace-expansion: 5.1.6
   glob: 15.0.17
   katex: 0.19.4
@@ -1268,8 +1268,8 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  adm-zip@0.6.1:
-    resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
+  adm-zip@0.6.3:
+    resolution: {integrity: sha512-f3vcU7RXMwe4j+wyQuFDukdS7intYeaFXfvMf5SfnxjwCmCt3QafEGvrsQvOcyK9SWPyJGXlib4NzxMPKNa1Bg==}
     engines: {node: '>=14.0'}
 
   ajv@6.15.0:
@@ -3522,7 +3522,7 @@ snapshots:
 
   acorn@8.19.0: {}
 
-  adm-zip@0.6.1:
+  adm-zip@0.6.3:
     optional: true
 
   ajv@6.15.0:
@@ -3837,7 +3837,7 @@ snapshots:
 
   hugo-extended@0.172.2:
     dependencies:
-      adm-zip: 0.6.1
+      adm-zip: 0.6.3
       tar: 8.2.3
     optional: true
 
