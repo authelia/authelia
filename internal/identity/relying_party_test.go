@@ -190,8 +190,7 @@ func TestProviderIsResponseTo(t *testing.T) {
 		"OpenIDConnect": {&OpenIDConnectProvider{rp: &relyingParty{}}, handle, empty},
 		"Discord":       {&DiscordProvider{rp: &relyingParty{}}, handle, empty},
 		"GitHub":        {&GitHubProvider{rp: &relyingParty{}}, handle, empty},
-		"Plex":          {&PlexProvider{}, []byte("the-state:1234:the-pin"), []byte(":1234:the-pin")},
-		"ClaimsMapping": {&claimsMappedProvider{Provider: &PlexProvider{}}, []byte("the-state:1234:the-pin"), []byte(":1234:the-pin")},
+		"ClaimsMapping": {&claimsMappedProvider{Provider: &DiscordProvider{rp: &relyingParty{}}}, handle, empty},
 	}
 
 	testCases := []struct {

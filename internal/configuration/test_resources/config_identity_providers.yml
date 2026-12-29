@@ -29,8 +29,4 @@ authentication_backend:
           name: 'Discord'
           client_id: 'example_client_id'
           client_secret: 'insecure_secret'
-      plex:
-        plex:
-          name: 'Plex'
-          client_id: 'example_random_client_id'
 ...

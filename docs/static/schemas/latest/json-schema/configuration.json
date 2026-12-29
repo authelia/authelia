@@ -920,34 +920,18 @@
       "description": "AuthenticationBackendIdentityProviders represents the configuration of the external identity providers users may authenticate with."
     },
     "AuthenticationBackendIdentityProvidersClient": {
-      "oneOf": [
-        {
-          "required": [
-            "oauth2"
-          ],
-          "title": "OAuth2"
-        },
-        {
-          "required": [
-            "plex"
-          ],
-          "title": "Plex"
-        }
-      ],
       "properties": {
         "oauth2": {
           "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2",
           "title": "OAuth 2.0",
           "description": "The configuration of a provider which uses OAuth 2.0 or OpenID Connect 1.0."
-        },
-        "plex": {
-          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientPlex",
-          "title": "Plex",
-          "description": "The configuration of a provider which is Plex."
         }
       },
       "additionalProperties": false,
       "type": "object",
+      "required": [
+        "oauth2"
+      ],
       "description": "AuthenticationBackendIdentityProvidersClient represents a single external identity provider."
     },
     "AuthenticationBackendIdentityProvidersClientOAuth2": {
@@ -1420,43 +1404,6 @@
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackendIdentityProvidersClientOAuth2TLS represents the certificate Authelia presents to an OpenID Connect 1.0 provider."
-    },
-    "AuthenticationBackendIdentityProvidersClientPlex": {
-      "properties": {
-        "name": {
-          "type": "string",
-          "title": "Name",
-          "description": "The display name for this provider shown on the login page."
-        },
-        "logo_uri": {
-          "type": "string",
-          "format": "uri",
-          "title": "Logo URI",
-          "description": "The URL of a logo for this provider which is displayed on its sign in button."
-        },
-        "client_id": {
-          "type": "string",
-          "title": "Client ID",
-          "description": "The client identifier Authelia presents to Plex."
-        },
-        "claims_mapping": {
-          "patternProperties": {
-            ".*": {
-              "type": "string"
-            }
-          },
-          "type": "object",
-          "title": "Claims Mapping",
-          "description": "Common Expression Language expressions which remap the upstream claims to the result claims 'preferred_username', 'name', and 'email', or which refuse the sign in with 'disabled'. Only configured claims are overridden."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name",
-        "client_id"
-      ],
-      "description": "AuthenticationBackendIdentityProvidersClientPlex represents an external identity provider which is Plex."
     },
     "AuthenticationBackendLDAP": {
       "properties": {

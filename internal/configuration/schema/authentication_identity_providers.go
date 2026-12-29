@@ -10,22 +10,9 @@ type AuthenticationBackendIdentityProviders struct {
 	Clients map[string]AuthenticationBackendIdentityProvidersClient `koanf:"clients" yaml:"clients,omitempty" toml:"clients,omitempty" json:"clients,omitempty" jsonschema:"title=Clients" jsonschema_description:"The external identity providers users may authenticate with. The key is the identifier Authelia uses for the provider, which appears in URLs and stored links."`
 }
 
-// AuthenticationBackendIdentityProvidersClient represents a single external identity provider. Exactly one of the
-// options must be configured.
+// AuthenticationBackendIdentityProvidersClient represents a single external identity provider.
 type AuthenticationBackendIdentityProvidersClient struct {
-	OAuth2 *AuthenticationBackendIdentityProvidersClientOAuth2 `koanf:"oauth2" yaml:"oauth2,omitempty" toml:"oauth2,omitempty" json:"oauth2,omitempty" jsonschema:"oneof_required=OAuth2,title=OAuth 2.0" jsonschema_description:"The configuration of a provider which uses OAuth 2.0 or OpenID Connect 1.0."`
-	Plex   *AuthenticationBackendIdentityProvidersClientPlex   `koanf:"plex" yaml:"plex,omitempty" toml:"plex,omitempty" json:"plex,omitempty" jsonschema:"oneof_required=Plex,title=Plex" jsonschema_description:"The configuration of a provider which is Plex."`
-}
-
-// AuthenticationBackendIdentityProvidersClientPlex represents an external identity provider which is Plex. A sign in with
-// it is always treated as a password sign in, so there are no options for the amr values.
-type AuthenticationBackendIdentityProvidersClientPlex struct {
-	Name    string `koanf:"name" yaml:"name,omitempty" toml:"name,omitempty" json:"name,omitempty" jsonschema:"required,title=Name" jsonschema_description:"The display name for this provider shown on the login page."`
-	LogoURI string `koanf:"logo_uri" yaml:"logo_uri,omitempty" toml:"logo_uri,omitempty" json:"logo_uri,omitempty" jsonschema:"format=uri,title=Logo URI" jsonschema_description:"The URL of a logo for this provider which is displayed on its sign in button."`
-
-	ClientID string `koanf:"client_id" yaml:"client_id,omitempty" toml:"client_id,omitempty" json:"client_id,omitempty" jsonschema:"required,title=Client ID" jsonschema_description:"The client identifier Authelia presents to Plex."`
-
-	ClaimsMapping map[string]string `koanf:"claims_mapping" yaml:"claims_mapping,omitempty" toml:"claims_mapping,omitempty" json:"claims_mapping,omitempty" jsonschema:"title=Claims Mapping" jsonschema_description:"Common Expression Language expressions which remap the upstream claims to the result claims 'preferred_username', 'name', and 'email', or which refuse the sign in with 'disabled'. Only configured claims are overridden."`
+	OAuth2 *AuthenticationBackendIdentityProvidersClientOAuth2 `koanf:"oauth2" yaml:"oauth2,omitempty" toml:"oauth2,omitempty" json:"oauth2,omitempty" jsonschema:"required,title=OAuth 2.0" jsonschema_description:"The configuration of a provider which uses OAuth 2.0 or OpenID Connect 1.0."`
 }
 
 // AuthenticationBackendIdentityProvidersClientOAuth2 represents an external identity provider which uses OAuth 2.0 or
