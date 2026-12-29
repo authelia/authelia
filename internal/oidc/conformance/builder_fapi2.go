@@ -303,11 +303,8 @@ func FAPI2Builders(version, consent, policy, brand string, suiteURL, autheliaURL
 
 const fapiCertificateOrganization = "Authelia"
 
-// fapiCertificateRoles distinguishes the subjects of the client certificates of the clients of a Suite, in the order of
-// the clients. The common name is kept within the 64 characters X.520 permits by using these rather than the client id.
 var fapiCertificateRoles = []string{"client", "client2"}
 
-// fapiCertificate is a PEM encoded certificate, its PEM encoded PKCS #8 private key, and its subject in RFC 4514 form.
 type fapiCertificate struct {
 	certificate string
 	key         string
@@ -317,8 +314,6 @@ type fapiCertificate struct {
 	private *ecdsa.PrivateKey
 }
 
-// newFAPICertificate returns a certificate authority for subject when issuer is nil, otherwise a client certificate for
-// subject issued by issuer.
 func newFAPICertificate(subject pkix.Name, issuer *fapiCertificate) (certificate *fapiCertificate, err error) {
 	var key *ecdsa.PrivateKey
 

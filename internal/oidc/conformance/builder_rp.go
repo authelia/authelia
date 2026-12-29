@@ -172,9 +172,6 @@ func (b *RelyingPartyBuilder) Build() Suite {
 	return suite
 }
 
-// registerDynamically removes the client which is registered in advance, as each provider has to register its own. The
-// options which have Authelia do that, find the issuer with WebFinger, and send the request object with the 'request_uri'
-// parameter don't exist, and this is where they have to be configured.
 func (b *RelyingPartyBuilder) registerDynamically(suite *Suite) {
 	delete(suite.Providers, b.ProviderID())
 

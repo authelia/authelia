@@ -506,8 +506,6 @@ func (b *ConformanceBrowser) signIn() (screenshot string, err error) {
 	return screenshot, b.session.doClick(b.page, conformanceSelectorSignIn)
 }
 
-// awaitStill waits for the page to stop moving so it isn't captured part way through a transition. Animations which never
-// end are ignored, and a page which doesn't settle is captured as it is.
 func (b *ConformanceBrowser) awaitStill() {
 	result, err := b.page.Timeout(conformanceStillTimeout*2).Eval(conformanceStillScript, conformanceStillTimeout.Milliseconds())
 

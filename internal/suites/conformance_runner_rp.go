@@ -91,9 +91,6 @@ func (r *ConformanceRunner) signInWithProvider(ctx context.Context, id, module s
 	return nil
 }
 
-// linkBeforeLogout links the identity with an instance of the module which is then abandoned. The session which links an
-// identity is one which signed in with a password, so a logout is never about it, and a module which logs the user out
-// only permits one sign in.
 func (r *ConformanceRunner) linkBeforeLogout(ctx context.Context, module ConformancePlanModule, override ConformanceOverride) (err error) {
 	if r.relyingParty == nil || !r.relyingParty.link || r.relyingParty.linked {
 		return nil

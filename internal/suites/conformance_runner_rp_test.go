@@ -307,7 +307,6 @@ func TestConformanceRelyingPartyDiscoveryModulesAreOnlyStarted(t *testing.T) {
 		assert.NotContainsf(t, conformanceRelyingPartyExpectations, module.Name, "the '%s' module is only started, so its identity is never asserted", module.Name)
 	}
 
-	// Every module of the Dynamic RP profile has a provider of its own, as each of them registers a client.
 	for _, module := range conformance.RelyingPartyDynamicModules {
 		if _, expected := conformanceRelyingPartyExpectations[module.Name]; !expected {
 			started[module.Name] = true

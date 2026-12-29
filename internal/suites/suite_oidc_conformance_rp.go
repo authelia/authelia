@@ -22,9 +22,6 @@ const (
 	oidcConformanceRPPlansFile   = "conformance-rp-plans.json"
 	oidcConformanceRPClientsFile = "conformance-rp-clients.yml"
 
-	// oidcConformanceRPDynamic is whether the Dynamic RP profile is run. Authelia doesn't support dynamic client registration,
-	// WebFinger, or the 'request_uri' parameter, which every module of it needs at least one of. Once it does, the providers
-	// have to be configured with them in the builder of the profile.
 	oidcConformanceRPDynamic = false
 )
 

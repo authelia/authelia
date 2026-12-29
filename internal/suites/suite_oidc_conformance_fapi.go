@@ -21,8 +21,6 @@ const (
 	oidcConformanceFAPIPlansFile   = "conformance-fapi-plans.json"
 	oidcConformanceFAPIClientsFile = "conformance-fapi-clients.yml"
 
-	// oidcConformanceFAPIMutualTLSURL is the base URL of the mutual TLS endpoint aliases, which is served by a listener
-	// requesting the client certificate.
 	oidcConformanceFAPIMutualTLSURL = "https://mtls.example.com:8080"
 )
 

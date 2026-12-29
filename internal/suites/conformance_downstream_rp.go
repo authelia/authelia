@@ -23,8 +23,6 @@ import (
 	"github.com/authelia/authelia/v4/internal/oidc/conformance"
 )
 
-// conformanceDownstreamAddress is where the test receives the Back-Channel Logout requests of Authelia. The test runs on
-// the gateway of the network of the suite, or in the container of the agent, which is attached to that network.
 func conformanceDownstreamAddress() string {
 	octet := 1
 
@@ -52,9 +50,6 @@ func newConformanceDownstreamClient() schema.IdentityProvidersOpenIDConnectClien
 	}
 }
 
-// conformanceDownstream is a client of Authelia which signs in with the session an external provider established, and
-// observes the Back-Channel Logout requests Authelia sends it. The plans use it at the same time, so it keeps what it
-// received for each session.
 type conformanceDownstream struct {
 	server *http.Server
 
@@ -62,7 +57,6 @@ type conformanceDownstream struct {
 	received map[string]bool
 }
 
-// Start receiving the Back-Channel Logout requests of Authelia.
 func (d *conformanceDownstream) Start() (err error) {
 	listener, err := net.Listen("tcp", conformanceDownstreamAddress())
 	if err != nil {
@@ -107,15 +101,12 @@ func (d *conformanceDownstream) hasReceived(sid string) bool {
 	return d.received[sid]
 }
 
-// Stop receiving the Back-Channel Logout requests of Authelia.
 func (d *conformanceDownstream) Stop() {
 	if d.server != nil {
 		_ = d.server.Close()
 	}
 }
 
-// SignedIn implements conformanceRelyingPartyObserver. It signs in to the client with the Authorization Code Flow, and
-// returns the Session ID the client has.
 func (d *conformanceDownstream) SignedIn(ctx context.Context, browser *ConformanceBrowser) (sid string, err error) {
 	verifier := rand.Text() + rand.Text()
 	digest := sha256.Sum256([]byte(verifier))
@@ -153,7 +144,6 @@ func (d *conformanceDownstream) SignedIn(ctx context.Context, browser *Conforman
 	return sid, nil
 }
 
-// SignedOut implements conformanceRelyingPartyObserver.
 func (d *conformanceDownstream) SignedOut(ctx context.Context, sid string, ended bool) (err error) {
 	timeout := conformanceDownstreamQuiet
 

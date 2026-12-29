@@ -15,9 +15,6 @@ import (
 	"time"
 )
 
-// oidcConformanceGenerateCertificate writes a self-signed certificate for the host, which the portal serves the conformance
-// suite with and Authelia trusts. The private key of the development certificate authority isn't available to issue one.
-// The key is an RSA key as the ciphers of the FAPI 2.0 listener need one.
 func oidcConformanceGenerateCertificate(host string) (err error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {

@@ -385,37 +385,28 @@ var conformanceFAPIAcceptedWarnings = map[string]string{
 	"fapi2-security-profile-final-test-claims-parameter-identity-claims": "The ID Token carries the sid claim defined by OpenID Connect Front-Channel Logout 1.0 and Back-Channel Logout 1.0, which the suite does not recognize as a known claim",
 }
 
-// OIDCConformanceFAPISuite runs the OpenID Foundation conformance suite's FAPI 2.0 Security Profile,
-// FAPI 2.0 Message Signing and FAPI 1.0 Advanced plans against Authelia.
 type OIDCConformanceFAPISuite struct {
 	*ConformanceSuite
 }
 
-// NewOIDCConformanceFAPISuite returns a new *OIDCConformanceFAPISuite.
 func NewOIDCConformanceFAPISuite() *OIDCConformanceFAPISuite {
 	return &OIDCConformanceFAPISuite{
 		ConformanceSuite: NewConformanceSuite(oidcConformanceFAPISuiteName, oidcConformanceFAPIPlansFile, conformanceFAPIAcceptedWarnings),
 	}
 }
 
-// TestFAPI2SecurityProfile runs the FAPI 2.0 Security Profile plan.
 func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfile() {
 	s.assertPlan(conformance.NameFAPI2SecurityProfile)
 }
 
-// TestFAPI2MessageSigning runs the FAPI 2.0 Message Signing plan.
 func (s *OIDCConformanceFAPISuite) TestFAPI2MessageSigning() {
 	s.assertPlan(conformance.NameFAPI2MessageSigning)
 }
 
-// TestFAPI2SecurityProfileMutualTLS runs the FAPI 2.0 Security Profile plan with mutual TLS client authentication and
-// certificate-bound tokens.
 func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfileMutualTLS() {
 	s.assertPlan(conformance.NameFAPI2SecurityProfileMTLS)
 }
 
-// TestFAPI2MessageSigningMutualTLS runs the FAPI 2.0 Message Signing plan with mutual TLS client authentication and
-// certificate-bound tokens.
 func (s *OIDCConformanceFAPISuite) TestFAPI2MessageSigningMutualTLS() {
 	s.assertPlan(conformance.NameFAPI2MessageSigningMTLS)
 }
@@ -428,26 +419,18 @@ func (s *OIDCConformanceFAPISuite) TestFAPI2SecurityProfileMutualTLSWithDPoP() {
 	s.assertPlan(conformance.NameFAPI2SecurityProfileMTLSDPoP)
 }
 
-// TestFAPI1AdvancedMTLSByValue runs the FAPI 1.0 Advanced plan with mutual TLS client authentication, requests by value
-// and plain responses.
 func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedMTLSByValue() {
 	s.assertPlan(conformance.NameFAPI1AdvancedMTLSByValue)
 }
 
-// TestFAPI1AdvancedMTLSPushedJARM runs the FAPI 1.0 Advanced plan with mutual TLS client authentication, pushed
-// authorization requests and JARM responses.
 func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedMTLSPushedJARM() {
 	s.assertPlan(conformance.NameFAPI1AdvancedMTLSPushedJARM)
 }
 
-// TestFAPI1AdvancedPrivateKeyJWTByValueJARM runs the FAPI 1.0 Advanced plan with private_key_jwt client authentication,
-// requests by value and JARM responses.
 func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedPrivateKeyJWTByValueJARM() {
 	s.assertPlan(conformance.NameFAPI1AdvancedPrivateKeyJWTByValueJARM)
 }
 
-// TestFAPI1AdvancedPrivateKeyJWTPushed runs the FAPI 1.0 Advanced plan with private_key_jwt client authentication,
-// pushed authorization requests and plain responses.
 func (s *OIDCConformanceFAPISuite) TestFAPI1AdvancedPrivateKeyJWTPushed() {
 	s.assertPlan(conformance.NameFAPI1AdvancedPrivateKeyJWTPushed)
 }

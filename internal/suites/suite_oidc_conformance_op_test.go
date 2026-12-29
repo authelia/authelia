@@ -132,9 +132,6 @@ func conformanceResultAccepted(acceptedWarnings map[string]string, module, resul
 	return ok && result == "WARNING"
 }
 
-// conformanceOutcomeAccepted reports whether a module passes: the suite drove it without error, it was not interrupted,
-// and its result is accepted. A module is interrupted when it stops before running to completion, so its result says
-// nothing about the conformance of what it did not get to check.
 func conformanceOutcomeAccepted(acceptedWarnings map[string]string, outcome ConformanceOutcome) bool {
 	return outcome.Err == nil && outcome.Status != conformanceStatusInterrupted && conformanceResultAccepted(acceptedWarnings, outcome.Module, outcome.Result)
 }
@@ -157,37 +154,30 @@ func NewOIDCConformanceOPSuite() *OIDCConformanceOPSuite {
 	}
 }
 
-// TestConfig runs the Config OP certification profile.
 func (s *OIDCConformanceOPSuite) TestConfig() {
 	s.assertPlan(conformance.NameConfig)
 }
 
-// TestBasic runs the Basic OP certification profile.
 func (s *OIDCConformanceOPSuite) TestBasic() {
 	s.assertPlan(conformance.NameBasic)
 }
 
-// TestBasicFormPost runs the Basic OP certification profile with the form post response mode.
 func (s *OIDCConformanceOPSuite) TestBasicFormPost() {
 	s.assertPlan(conformance.NameBasicFormPost)
 }
 
-// TestHybrid runs the Hybrid OP certification profile.
 func (s *OIDCConformanceOPSuite) TestHybrid() {
 	s.assertPlan(conformance.NameHybrid)
 }
 
-// TestHybridFormPost runs the Hybrid OP certification profile with the form post response mode.
 func (s *OIDCConformanceOPSuite) TestHybridFormPost() {
 	s.assertPlan(conformance.NameHybridFormPost)
 }
 
-// TestImplicit runs the Implicit OP certification profile.
 func (s *OIDCConformanceOPSuite) TestImplicit() {
 	s.assertPlan(conformance.NameImplicit)
 }
 
-// TestImplicitFormPost runs the Implicit OP certification profile with the form post response mode.
 func (s *OIDCConformanceOPSuite) TestImplicitFormPost() {
 	s.assertPlan(conformance.NameImplicitFormPost)
 }

@@ -246,9 +246,6 @@ func (b *ConformanceBrowser) signInWithPassword(ctx context.Context, portal, use
 	return b.session.doAwaitSignedIn(ctx, b.page, username)
 }
 
-// openAfterSignIn opens uri just after a sign in, and waits for the element with the given selector to be enabled. The
-// session is established before the portal has finished redirecting the user, which either aborts this navigation or leaves
-// the page again, so it's sent again when that happened.
 func (b *ConformanceBrowser) openAfterSignIn(ctx context.Context, uri, selector string) (err error) {
 	for range 3 {
 		if err = b.session.doOpen(ctx, b.page, uri); err == nil {
@@ -320,8 +317,6 @@ func (b *ConformanceBrowser) awaitRedirectedPortal(ctx context.Context, portal s
 	return false
 }
 
-// correctFrontChannelLogout corrects the requests of the page which sign the user out of Authelia with the front-channel,
-// until stop is called. See [ConformanceRelyingPartyFrontChannelLogoutURL] for what's wrong with them.
 func (b *ConformanceBrowser) correctFrontChannelLogout() (stop func(), err error) {
 	ctx, cancel := context.WithCancel(b.page.GetContext())
 
