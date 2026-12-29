@@ -22,5 +22,6 @@ export interface UserInfo {
     has_duo: boolean;
     has_recovery_codes?: boolean;
     low_recovery_codes?: boolean;
+    settings_require_second_factor?: boolean;
     administration?: Administration;
 }

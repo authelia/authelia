@@ -38,6 +38,10 @@ func (s *TwoFactorSuite) TestTwoFactorRecoveryCodeScenario() {
 	suite.Run(s.T(), New2FARecoveryCodeScenario())
 }
 
+func (s *TwoFactorSuite) TestUserSettingsScenario() {
+	suite.Run(s.T(), NewUserSettingsScenario(false))
+}
+
 func TestTwoFactorSuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

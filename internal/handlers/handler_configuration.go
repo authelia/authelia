@@ -38,7 +38,7 @@ func ConfigurationGET(ctx *middlewares.AutheliaCtx) {
 }
 
 func secondFactorUsable(ctx *middlewares.AutheliaCtx) bool {
-	if ctx.Providers.Authorizer.IsSecondFactorEnabled() {
+	if ctx.Providers.Authorizer.IsSecondFactorEnabled() || ctx.Configuration.UserSettings.RequireSecondFactor {
 		return true
 	}
 

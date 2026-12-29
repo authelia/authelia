@@ -9,6 +9,7 @@ import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import { IndexRoute } from "@constants/Routes";
 import { useRouterNavigate } from "@hooks/RouterNavigate";
 import { stateQuery, useAutheliaState } from "@hooks/State";
+import { userInfoGETQuery } from "@hooks/UserInfo";
 import SettingsLayout from "@layouts/SettingsLayout";
 import { AuthenticationLevel } from "@services/State";
 
@@ -17,8 +18,16 @@ export const Route = createFileRoute("/settings")({
         try {
             const state = await context.queryClient.fetchQuery(stateQuery);
 
-            if (state.authentication_level >= AuthenticationLevel.OneFactor) {
+            if (state.authentication_level >= AuthenticationLevel.TwoFactor) {
                 return;
+            }
+
+            if (state.authentication_level === AuthenticationLevel.OneFactor) {
+                const userInfo = await context.queryClient.fetchQuery(userInfoGETQuery);
+
+                if (!userInfo.settings_require_second_factor) {
+                    return;
+                }
             }
         } catch (err) {
             console.error(err);
