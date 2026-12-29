@@ -50,16 +50,16 @@ where the `client_id` is the value generated above:
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'plex'
-        type: 'plex'
-        name: 'Plex'
-        client_id: 'example_random_client_id'
+  identity_providers:
+    clients:
+      plex:
+        plex:
+          name: 'Plex'
+          client_id: 'example_random_client_id'
 ```
 
 The sign in button shows the Plex logo by default. It can be replaced with the
-[logo_uri](../../configuration/first-factor/external-identity.md#logo_uri) option.
+[logo_uri](../../configuration/first-factor/external-identity.md#logo_uri-1) option.
 
 ## Linking Accounts
 
@@ -95,24 +95,18 @@ Authentication Method References, exactly as signing in with a username and pass
 nothing about how the user authenticated. The session satisfies the `one_factor` policy, and a resource with the
 `two_factor` policy still asks the user for a second factor with Authelia.
 
-To decide the Authentication Method References yourself, configure the
-[default](../../configuration/first-factor/external-identity.md#default) values for the provider. They are adopted in
-place of the password values. For example, the following treats a sign in with Plex as a multi-factor sign in, which
-satisfies the `two_factor` policy on Plex's authentication alone:
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Users should only approve a Plex sign in they started themselves. Someone who sends a Plex link to another person is
+signed in as that person if they approve it. See
+[Signing In with Plex](../../configuration/first-factor/external-identity.md#signing-in-with-plex) for details.
+{{< /callout >}}
 
-```yaml {title="configuration.yml"}
-authentication_backend:
-  external_identity:
-    providers:
-      - id: 'plex'
-        authentication_methods_reference:
-          default:
-            - 'pwd'
-            - 'otp'
-```
+This can't be changed. Plex never asserts a value which could be trusted or overridden, so there is no
+`authentication_methods_reference` option, and the `amr` claim can't be configured with
+[claims_mapping](../../configuration/first-factor/external-identity.md#claims_mapping-1).
 
 The fields of the Plex user, excluding its tokens, are available to
-[claims_mapping](../../configuration/first-factor/external-identity.md#claims_mapping) as the `claims.plex` variable.
+[claims_mapping](../../configuration/first-factor/external-identity.md#claims_mapping-1) as the `claims.plex` variable.
 See [Claims](#claims) for the layout.
 
 ### Claims

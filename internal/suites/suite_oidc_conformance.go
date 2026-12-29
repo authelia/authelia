@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"strings"
@@ -67,9 +68,9 @@ type oidcConformanceClients struct {
 	} `yaml:"identity_providers"`
 
 	AuthenticationBackend struct {
-		ExternalIdentity struct {
-			Providers []schema.AuthenticationBackendExternalIdentityProvider `yaml:"providers"`
-		} `yaml:"external_identity,omitempty"`
+		IdentityProviders struct {
+			Clients map[string]schema.AuthenticationBackendIdentityProvidersClient `yaml:"clients"`
+		} `yaml:"identity_providers,omitempty"`
 	} `yaml:"authentication_backend,omitempty"`
 }
 
@@ -94,7 +95,7 @@ func oidcConformanceGenerate() (err error) {
 
 	clients := &oidcConformanceClients{}
 	clients.IdentityProviders.OIDC.Clients = []schema.IdentityProvidersOpenIDConnectClient{}
-	clients.AuthenticationBackend.ExternalIdentity.Providers = []schema.AuthenticationBackendExternalIdentityProvider{}
+	clients.AuthenticationBackend.IdentityProviders.Clients = map[string]schema.AuthenticationBackendIdentityProvidersClient{}
 
 	var plans []OIDCConformancePlanFile
 
@@ -118,7 +119,7 @@ func oidcConformanceGenerate() (err error) {
 			suite.Plan.Description = builder.Description(release)
 		}
 
-		clients.AuthenticationBackend.ExternalIdentity.Providers = append(clients.AuthenticationBackend.ExternalIdentity.Providers, suite.Providers...)
+		maps.Copy(clients.AuthenticationBackend.IdentityProviders.Clients, suite.Providers)
 		plans = append(plans, OIDCConformancePlanFile{Name: builder.Name, PlanName: suite.Plan.Name, Variant: suite.Plan.Variant, Plan: suite.Plan, Provider: builder.ProviderID(), ModuleProviders: builder.ModuleProviders()})
 	}
 

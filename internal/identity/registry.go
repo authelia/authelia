@@ -6,8 +6,13 @@ package identity
 
 import (
 	"crypto/x509"
+	"fmt"
+	"maps"
+	"slices"
 
+	"github.com/authelia/authelia/v4/internal/clock"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/random"
 )
 
 // Providers is the registry of configured external identity providers.
@@ -16,35 +21,53 @@ type Providers struct {
 	byID    map[string]Provider
 }
 
-// NewProviders returns a new *Providers built from the configuration. No request is made to any of the configured
-// providers here; anything a provider has to resolve is resolved the first time it is used.
-func NewProviders(config *schema.AuthenticationBackendExternalIdentity, caCertPool *x509.CertPool) (providers *Providers) {
-	if config == nil || len(config.Providers) == 0 {
-		return nil
+// NewProviders returns a new *Providers built from the configuration, ordered by the id of each provider. No request is
+// made to any of the configured providers here; anything a provider has to resolve is resolved the first time it is used.
+// A nil clock or random uses the system clock or the system source of randomness.
+func NewProviders(config *schema.AuthenticationBackendIdentityProviders, caCertPool *x509.CertPool, clock clock.Provider, random random.Provider) (providers *Providers, err error) {
+	if config == nil || len(config.Clients) == 0 {
+		return nil, nil
 	}
 
-	all := make([]Provider, 0, len(config.Providers))
+	options := providerOptions{caCertPool: caCertPool, clock: clock, random: random}
 
-	for i := range config.Providers {
-		provider := &config.Providers[i]
+	all := make([]Provider, 0, len(config.Clients))
 
-		var built Provider
+	for _, id := range slices.Sorted(maps.Keys(config.Clients)) {
+		var provider Provider
 
-		switch provider.Type {
-		case ProviderTypeDiscord:
-			built = newDiscordProvider(provider, newProviderClient(caCertPool))
-		case ProviderTypePlex:
-			built = newPlexProvider(provider, newProviderClient(caCertPool))
-		case ProviderTypeGitHub:
-			built = newGitHubProvider(provider, newProviderClient(caCertPool))
-		default:
-			built = newOpenIDConnectProvider(provider, newProviderClient(caCertPool))
+		if provider, err = newProvider(id, config.Clients[id], options); err != nil {
+			return nil, err
 		}
 
-		all = append(all, newClaimsMappedProvider(built, provider.ClaimsMapping))
+		all = append(all, provider)
 	}
 
-	return NewProvidersWith(all...)
+	return NewProvidersWith(all...), nil
+}
+
+func newProvider(id string, config schema.AuthenticationBackendIdentityProvidersClient, options providerOptions) (provider Provider, err error) {
+	switch {
+	case config.Plex != nil:
+		return newClaimsMappedProvider(newPlexProvider(id, config.Plex, options), config.Plex.ClaimsMapping), nil
+	case config.OAuth2 == nil:
+		return nil, fmt.Errorf("error configuring provider '%s': no provider options are configured", id)
+	}
+
+	switch config.OAuth2.Type {
+	case ProviderTypeDiscord:
+		provider, err = newDiscordProvider(id, config.OAuth2, options)
+	case ProviderTypeGitHub:
+		provider, err = newGitHubProvider(id, config.OAuth2, options)
+	default:
+		provider, err = newOpenIDConnectProvider(id, config.OAuth2, options)
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return newClaimsMappedProvider(provider, config.OAuth2.ClaimsMapping), nil
 }
 
 // NewProvidersWith returns a new *Providers holding the given providers in the given order.
@@ -73,7 +96,7 @@ func (p *Providers) Get(id string) (provider Provider, ok bool) {
 	return provider, ok
 }
 
-// All returns every configured provider in configuration order.
+// All returns every configured provider in order.
 func (p *Providers) All() (providers []Provider) {
 	if p == nil {
 		return nil

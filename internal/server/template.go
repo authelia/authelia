@@ -251,7 +251,7 @@ func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileO
 		SessionName:                  config.Session.Name,
 		DuoSelfEnrollment:            strFalse,
 		PasskeyLogin:                 strconv.FormatBool(config.WebAuthn.EnablePasskeyLogin),
-		ExternalIdentityLogin:        strconv.FormatBool(config.AuthenticationBackend.ExternalIdentity != nil && len(config.AuthenticationBackend.ExternalIdentity.Providers) != 0),
+		ExternalIdentityLogin:        strconv.FormatBool(config.AuthenticationBackend.IdentityProviders != nil && len(config.AuthenticationBackend.IdentityProviders.Clients) != 0),
 		RememberMe:                   strconv.FormatBool(!config.Session.DisableRememberMe),
 		ResetPassword:                strconv.FormatBool(!config.AuthenticationBackend.PasswordReset.Disable),
 		ResetPasswordCustomURL:       config.AuthenticationBackend.PasswordReset.CustomURL.String(),

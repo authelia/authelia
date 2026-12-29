@@ -767,7 +767,7 @@ func TestNewClaimRequests(t *testing.T) {
 		{
 			"ShouldNotParse",
 			`{"iaaa"}}}`,
-			"The request is missing a required parameter, includes an invalid parameter value, includes a parameter more than once, or is otherwise malformed. The 'claims' parameter must be a JSON object. invalid character '}' after object key",
+			"The request is missing a required parameter, includes an invalid parameter value, includes a parameter more than once, or is otherwise malformed. The 'claims' parameter must be a JSON object without repeated members. invalid character '}' after object key",
 			false,
 			"",
 			nil,

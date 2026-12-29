@@ -7,39 +7,9 @@ package identity
 import (
 	"context"
 	"encoding/json/v2"
+	"net/url"
 	"time"
-
-	"authelia.com/provider/jose"
-
-	"github.com/authelia/authelia/v4/internal/random"
 )
-
-// Discovery represents the subset of the OpenID Connect Discovery 1.0 document Authelia consumes.
-type Discovery struct {
-	Issuer                string   `json:"issuer"`
-	AuthorizationEndpoint string   `json:"authorization_endpoint"`
-	TokenEndpoint         string   `json:"token_endpoint"`
-	UserInfoEndpoint      string   `json:"userinfo_endpoint"`
-	JWKSURI               string   `json:"jwks_uri"`
-	IDTokenSigningAlgs    []string `json:"id_token_signing_alg_values_supported"`
-
-	CodeChallengeMethods     []string `json:"code_challenge_methods_supported"`
-	ResponseModes            []string `json:"response_modes_supported"`
-	TokenEndpointAuthMethods []string `json:"token_endpoint_auth_methods_supported"`
-	UserInfoSigningAlgs      []string `json:"userinfo_signing_alg_values_supported"`
-
-	AuthorizationResponseIssParameterSupported bool `json:"authorization_response_iss_parameter_supported"`
-
-	PushedAuthorizationRequestEndpoint string `json:"pushed_authorization_request_endpoint"`
-	RequirePushedAuthorizationRequests bool   `json:"require_pushed_authorization_requests"`
-}
-
-// Token represents the subset of a token response Authelia consumes. The access token is only used to request the
-// UserInfo Endpoint during the callback which obtained it; it is never stored or logged.
-type Token struct {
-	IDToken     string
-	AccessToken string
-}
 
 // IdentityClaims represents the validated claims Authelia consumes from an ID Token.
 type IdentityClaims struct {
@@ -49,6 +19,9 @@ type IdentityClaims struct {
 	Name                           string
 	Email                          string
 	AuthenticationMethodsReference []string
+
+	// AuthenticatedAt is when the user authenticated at the provider, which is the zero time when the provider didn't say.
+	AuthenticatedAt time.Time
 
 	// RawIDToken is the claims of the ID Token, which only the claims mapping expressions consume.
 	RawIDToken map[string]any
@@ -60,26 +33,6 @@ type IdentityClaims struct {
 	// RawProviders is the claims specific to the type of a provider by the name of their source, which only the claims
 	// mapping expressions consume.
 	RawProviders map[string]map[string]any
-}
-
-// KeySet resolves a JSON Web Key Set for a location, optionally bypassing any cache.
-type KeySet interface {
-	Resolve(ctx context.Context, location string, ignoreCache bool) (jwks *jose.JSONWebKeySet, err error)
-}
-
-// ValidateOptions represents the parameters an ID Token is validated against.
-type ValidateOptions struct {
-	Issuer   string
-	ClientID string
-	Nonce    string
-	Alg      string
-	JWKSURI  string
-	Now      time.Time
-	Leeway   time.Duration
-
-	// AccessToken is the access token issued alongside the ID Token, which the 'at_hash' claim is validated against
-	// when the ID Token carries one.
-	AccessToken string
 }
 
 // Provider is an external identity provider users may sign in to Authelia with.
@@ -100,12 +53,9 @@ type Provider interface {
 	// links.
 	Issuer() string
 
-	// ResponseMode returns the response mode the provider delivers the authorization response with.
+	// ResponseMode returns the response mode the provider delivers the authorization response with. That of a response which
+	// is signed is the one which delivers it the same way.
 	ResponseMode() string
-
-	// AuthorizationResponseIssuerRequired returns true when the authorization response must carry the 'iss' parameter
-	// described by RFC9207, which is the case for a provider known to send it.
-	AuthorizationResponseIssuerRequired(ctx context.Context) (required bool, err error)
 
 	// SharedRedirectURI returns true when the provider uses the redirect URI shared by every provider configured to use
 	// it rather than a redirect URI of its own. An authorization response delivered to the shared redirect URI must
@@ -117,10 +67,16 @@ type Provider interface {
 	AuthenticationMethodsReference(asserted []string) []string
 
 	// AuthorizationRequest constructs an authorization request for the provider.
-	AuthorizationRequest(ctx context.Context, rand random.Provider, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error)
+	AuthorizationRequest(ctx context.Context, options AuthorizationRequestOptions) (request *AuthorizationRequest, err error)
 
-	// Complete completes the authorization with the authorization code the provider returned, and returns the identity
-	// it established. The identity is only returned once everything the provider type requires of it is validated.
+	// IsResponseTo returns true when the authorization response has the state of the authorization request the handle is of.
+	// Anything else about the response is only validated by Complete.
+	IsResponseTo(handle []byte, parameters url.Values) bool
+
+	// Complete validates the authorization response against the handle of the authorization request, completes the
+	// authorization with it, and returns the identity it established. This includes the 'state' parameter, the 'iss'
+	// parameter described by RFC9207, and an error response. The identity is only returned once everything the provider
+	// type requires of it is validated. The caller must ensure a handle is only ever used once.
 	Complete(ctx context.Context, request CompletionRequest) (claims *IdentityClaims, err error)
 }
 
@@ -130,27 +86,36 @@ type AuthorizationRequestOptions struct {
 
 	// Language is the language tag of the language the user chose in the portal, which may be empty.
 	Language string
+
+	// Reauthenticate requires that the provider is asked to authenticate the user again and to say when it did, whatever the
+	// configured parameters are. Only an OpenID Connect 1.0 Provider can be asked to.
+	Reauthenticate bool
 }
 
-// AuthorizationRequest represents a constructed authorization request and the values which must be retained to
-// complete the authorization.
+// AuthorizationRequest represents a constructed authorization request.
 type AuthorizationRequest struct {
-	URL          string
-	State        string
-	Nonce        string
-	CodeVerifier string
-	Handle       string
+	URL string
+
+	// Handle is what the provider must be given to complete the authorization. It contains secrets, so it must only be
+	// stored in the session of the user the request is for, and must never be logged.
+	Handle []byte
 }
 
 // CompletionRequest represents the values an authorization is completed with.
 type CompletionRequest struct {
-	Code         string
-	Nonce        string
-	CodeVerifier string
-	Handle       string
-	RedirectURI  string
-	Language     string
-	Now          time.Time
+	// Parameters are the parameters of the authorization response, including any which are repeated.
+	Parameters url.Values
+
+	// ResponseMode is the response mode the authorization response was delivered with.
+	ResponseMode string
+
+	// Handle is the handle of the authorization request.
+	Handle []byte
+
+	// RedirectURI is the redirect URI the authorization response was delivered to.
+	RedirectURI string
+
+	Language string
 }
 
 type discordUser struct {
@@ -180,12 +145,6 @@ func (u *githubUser) UnmarshalJSON(data []byte) (err error) {
 	}
 
 	return json.Unmarshal(data, &u.raw)
-}
-
-type discoveryCheck struct {
-	name   string
-	values []string
-	value  string
 }
 
 type plexPIN struct {

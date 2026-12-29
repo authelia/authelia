@@ -134,37 +134,64 @@ const (
 	errFmtAuthBackendRegistrationCustomURLScheme = "authentication_backend: registration: option 'custom_url' is" +
 		" configured to '%s' which has the scheme '%s' but the scheme must be either 'http' or 'https'"
 
-	errFmtExternalIdentityProvidersRequired         = "authentication_backend: external_identity: option 'providers' is required but it's not configured"
-	errFmtExternalIdentityProviderID                = "authentication_backend: external_identity: providers: provider #%d: option 'id' must match the pattern '%s' but it's configured as '%s'"
-	errFmtExternalIdentityProviderIDDuplicate       = "authentication_backend: external_identity: providers: provider '%s': option 'id' must be unique but it's configured multiple times"
-	errFmtExternalIdentityProviderTypeDuplicate     = "authentication_backend: external_identity: providers: option 'type' must only be '%s' for one provider but it's configured for the providers %s"
-	errFmtExternalIdentityProviderIssuerDuplicate   = "authentication_backend: external_identity: providers: option 'issuer' must be unique for 'openid_connect' providers but '%s' is configured for the providers %s"
-	errFmtExternalIdentityProviderType              = "authentication_backend: external_identity: providers: provider '%s': option 'type' must be one of %s but it's configured as '%s'"
-	errFmtExternalIdentityProviderOptionRequired    = "authentication_backend: external_identity: providers: provider '%s': option '%s' is required but it's not configured"
-	errFmtExternalIdentityProviderOptionUnsupported = "authentication_backend: external_identity: providers: provider '%s': option '%s' is not supported by the '%s' provider type but it's configured"
-	errFmtExternalIdentityProviderLogoURI           = "authentication_backend: external_identity: providers: provider '%s': option 'logo_uri' must have the 'https' scheme or be a 'data' URI with an image media type but it's configured as '%s'"
-	errFmtExternalIdentityProviderLogoURIParse      = "authentication_backend: external_identity: providers: provider '%s': option 'logo_uri' must be a valid URL but it could not be parsed: %w"
-	errFmtExternalIdentityProviderIssuerScheme      = "authentication_backend: external_identity: providers: provider '%s': option 'issuer' must have the 'https' scheme but it's configured as '%s'"
-	errFmtExternalIdentityProviderIssuerParse       = "authentication_backend: external_identity: providers: provider '%s': option 'issuer' must be a valid URL but it could not be parsed: %w"
-	errFmtExternalIdentityProviderIssuerHost        = "authentication_backend: external_identity: providers: provider '%s': option 'issuer' must be an absolute URL with a host but it's configured as '%s'"
-	errFmtExternalIdentityProviderIssuerQuery       = "authentication_backend: external_identity: providers: provider '%s': option 'issuer' must not have a query or fragment but it's configured as '%s'"
-	errFmtExternalIdentityProviderEndpointHost      = "authentication_backend: external_identity: providers: provider '%s': endpoints: option '%s' must be an absolute URL with a host but it's configured as '%s'"
-	errFmtExternalIdentityProviderAlg               = "authentication_backend: external_identity: providers: provider '%s': option 'id_token_signed_response_alg' must be one of %s but it's configured as '%s'"
-	errFmtExternalIdentityProviderUserInfoAlg       = "authentication_backend: external_identity: providers: provider '%s': option 'userinfo_signed_response_alg' must be one of %s but it's configured as '%s'"
-	errFmtExternalIdentityProviderAuthMethod        = "authentication_backend: external_identity: providers: provider '%s': option 'token_endpoint_auth_method' must be one of %s but it's configured as '%s'"
-	errFmtExternalIdentityProviderResponseMode      = "authentication_backend: external_identity: providers: provider '%s': option 'response_mode' must be one of %s but it's configured as '%s'"
-	errFmtExternalIdentityProviderPKCE              = "authentication_backend: external_identity: providers: provider '%s': pkce: option 'challenge_method' must be 'S256' but it's configured as '%s'"
-	errFmtExternalIdentityProviderEndpoint          = "authentication_backend: external_identity: providers: provider '%s': endpoints: option '%s' is required when discovery is disabled but it's not configured"
-	errFmtExternalIdentityProviderEndpointJWKS      = "authentication_backend: external_identity: providers: provider '%s': endpoints: option 'jwks' is required when discovery is disabled and no 'jwks' are configured but it's not configured"
-	errFmtExternalIdentityProviderEndpointPAR       = "authentication_backend: external_identity: providers: provider '%s': endpoints: option 'pushed_authorization_request' is required when 'require_pushed_authorization_requests' is enabled and discovery is disabled but it's not configured"
-	errFmtExternalIdentityProviderEndpointScheme    = "authentication_backend: external_identity: providers: provider '%s': endpoints: option '%s' must have the 'https' scheme but it's configured as '%s'"
-	errFmtExternalIdentityProviderEndpointParse     = "authentication_backend: external_identity: providers: provider '%s': endpoints: option '%s' must be a valid URL but it could not be parsed: %w"
-	errFmtExternalIdentityProviderSecretRequired    = "authentication_backend: external_identity: providers: provider '%s': option 'client_secret' is required when the 'token_endpoint_auth_method' is '%s' but it's not configured"
-	errFmtExternalIdentityProviderClaimsMapping     = "authentication_backend: external_identity: providers: provider '%s': claims_mapping: %w"
-	errFmtExternalIdentityProviderAMROverride       = "authentication_backend: external_identity: providers: provider '%s': authentication_methods_reference: option 'default' is required when 'override' is enabled but it's not configured"
-	errFmtExternalIdentityProviderAMRDefaultEmpty   = "authentication_backend: external_identity: providers: provider '%s': authentication_methods_reference: option 'default' must not contain empty values"
-	errFmtExternalIdentityProviderParamName         = "authentication_backend: external_identity: providers: provider '%s': authorization_parameters: parameter '%s' must match the pattern '%s'"
-	errFmtExternalIdentityProviderParamReserved     = "authentication_backend: external_identity: providers: provider '%s': authorization_parameters: parameter '%s' must not be configured as it's set by Authelia"
+	errFmtIdentityProvidersClientsRequired            = "authentication_backend: identity_providers: option 'clients' is required but it's not configured"
+	errFmtIdentityProvidersClientID                   = "authentication_backend: identity_providers: clients: client '%s': the key must match the pattern '%s'"
+	errFmtIdentityProvidersClientOptionsNone          = "authentication_backend: identity_providers: clients: client '%s': one of the options 'oauth2' or 'plex' is required but neither is configured"
+	errFmtIdentityProvidersClientOptionsMultiple      = "authentication_backend: identity_providers: clients: client '%s': only one of the options 'oauth2' or 'plex' may be configured but both are configured"
+	errFmtIdentityProvidersClientTypeDuplicate        = "authentication_backend: identity_providers: clients: only one client may be for the provider '%s' but it's configured for the clients %s"
+	errFmtIdentityProvidersClientIssuerDuplicate      = "authentication_backend: identity_providers: clients: option 'issuer' must be unique for 'openid_connect' clients but '%s' is configured for the clients %s"
+	errFmtIdentityProvidersClientType                 = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'type' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientOptionRequired       = "authentication_backend: identity_providers: clients: client '%s': %s: option '%s' is required but it's not configured"
+	errFmtIdentityProvidersClientOptionUnsupported    = "authentication_backend: identity_providers: clients: client '%s': oauth2: option '%s' is not supported by the '%s' provider type but it's configured"
+	errFmtIdentityProvidersClientLogoURI              = "authentication_backend: identity_providers: clients: client '%s': %s: option 'logo_uri' must have the 'https' scheme or be a 'data' URI with an image media type but it's configured as '%s'"
+	errFmtIdentityProvidersClientLogoURIParse         = "authentication_backend: identity_providers: clients: client '%s': %s: option 'logo_uri' must be a valid URL but it could not be parsed: %w"
+	errFmtIdentityProvidersClientIssuerScheme         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'issuer' must have the 'https' scheme but it's configured as '%s'"
+	errFmtIdentityProvidersClientIssuerParse          = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'issuer' must be a valid URL but it could not be parsed: %w"
+	errFmtIdentityProvidersClientIssuerHost           = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'issuer' must be an absolute URL with a host but it's configured as '%s'"
+	errFmtIdentityProvidersClientIssuerQuery          = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'issuer' must not have a query or fragment but it's configured as '%s'"
+	errFmtIdentityProvidersClientEndpointHost         = "authentication_backend: identity_providers: clients: client '%s': oauth2: endpoints: option '%s' must be an absolute URL with a host but it's configured as '%s'"
+	errFmtIdentityProvidersClientAlg                  = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'id_token_signed_response_alg' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientUserInfoAlg          = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'userinfo_signed_response_alg' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientAuthMethod           = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'token_endpoint_auth_method' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientResponseMode         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'response_mode' must be one of %s when the 'response_type' is '%s' but it's configured as '%s'"
+	errFmtIdentityProvidersClientResponseType         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'response_type' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientPKCE                 = "authentication_backend: identity_providers: clients: client '%s': oauth2: pkce: option 'challenge_method' must be 'S256' but it's configured as '%s'"
+	errFmtIdentityProvidersClientEndpoint             = "authentication_backend: identity_providers: clients: client '%s': oauth2: endpoints: option '%s' is required when discovery is disabled but it's not configured"
+	errFmtIdentityProvidersClientEndpointJWKS         = "authentication_backend: identity_providers: clients: client '%s': oauth2: endpoints: option 'jwks' is required when discovery is disabled and no 'jwks' are configured but it's not configured"
+	errFmtIdentityProvidersClientEndpointPAR          = "authentication_backend: identity_providers: clients: client '%s': oauth2: endpoints: option 'pushed_authorization_request' is required when 'require_pushed_authorization_requests' is enabled and discovery is disabled but it's not configured"
+	errFmtIdentityProvidersClientEndpointScheme       = "authentication_backend: identity_providers: clients: client '%s': oauth2: endpoints: option '%s' must have the 'https' scheme but it's configured as '%s'"
+	errFmtIdentityProvidersClientEndpointParse        = "authentication_backend: identity_providers: clients: client '%s': oauth2: endpoints: option '%s' must be a valid URL but it could not be parsed: %w"
+	errFmtIdentityProvidersClientSecretRequired       = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'client_secret' is required when the 'token_endpoint_auth_method' is '%s' but it's not configured"
+	errFmtIdentityProvidersClientSigningKeyRequired   = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'token_endpoint_auth_signing_key' is required when the 'token_endpoint_auth_method' is 'private_key_jwt' but it's not configured"
+	errFmtIdentityProvidersClientSigningKeyMethod     = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'token_endpoint_auth_signing_key' can only be configured when the 'token_endpoint_auth_method' is 'private_key_jwt' but it's configured as '%s'"
+	errFmtIdentityProvidersClientSigningKeyAlg        = "authentication_backend: identity_providers: clients: client '%s': oauth2: %s: option 'algorithm' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientSigningKeyBits       = "authentication_backend: identity_providers: clients: client '%s': oauth2: %s: option 'key' must be an RSA key with at least 2048 bits but it has %d"
+	errFmtIdentityProvidersClientSigningKeyInvalid    = "authentication_backend: identity_providers: clients: client '%s': oauth2: %s: option 'key' is invalid: %w"
+	errFmtIdentityProvidersClientAuthSigningAlg       = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'token_endpoint_auth_signing_alg' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientAuthSigningAlgMethod = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'token_endpoint_auth_signing_alg' can only be configured when the 'token_endpoint_auth_method' is 'client_secret_jwt' but it's configured as '%s'"
+	errFmtIdentityProvidersClientSecretLength         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'client_secret' must have at least %d bytes when the 'token_endpoint_auth_signing_alg' is '%s' but it has %d"
+	errFmtIdentityProvidersClientTLSRequired          = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'tls' is required when the 'token_endpoint_auth_method' is '%s' but it's not configured"
+	errFmtIdentityProvidersClientTLSOption            = "authentication_backend: identity_providers: clients: client '%s': oauth2: tls: option '%s' is required when option '%s' is configured but it's not configured"
+	errFmtIdentityProvidersClientTLSMismatch          = "authentication_backend: identity_providers: clients: client '%s': oauth2: tls: option 'certificate_chain' does not contain the public key of the option 'private_key'"
+	errFmtIdentityProvidersClientAuthorizationAlg     = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'authorization_signed_response_alg' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientAuthorizationAlgMode = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'authorization_signed_response_alg' can only be configured when the 'response_mode' is one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientSecurityProfile      = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'security_profile' must be one of %s but it's configured as '%s'"
+	errFmtIdentityProvidersClientProfileValue         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option '%s' must be %s when the 'security_profile' is '%s' but it's configured as '%s'"
+	errFmtIdentityProvidersClientProfileRequired      = "authentication_backend: identity_providers: clients: client '%s': oauth2: option '%s' is required when the 'security_profile' is '%s' but it's not configured"
+	errFmtIdentityProvidersClientProfileBound         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'dpop_signing_key' or 'tls' is required when the 'security_profile' is '%s' but neither is configured"
+	errFmtIdentityProvidersClientProfileForbidden     = "authentication_backend: identity_providers: clients: client '%s': oauth2: option '%s' must not be configured when the 'security_profile' is '%s'"
+	errFmtIdentityProvidersClientProfileIssuer        = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'allow_missing_issuer_parameter' must not be enabled when the 'security_profile' is '%s' unless the 'response_mode' is one of %s"
+	errFmtIdentityProvidersClientClaimsMapping        = "authentication_backend: identity_providers: clients: client '%s': %s: claims_mapping: %w"
+	errFmtIdentityProvidersClientPlexClaimsMappingAMR = "authentication_backend: identity_providers: clients: client '%s': plex: claims_mapping: the claim 'amr' can't be mapped as a sign in with Plex is always a password sign in"
+	errFmtIdentityProvidersClientAMROverride          = "authentication_backend: identity_providers: clients: client '%s': oauth2: authentication_methods_reference: option 'default' is required when 'override' is enabled but it's not configured"
+	errFmtIdentityProvidersClientAMRDefaultEmpty      = "authentication_backend: identity_providers: clients: client '%s': oauth2: authentication_methods_reference: option 'default' must not contain empty values"
+	errFmtIdentityProvidersClientIssuerParameter      = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'allow_missing_issuer_parameter' must not be enabled when '%s' is enabled"
+	errFmtIdentityProvidersClientUndeclaredPKCE       = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'allow_undeclared_pkce' must be enabled when discovery is disabled and the 'response_type' includes 'code' as the provider can't declare its support"
+	errFmtIdentityProvidersClientNonce                = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'disable_nonce' must not be enabled when 'allow_undeclared_pkce' is enabled as nothing then protects the sign in from replay"
+	errFmtIdentityProvidersClientNonceResponseType    = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'disable_nonce' must not be enabled when the 'response_type' is '%s' as it's required unless the 'response_type' is 'code'"
+	errFmtIdentityProvidersClientScopeOfflineAccess   = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'scopes' should not have the value 'offline_access' as Authelia never uses the refresh token which it requests"
+	errFmtIdentityProvidersClientParamName            = "authentication_backend: identity_providers: clients: client '%s': oauth2: authorization_parameters: parameter '%s' must match the pattern '%s'"
+	errFmtIdentityProvidersClientParamReserved        = "authentication_backend: identity_providers: clients: client '%s': oauth2: authorization_parameters: parameter '%s' must not be configured as it's set by Authelia"
 
 	errFmtFileAuthBackendPathNotConfigured              = "authentication_backend: file: option 'path' is required"
 	errFmtFileAuthBackendExtraAttributeValueTypeMissing = "authentication_backend: file: extra_attributes: %s: option 'value_type' is required"
@@ -1159,6 +1186,9 @@ var (
 )
 
 const (
+	externalIdentityOptionOAuth2 = "oauth2"
+	externalIdentityOptionPlex   = "plex"
+
 	externalIdentityTypeOpenIDConnect = "openid_connect"
 	externalIdentityTypeDiscord       = "discord"
 	externalIdentityTypePlex          = "plex"
@@ -1166,18 +1196,27 @@ const (
 )
 
 var (
-	validExternalIdentityTypes                 = []string{externalIdentityTypeOpenIDConnect, externalIdentityTypeDiscord, externalIdentityTypePlex, externalIdentityTypeGitHub}
-	validExternalIdentityAlgs                  = []string{"ES256", "ES384", "ES512", "PS256", "PS384", "PS512", "RS256", "RS384", "RS512"}
-	validExternalIdentityAuthMethods           = []string{"client_secret_basic", "client_secret_post", "none"}
-	validExternalIdentityConfidentialMethods   = []string{"client_secret_basic", "client_secret_post"}
-	validExternalIdentityResponseModes         = []string{"query", "form_post"}
-	validExternalIdentityQueryResponseModes    = []string{"query"}
-	defaultExternalIdentityOpenIDConnectScopes = []string{"openid", "profile", "email"}
-	defaultExternalIdentityDiscordScopes       = []string{"identify", "email"}
-	defaultExternalIdentityGitHubScopes        = []string{"read:user", "user:email"}
-	reservedExternalIdentityAuthParams         = []string{
+	validExternalIdentityTypes                    = []string{externalIdentityTypeOpenIDConnect, externalIdentityTypeDiscord, externalIdentityTypeGitHub}
+	validExternalIdentityAlgs                     = []string{"ES256", "ES384", "ES512", "PS256", "PS384", "PS512", "RS256", "RS384", "RS512"}
+	validExternalIdentityAuthMethods              = []string{"client_secret_basic", "client_secret_post", "client_secret_jwt", "private_key_jwt", "tls_client_auth", "self_signed_tls_client_auth", "none"}
+	validExternalIdentityConfidentialMethods      = []string{"client_secret_basic", "client_secret_post"}
+	validExternalIdentityResponseModes            = []string{"query", "form_post", "jwt", "query.jwt", "form_post.jwt"}
+	validExternalIdentityTokenResponseModes       = []string{"form_post", "fragment", "form_post.jwt"}
+	validExternalIdentitySignedResponseModes      = []string{"jwt", "query.jwt", "form_post.jwt"}
+	validExternalIdentityFAPIAuthMethods          = []string{"private_key_jwt", "tls_client_auth", "self_signed_tls_client_auth"}
+	validExternalIdentityFAPI1BaselineAuthMethods = []string{"client_secret_jwt", "private_key_jwt", "tls_client_auth", "self_signed_tls_client_auth", "none"}
+	validExternalIdentityFAPIAlgs                 = []string{"ES256", "PS256"}
+	validExternalIdentityFAPI1ResponseTypes       = []string{"code", "code id_token"}
+	validExternalIdentitySecretAlgs               = []string{"HS256", "HS384", "HS512"}
+	validExternalIdentityResponseTypes            = []string{"code", "id_token", "id_token token", "code id_token", "code token", "code id_token token"}
+	validExternalIdentityCodeResponseTypes        = []string{"code"}
+	validExternalIdentityQueryResponseModes       = []string{"query"}
+	defaultExternalIdentityOpenIDConnectScopes    = []string{"openid", "profile", "email"}
+	defaultExternalIdentityDiscordScopes          = []string{"identify", "email"}
+	defaultExternalIdentityGitHubScopes           = []string{"read:user", "user:email"}
+	reservedExternalIdentityAuthParams            = []string{
 		"client_assertion", "client_assertion_type", "client_id", "client_secret", "code_challenge", "code_challenge_method",
-		"nonce", "redirect_uri", "request", "request_uri", "response_mode", "response_type", "scope", "state", "ui_locales",
+		"dpop_jkt", "nonce", "redirect_uri", "request", "request_uri", "response_mode", "response_type", "scope", "state", "ui_locales",
 	}
 )
 
@@ -1327,4 +1366,8 @@ var specificErrorKeys = map[string]string{
 
 const (
 	oidcIDJAGTrustedIssuerMaxLength = 512
+)
+
+const (
+	prefixKeyIdentityProvidersClients = "authentication_backend.identity_providers.clients.*"
 )

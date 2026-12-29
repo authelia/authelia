@@ -1,3 +1,5 @@
+authelia.com/client/oauth2 v0.1.0 h1:jqbpcMhZSU8gTE+MvgHLGXgVk3dvQYGzVlcpu+jOjnk=
+authelia.com/client/oauth2 v0.1.0/go.mod h1:GoTJ91I+iRjc8FthfDM/Fhf5jW2fIr/txjRGTkM4h2s=
 authelia.com/provider/jose v0.4.0 h1:HRnAYKdwtanHhafTtKJ1htNAScBDBSZXGV0NTLs0bM0=
 authelia.com/provider/jose v0.4.0/go.mod h1:qOZJuX1ZJtcqAi3WxcXswrIHefhUE7dQ7t5a4YNJNSw=
 authelia.com/provider/oauth2 v0.4.10 h1:cLe528VpiedeH8VbOwxWzcyh9cb60Q+6+M6Awu/8Bpk=
@@ -235,8 +237,8 @@ go.uber.org/mock v0.6.0/go.mod h1:KiVJ4BqZJaMj4svdfmHM0AUx4NJYO8ZNpPnZn1Z+BBU=
 go.yaml.in/yaml/v2 v2.4.4 h1:tuyd0P+2Ont/d6e2rl3be67goVK4R6deVxCUX5vyPaQ=
 go.yaml.in/yaml/v2 v2.4.4/go.mod h1:gMZqIpDtDqOfM0uNfy0SkpRhvUryYH0Z6wdMYcacYXQ=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
-go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
-go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
+go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
+go.yaml.in/yaml/v3 v3.0.6/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 go.yaml.in/yaml/v4 v4.0.0 h1:/LG1pNO84Z4l603j/xMn69CcS5OYhMQ/f7l2LoQUGuw=
 go.yaml.in/yaml/v4 v4.0.0/go.mod h1:aZqd9kCMsGL7AuUv/m/PvWLdg5sjJsZ4oHDEnfPPfY0=
 golang.org/x/crypto v0.62.0 h1:fnfBGeDTM7ALeYoo88VbAksoKfWscObCOiUvImAbwZo=

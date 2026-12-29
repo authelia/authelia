@@ -54,70 +54,110 @@ Some of the values within this page can automatically be replaced with documenta
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'example'
-        type: 'openid_connect'
-        name: 'Example'
-        logo_uri: ''
-        issuer: 'https://id.{{< sitevar name="domain" nojs="example.com" >}}'
-        client_id: 'authelia'
-        client_secret: 'insecure_secret'
-        scopes:
-          - 'openid'
-          - 'profile'
-          - 'email'
-        response_mode: 'query'
-        authorization_parameters:
-          prompt: 'login'
-        authorization_response_iss_parameter_supported: false
-        require_pushed_authorization_requests: false
-        token_endpoint_auth_method: 'client_secret_basic'
-        id_token_signed_response_alg: 'RS256'
-        userinfo_signed_response_alg: ''
-        pkce:
-          challenge_method: 'S256'
-        authentication_methods_reference:
-          trust: false
-          default: []
-          override: false
-        claims_mapping: {}
-        discovery:
-          disable: false
-        endpoints:
-          authorization: ''
-          token: ''
-          userinfo: ''
-          jwks: ''
-          pushed_authorization_request: ''
-      - id: 'discord'
-        type: 'discord'
-        name: 'Discord'
-        client_id: 'example_client_id'
-        client_secret: 'insecure_secret'
-        scopes:
-          - 'identify'
-          - 'email'
-        token_endpoint_auth_method: 'client_secret_basic'
-        authentication_methods_reference:
-          default: []
-      - id: 'github'
-        type: 'github'
-        name: 'GitHub'
-        client_id: 'example_client_id'
-        client_secret: 'insecure_secret'
-        scopes:
-          - 'read:user'
-          - 'user:email'
-        token_endpoint_auth_method: 'client_secret_basic'
-        authentication_methods_reference:
-          default: []
-      - id: 'plex'
-        type: 'plex'
-        name: 'Plex'
-        client_id: '71f3a2c8-5d4b-4e6a-9c0f-3b8e2d1a7f64'
-        authentication_methods_reference:
-          default: []
+  identity_providers:
+    clients:
+      example:
+        oauth2:
+          type: 'openid_connect'
+          name: 'Example'
+          logo_uri: ''
+          issuer: 'https://id.{{< sitevar name="domain" nojs="example.com" >}}'
+          client_id: 'authelia'
+          client_secret: 'insecure_secret'
+          security_profile: 'none'
+          scopes:
+            - 'openid'
+            - 'profile'
+            - 'email'
+          response_type: 'code'
+          response_mode: 'query'
+          authorization_parameters:
+            prompt: 'login'
+          authorization_response_iss_parameter_supported: false
+          allow_missing_issuer_parameter: false
+          allow_undeclared_pkce: false
+          allow_incomplete_userinfo: false
+          allow_ignored_login_prompt: false
+          allow_invalid_auth_time: false
+          disable_nonce: false
+          require_pushed_authorization_requests: false
+          token_endpoint_auth_method: 'private_key_jwt'
+          token_endpoint_auth_signing_alg: ''
+          token_endpoint_auth_signing_key:
+            key_id: 'authelia'
+            algorithm: 'RS256'
+            key: |
+              -----BEGIN PRIVATE KEY-----
+              ...
+              -----END PRIVATE KEY-----
+          request_object_signing_key:
+            key_id: 'authelia'
+            algorithm: 'RS256'
+            key: |
+              -----BEGIN PRIVATE KEY-----
+              ...
+              -----END PRIVATE KEY-----
+          dpop_signing_key:
+            algorithm: 'RS256'
+            key: |
+              -----BEGIN PRIVATE KEY-----
+              ...
+              -----END PRIVATE KEY-----
+          tls:
+            certificate_chain: |
+              -----BEGIN CERTIFICATE-----
+              ...
+              -----END CERTIFICATE-----
+            private_key: |
+              -----BEGIN PRIVATE KEY-----
+              ...
+              -----END PRIVATE KEY-----
+          authorization_signed_response_alg: ''
+          id_token_signed_response_alg: 'RS256'
+          userinfo_signed_response_alg: ''
+          pkce:
+            challenge_method: 'S256'
+          authentication_methods_reference:
+            trust: false
+            default: []
+            override: false
+          claims_mapping: {}
+          discovery:
+            disable: false
+          endpoints:
+            authorization: ''
+            token: ''
+            userinfo: ''
+            jwks: ''
+            pushed_authorization_request: ''
+      discord:
+        oauth2:
+          type: 'discord'
+          name: 'Discord'
+          client_id: 'example_client_id'
+          client_secret: 'insecure_secret'
+          scopes:
+            - 'identify'
+            - 'email'
+          token_endpoint_auth_method: 'client_secret_basic'
+          authentication_methods_reference:
+            default: []
+      github:
+        oauth2:
+          type: 'github'
+          name: 'GitHub'
+          client_id: 'example_client_id'
+          client_secret: 'insecure_secret'
+          scopes:
+            - 'read:user'
+            - 'user:email'
+          token_endpoint_auth_method: 'client_secret_basic'
+          authentication_methods_reference:
+            default: []
+      plex:
+        plex:
+          name: 'Plex'
+          client_id: '71f3a2c8-5d4b-4e6a-9c0f-3b8e2d1a7f64'
 ```
 
 ## Options
@@ -125,43 +165,53 @@ authentication_backend:
 This section describes the individual configuration options. Options which only apply to one type of provider are noted
 as such, and configuring an option a type does not support is a configuration error rather than being ignored.
 
-### providers
+### clients
 
-{{< confkey type="list(object)" required="yes" >}}
+{{< confkey type="dictionary(object)" required="yes" >}}
 
-The list of external providers users may sign in with. At least one provider must be configured when the
-`external_identity` section is present.
+The external providers users may sign in with. At least one must be configured when the `identity_providers` section is
+present.
 
-### id
+Each key is the identifier Authelia uses for the provider. It must match the regular expression
+`^[a-z0-9][a-z0-9_-]{0,31}$`, i.e. it must begin with a lowercase letter or digit, may otherwise contain lowercase
+letters, digits, underscores, and hyphens, and must be at most 32 characters long. The login page lists the providers in
+the alphabetical order of their keys.
 
-{{< confkey type="string" required="yes" >}}
-
-The unique identifier for this provider. It must match the regular expression `^[a-z0-9][a-z0-9_-]{0,31}$`, i.e. it
-must begin with a lowercase letter or digit, may otherwise contain lowercase letters, digits, underscores, and hyphens,
-and must be at most 32 characters long. It must be unique amongst the configured providers.
+Each value must have exactly one of [oauth2](#oauth2) or [plex](#plex) configured.
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-This value appears in the [Redirect URI](#redirect-uri) and is recorded against every account link. Changing it after
-users have linked their accounts orphans those links and invalidates the [Redirect URI](#redirect-uri) registered with
-the external provider.
+The key appears in the [Redirect URI](#redirect-uri) and is recorded against every account link. Changing it invalidates the
+[Redirect URI](#redirect-uri) registered with the external provider, so nobody can sign in with the provider until the new
+one is registered.
+
+Changing it doesn't disable the existing links, and users can sign in with them again once the new
+[Redirect URI](#redirect-uri) is registered. The settings of a user continue to show the old key for these links, and offer
+the provider as if it isn't linked.
 {{< /callout >}}
 
-### type
+### oauth2
+
+{{< confkey type="object" required="situational" >}}
+
+Configures an [OpenID Connect 1.0] or OAuth 2.0 provider. Either this or [plex](#plex) is required, and they can't both
+be configured for the same key.
+
+#### type
 
 {{< confkey type="string" default="openid_connect" required="no" >}}
 
-The type of the external provider. Must be one of `openid_connect`, `discord`, `github`, or `plex`. At most one
-`discord`, one `github`, and one `plex` provider may be configured, and every `openid_connect` provider must have a
+The type of the external provider. Must be one of `openid_connect`, `discord`, or `github`. At most one
+`discord` and one `github` provider may be configured, and every `openid_connect` provider must have a
 different [issuer](#issuer), as links are anchored to the issuer.
 
-### name
+#### name
 
 {{< confkey type="string" required="yes" >}}
 
 The display name for this provider. It is what the sign in button on the login page shows, i.e. a value of `Example`
 renders a button labeled `Sign in with Example`.
 
-### logo_uri
+#### logo_uri
 
 {{< confkey type="string" syntax="uri" required="no" >}}
 
@@ -169,7 +219,7 @@ The logo displayed on the sign in button of this provider, which follows the `lo
 either be an `https` URI, or a `data` URI which declares an image media type.
 
 When it's not configured the button shows the logo bundled for the [type](#type) of the provider: the logo of the
-service for the `discord`, `github`, and `plex` types, and the OpenID logo for the `openid_connect` type. The bundled
+service for the `discord` and `github` types, and the OpenID logo for the `openid_connect` type. The bundled
 logo is also shown when the configured logo fails to load.
 
 {{< callout context="note" title="Note" icon="outline/info-circle" >}}
@@ -178,28 +228,81 @@ discloses the IP address and User-Agent of every user who opens the login page t
 URI served by Authelia itself, avoids this.
 {{< /callout >}}
 
-### client_id
+#### client_id
 
 {{< confkey type="string" required="yes" >}}
 
 The client identifier issued to Authelia by the external provider.
 
-For `plex` providers nothing is issued by Plex: this is the client identifier Authelia presents to Plex, which may be
-any value such as a UUID. See [Plex](#plex).
-
-### client_secret
+#### client_secret
 
 {{< confkey type="string" required="situational" >}}
 
 The client secret issued to Authelia by the external provider. This is required unless
-[token_endpoint_auth_method](#token_endpoint_auth_method) is `none`.
-
-_This option does not apply to `plex` providers._
+[token_endpoint_auth_method](#token_endpoint_auth_method) is `private_key_jwt`, `tls_client_auth`, or
+`self_signed_tls_client_auth`, or is `none` which is the default for the Implicit Flow when no secret is configured and
+[require_pushed_authorization_requests](#require_pushed_authorization_requests) is not enabled.
 
 Unlike the client secrets of the [OpenID Connect 1.0 Provider](../identity-providers/openid-connect/clients.md) role,
 this value is the plaintext secret rather than a hash of it, as Authelia must present it to the external provider.
 
-### scopes
+#### security_profile
+
+{{< confkey type="string" default="none" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+Holds Authelia to one of the security profiles of the OpenID Foundation [FAPI](https://openid.net/wg/fapi/) working group
+when it uses this provider. Must be one of `none`, `fapi1_baseline`, `fapi1_advanced`, or `fapi2`. Only configure this for a
+provider which supports the profile. Authelia refuses to start with an error describing each option the profile doesn't
+permit.
+
+The equivalent option of the applications which use Authelia as their provider is described in
+[Security Profiles](../../integration/openid-connect/security-profiles.md).
+
+| Requirement                                               | `fapi1_baseline`                                                             | `fapi1_advanced`                                                             | `fapi2`                                                                                         |
+| :-------------------------------------------------------- | :--------------------------------------------------------------------------- | :--------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------- |
+| [token_endpoint_auth_method](#token_endpoint_auth_method) | any but `client_secret_basic` and `client_secret_post`                       | `private_key_jwt` or one of the mutual TLS methods                           | `private_key_jwt` or one of the mutual TLS methods                                              |
+| [response_type](#response_type)                           | `code` or `code id_token`                                                    | `code` or `code id_token`                                                    | `code`                                                                                          |
+| [response_mode](#response_mode)                           | any                                                                          | `jwt` when the response type is `code`                                       | any                                                                                             |
+| [request_object_signing_key](#request_object_signing_key) | optional                                                                     | required                                                                     | optional                                                                                        |
+| Bound access tokens                                       | optional                                                                     | [tls](#tls)                                                                  | [tls](#tls) or [dpop_signing_key](#dpop_signing_key)                                            |
+| Pushed Authorization Requests                             | optional                                                                     | optional                                                                     | always used                                                                                     |
+| Algorithms                                                | any                                                                          | `ES256` or `PS256`                                                           | `ES256` or `PS256`                                                                              |
+| Must not be enabled                                       | [shared_redirect_uri](#shared_redirect_uri), [disable_nonce](#disable_nonce) | [shared_redirect_uri](#shared_redirect_uri), [disable_nonce](#disable_nonce) | [allow_missing_issuer_parameter](#allow_missing_issuer_parameter) unless the response is signed |
+
+With every profile the [endpoints](#endpoints) and [jwks](#jwks) can't be configured and [discovery](#disable) can't be
+disabled, as the profiles require that these are those of the discovery document, and only the TLS 1.2 cipher suites the
+profile permits are used. The default algorithm of an RSA key is `PS256` with `fapi1_advanced` and `fapi2`, and the default
+[response_mode](#response_mode) of `fapi1_advanced` is `jwt` when the [response_type](#response_type) is `code`.
+
+FAPI 2.0 Message Signing is the `fapi2` profile with the [request_object_signing_key](#request_object_signing_key) and the
+`jwt` [response_mode](#response_mode).
+
+```yaml {title="configuration.yml"}
+authentication_backend:
+  identity_providers:
+    clients:
+      example:
+        oauth2:
+          name: 'Example'
+          issuer: 'https://id.{{< sitevar name="domain" nojs="example.com" >}}'
+          client_id: 'authelia'
+          security_profile: 'fapi2'
+          token_endpoint_auth_method: 'private_key_jwt'
+          token_endpoint_auth_signing_key:
+            key: |
+              -----BEGIN PRIVATE KEY-----
+              ...
+              -----END PRIVATE KEY-----
+          dpop_signing_key:
+            key: |
+              -----BEGIN PRIVATE KEY-----
+              ...
+              -----END PRIVATE KEY-----
+```
+
+#### scopes
 
 {{< confkey type="list(string)" default="openid, profile, email" required="no" >}}
 
@@ -209,6 +312,8 @@ The scopes requested from the external provider.
   automatically prepended to this list if it is not included in it. The `profile` and `email` scopes are not required,
   however the claims they grant are what allows the linking prompt to show the user which external account is being
   proposed. Without them the proposal can only show the subject identifier.
+  The `offline_access` scope should not be included and logs a warning, as Authelia never uses the refresh token it
+  requests.
 - `discord`: the default is `identify` and `email`. The `identify` scope is mandatory and is automatically prepended to
   this list if it is not included in it. The `email` scope is not required, and the email address is only shown when
   Discord has verified it.
@@ -216,32 +321,78 @@ The scopes requested from the external provider.
   profile without one. The `user:email` scope is not required, and the email address is only shown when it is the
   primary email address of the account and GitHub has verified it. A sign in fails if the `user:email` or `user` scope is
   configured and the email addresses can't be retrieved.
-- `plex`: scopes do not apply.
 
-### response_mode
+#### response_type
 
-{{< confkey type="string" default="query" required="no" >}}
+{{< confkey type="string" default="code" required="no" >}}
 
-The [response mode](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html#ResponseModes) the external
-provider is asked to deliver the authorization response with. Must be one of `query` or `form_post` for
-`openid_connect` providers, and must be `query` for `discord`, `github`, and `plex` providers.
+The [response type](https://openid.net/specs/openid-connect-core-1_0.html#Authentication) requested from the external
+provider, which determines the flow. Must be `code` for `discord` and `github` providers, and one of the following for
+`openid_connect` providers:
 
-With `query` the provider redirects the browser to the [Redirect URI](#redirect-uri) with the response in the query,
-and with `form_post` it has the browser `POST` the response to the same [Redirect URI](#redirect-uri) as a form. An
-authorization response delivered any other way than the configured response mode is rejected.
+| Value                 | Flow               | Delivered by the browser                 | Token Endpoint |
+| :-------------------- | :----------------- | :--------------------------------------- | :------------- |
+| `code`                | Authorization Code | the code                                 | used           |
+| `id_token`            | Implicit           | the ID Token                             | not used       |
+| `id_token token`      | Implicit           | the ID Token and access token            | not used       |
+| `code id_token`       | Hybrid             | the code and ID Token                    | used           |
+| `code token`          | Hybrid             | the code and access token                | used           |
+| `code id_token token` | Hybrid             | the code, the ID Token, and access token | used           |
 
-{{< callout context="note" title="Note" icon="outline/info-circle" >}}
-The `form_post` response mode is a cross-site `POST` whenever the external provider is not on the same site as
-Authelia, and browsers do not send a session cookie whose [same_site](../session/introduction.md#same_site) option is
-`lax` with a cross-site `POST`. Authelia therefore answers the `POST` of the external provider with a page from the
-portal which immediately submits the same authorization response to the [Redirect URI](#redirect-uri) again, this time
-as a same-site `POST` the session cookie is sent with. This page requires JavaScript.
+With the Implicit Flow a [client_secret](#client_secret) is only necessary when
+[Pushed Authorization Requests](#require_pushed_authorization_requests) are used, and
+[Proof Key for Code Exchange](#pkce) does not apply as there is no code. With `id_token` there is also no access token,
+so the UserInfo endpoint is not used and every claim is taken from the ID Token. Providers often leave the `profile` and
+`email` claims out of the ID Token in the other flows.
 
-Neither response mode can be completed when the session cookie [same_site](../session/introduction.md#same_site) option
-is `strict`, as the session cookie is then not sent when the external provider returns the browser to Authelia.
+The response type must be enabled for the client at the external provider, and must be one of the
+`response_types_supported` of the [discovery](#disable) document when it advertises them.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Use `code` unless the external provider does not support it. Every other value sends tokens through the browser of the
+user, where the browser history, extensions, or other software may observe them. The
+[OAuth 2.0 Security Best Current Practice](https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.2) advises
+against response types which return an access token this way.
 {{< /callout >}}
 
-### authorization_parameters
+#### response_mode
+
+{{< confkey type="string" required="no" >}}
+
+The [response mode](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html#ResponseModes) the external
+provider is asked to deliver the authorization response with. The permitted values and the default depend on the
+[response_type](#response_type):
+
+| Response Type   | Permitted                                                    | Default     |
+| :-------------- | :----------------------------------------------------------- | :---------- |
+| `code`          | `query`, `form_post`, `jwt`, `query.jwt`, or `form_post.jwt` | `query`     |
+| any other value | `form_post`, `fragment`, or `form_post.jwt`                  | `form_post` |
+
+It must be `query` for `discord` and `github` providers.
+
+- `query`: the provider redirects the browser to the [Redirect URI](#redirect-uri) with the response in the query.
+- `form_post`: the provider has the browser `POST` the response to the [Redirect URI](#redirect-uri) as a form.
+- `fragment`: the provider redirects the browser to the [Redirect URI](#redirect-uri) with the response in the fragment.
+  Browsers don't send the fragment to the server, so Authelia answers with a page which removes the fragment from the
+  address and submits it to the same [Redirect URI](#redirect-uri). This page requires JavaScript. Only use this for a
+  provider which does not support `form_post`.
+- `query.jwt` and `form_post.jwt`: the response is delivered the same way as `query` and `form_post`, but as a
+  [JSON Web Token the provider signed](https://openid.net/specs/oauth-v2-jarm-final.html). It can't have been changed by the
+  browser or another party, and a response which isn't signed is rejected. The
+  [authorization_signed_response_alg](#authorization_signed_response_alg) is the algorithm it must be signed with.
+- `jwt`: the same as `query.jwt`.
+
+An authorization response delivered any other way than the configured response mode is rejected.
+
+{{< callout context="note" title="Note" icon="outline/info-circle" >}}
+The session cookie of the portal always has a SameSite value of `Strict` regardless of the
+[same_site](../session/introduction.md#same_site-1) option, so browsers do not send it when an external provider on another
+site returns the user to Authelia. Whatever the response mode is, Authelia therefore answers the external provider with a
+page from the portal which immediately submits the same authorization response to the [Redirect URI](#redirect-uri) again,
+this time as a same-site `POST` the session cookie is sent with. This page requires JavaScript.
+{{< /callout >}}
+
+#### authorization_parameters
 
 {{< confkey type="dictionary(string)" default="prompt: login" required="no" >}}
 
@@ -253,45 +404,52 @@ name of a parameter and each value is its value. This is how provider specific p
 
 Parameter names must match the regular expression `^[A-Za-z0-9_-]+$`. The parameters Authelia sets itself cannot be
 configured, which are `client_assertion`, `client_assertion_type`, `client_id`, `client_secret`, `code_challenge`,
-`code_challenge_method`, `nonce`, `redirect_uri`, `request`, `request_uri`, `response_mode`, `response_type`, `scope`,
-`state`, and `ui_locales`. A parameter configured with an empty value is not sent.
+`code_challenge_method`, `dpop_jkt`, `nonce`, `redirect_uri`, `request`, `request_uri`, `response_mode`,
+`response_type`, `scope`, `state`, and `ui_locales`. A parameter configured with an empty value is not sent.
+
+When `max_age` is configured for an `openid_connect` provider the ID Token must include an `auth_time` claim which
+satisfies it, otherwise the sign in is rejected.
+
+When an `openid_connect` provider advertises `claims_parameter_supported` in its discovery document, Authelia sends a
+`claims` parameter which asks for the `auth_time` claim without requiring it, see
+[Authentication Time](#authentication-time). A configured `claims` parameter is sent instead of it, and one with an empty
+value turns it off.
+
+When `acr_values` is configured for an `openid_connect` provider the ID Token must include an `acr` claim which is one of
+the values, otherwise the sign in is rejected. The value is a space delimited list. Only configure this for a provider which
+includes the `acr` claim, there is no way to request the values without requiring one of them.
 
 For `openid_connect` providers the `prompt` parameter is configured with the value `login` unless it is configured
 explicitly, which asks the external provider to authenticate the user again even when they already have a session with
 it. This ensures the person signing in to Authelia is the person who controls the external account at that moment,
 rather than whoever last signed in to the external provider in the same browser. To turn this off configure `prompt`
 with an empty value, and to request other behavior configure it with any value the external provider supports, for
-example `select_account` or `login consent`.
+example `select_account` or `login consent`. A sign in is rejected when the external provider was asked to authenticate
+the user again and reports that it didn't, see [Authentication Time](#authentication-time).
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'google'
-        authorization_parameters:
-          prompt: ''
-          hd: '{{< sitevar name="domain" nojs="example.com" >}}'
+  identity_providers:
+    clients:
+      google:
+        oauth2:
+          authorization_parameters:
+            prompt: ''
+            hd: '{{< sitevar name="domain" nojs="example.com" >}}'
 ```
 
-### authorization_response_iss_parameter_supported
+#### authorization_response_iss_parameter_supported
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
 _This option only applies to `openid_connect` providers._
 
 Declares that the external provider sends the `iss` parameter in the authorization response as described by
-[RFC9207](https://datatracker.ietf.org/doc/html/rfc9207), which makes that parameter required. An authorization
-response from such a provider which does not include the `iss` parameter is rejected, including error responses.
+[RFC9207](https://datatracker.ietf.org/doc/html/rfc9207). The parameter is already required by default, so this option has no
+effect other than to prevent the [allow_missing_issuer_parameter](#allow_missing_issuer_parameter) option from being
+enabled.
 
-When [discovery](#disable) is enabled the parameter is also required whenever the discovery document advertises
-`authorization_response_iss_parameter_supported` as `true`, regardless of this option. This option is therefore
-mostly useful when discovery is disabled, or to require the parameter of a provider which sends it without advertising
-that it does.
-
-Regardless of this option, an `iss` parameter which is sent and does not exactly match the configured
-[issuer](#issuer) is always rejected.
-
-### shared_redirect_uri
+#### shared_redirect_uri
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
@@ -308,7 +466,88 @@ Only enable this option for a provider which sends the `iss` parameter, otherwis
 authorization response for this provider delivered to its own [Redirect URI](#redirect-uri) is rejected, as is an
 authorization response for any other provider delivered to the shared [Redirect URI](#redirect-uri).
 
-### require_pushed_authorization_requests
+#### allow_missing_issuer_parameter
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Accepts an authorization response which does not include the `iss` parameter described by
+[RFC9207](https://datatracker.ietf.org/doc/html/rfc9207). This parameter names the provider the response is from, which prevents
+a response from one provider being mistaken for the response of another. By default an authorization response without it
+is rejected, including error responses, and the error level logs record that the issuer is missing.
+
+Only enable this option for a provider which does not support the parameter. A provider supports it if its discovery
+document has `authorization_response_iss_parameter_supported` with the value `true`, and the parameter is always required
+from such an `openid_connect` provider regardless of this option. An `iss` parameter which is sent and does not exactly
+match the issuer of the provider is also always rejected.
+
+This option can't be enabled with [shared_redirect_uri](#shared_redirect_uri) or
+[authorization_response_iss_parameter_supported](#authorization_response_iss_parameter_supported).
+
+#### allow_undeclared_pkce
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+Permits a provider which does not declare the [Proof Key for Code Exchange](#pkce) code challenge methods it supports.
+Authelia always uses Proof Key for Code Exchange, however a provider which doesn't support it ignores it without any
+indication. By default a sign in which uses a code is therefore refused when the discovery document does not have
+`code_challenge_methods_supported`.
+
+This option must be enabled when [discovery](#disable) is disabled, unless the [response_type](#response_type) is one of
+the Implicit Flow, as there is then no document which declares the methods. It should otherwise only be enabled for a
+provider which omits them. A provider which declares methods which do not include `S256` is always refused.
+
+#### allow_incomplete_userinfo
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+Accepts a signed UserInfo Response which does not have the `iss` or `aud` claims. By default both are required, as
+without them nothing shows that the response is from the provider and was made for Authelia. They are always validated
+when they are present. This option has no effect unless
+[userinfo_signed_response_alg](#userinfo_signed_response_alg) is configured.
+
+#### allow_ignored_login_prompt
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+Accepts a sign in when the external provider was asked to authenticate the user again, and the `auth_time` claim of the ID
+Token shows that it didn't. By default such a sign in is rejected, as the user may be anyone who uses the same browser. See
+[Authentication Time](#authentication-time) for when the provider is asked.
+
+With this option the time of the earlier authentication is still what Authelia records and reports. An application which
+requires a more recent one therefore isn't satisfied, and may send the user back to sign in each time.
+
+#### allow_invalid_auth_time
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+Accepts an ID Token which has an `auth_time` claim that is in the future or isn't a number. By default a sign in with one is
+rejected. With this option Authelia uses the time the user returned instead, as it does when there is no claim, see
+[Authentication Time](#authentication-time) for what that means. The claim must still be valid when `max_age` is configured
+in the [authorization_parameters](#authorization_parameters).
+
+#### disable_nonce
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+Sends no `nonce` in the authorization request, for a provider which doesn't support it. The `nonce` is what ties the ID Token
+to the sign in it was requested for. Without it only [Proof Key for Code Exchange](#pkce) prevents a stolen authorization
+code from being used in another sign in. An ID Token which has a `nonce` is then rejected, as it wasn't requested.
+
+This option should only be enabled for a provider which fails when the parameter is sent, or which leaves it out of the ID
+Token. It can't be enabled with [allow_undeclared_pkce](#allow_undeclared_pkce), and therefore can't be used when
+[discovery](#disable) is disabled. It also can't be enabled unless the [response_type](#response_type) is `code`.
+
+#### require_pushed_authorization_requests
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
@@ -327,26 +566,142 @@ Authorization Requests are also used, regardless of this option, whenever the di
 
 When Pushed Authorization Requests are used and no endpoint is known, the provider fails to resolve.
 
-### token_endpoint_auth_method
+#### request_object_signing_key
+
+_This option only applies to `openid_connect` providers._
+
+The private key Authelia signs every authorization request with, as a
+[JWT-Secured Authorization Request](https://datatracker.ietf.org/doc/html/rfc9101). The parameters of a request then can't be
+changed by the browser or another party. Requests aren't signed when this isn't configured, and a sign in fails when the
+discovery document says that the provider requires it.
+
+A signed request makes the URL considerably longer. We recommend
+[Pushed Authorization Requests](#require_pushed_authorization_requests) as well for any provider which supports them.
+
+It has the same options as the [token_endpoint_auth_signing_key](#token_endpoint_auth_signing_key), and may be the same key.
+The public key must be registered with the external provider.
+
+#### dpop_signing_key
+
+_This option only applies to `openid_connect` providers._
+
+The private key the access tokens issued to Authelia are bound to with
+[Demonstrating Proof of Possession](https://datatracker.ietf.org/doc/html/rfc9449). An access token which is stolen can't be
+used without the key. A sign in fails when the provider issues an access token which isn't bound to it, so only configure this
+for a provider which supports it.
+
+It has the [algorithm](#algorithm) and [key](#key) options of the
+[token_endpoint_auth_signing_key](#token_endpoint_auth_signing_key). The key doesn't have to be registered with the external
+provider, as each request includes the public key. It must be the same for every instance of Authelia, and a sign in which is
+in progress when it's changed has to be started again.
+
+#### tls
+
+_This option only applies to `openid_connect` providers._
+
+The certificate Authelia presents to the external provider with
+[mutual TLS](https://datatracker.ietf.org/doc/html/rfc8705). It's required when the
+[token_endpoint_auth_method](#token_endpoint_auth_method) is `tls_client_auth` or `self_signed_tls_client_auth`. With any
+other method it doesn't authenticate Authelia, but a provider which supports it then binds the access tokens to the
+certificate.
+
+Authelia uses the `mtls_endpoint_aliases` of the [discovery](#disable) document when it has them. The certificate is only
+presented for the requests which have credentials, and not for the discovery document or the JSON Web Key Set.
+
+##### certificate_chain
+
+{{< confkey type="string" required="situational" >}}
+
+The certificate chain in the PEM format, which starts with the certificate itself. Authelia doesn't check when it expires.
+
+##### private_key
+
+{{< confkey type="string" required="situational" >}}
+
+The private key of the certificate in the PEM format.
+
+#### token_endpoint_auth_method
 
 {{< confkey type="string" default="client_secret_basic" required="no" >}}
 
 The client authentication method used at the token endpoint. Must be one of `client_secret_basic`,
-`client_secret_post`, or `none` for `openid_connect` providers, and one of `client_secret_basic` or
-`client_secret_post` for `discord` and `github` providers. It does not apply to `plex` providers.
+`client_secret_post`, `client_secret_jwt`, `private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, or `none` for
+`openid_connect` providers, and one of `client_secret_basic` or `client_secret_post` for `discord` and `github` providers.
 
-### pkce
+- `client_secret_jwt`: Authelia signs an assertion with the [client_secret](#client_secret), which is never sent. The
+  [token_endpoint_auth_signing_alg](#token_endpoint_auth_signing_alg) is the algorithm.
+- `private_key_jwt`: Authelia signs an assertion with the
+  [token_endpoint_auth_signing_key](#token_endpoint_auth_signing_key).
+- `tls_client_auth` and `self_signed_tls_client_auth`: Authelia presents the certificate of the [tls](#tls) option. The
+  provider knows the certificate by its subject with the former, and by its public key with the latter.
+
+We recommend `private_key_jwt` for any provider which supports it. Authelia then proves its identity with a signature made
+with the [token_endpoint_auth_signing_key](#token_endpoint_auth_signing_key), and never sends or shares a secret.
+
+The default is `none` instead when the [response_type](#response_type) is one of the Implicit Flow, no
+[client_secret](#client_secret) is configured, and
+[require_pushed_authorization_requests](#require_pushed_authorization_requests) is not enabled.
+
+#### token_endpoint_auth_signing_alg
+
+{{< confkey type="string" default="HS256" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+The algorithm of the `client_secret_jwt` [token_endpoint_auth_method](#token_endpoint_auth_method), and can't be configured
+with any other. Must be one of `HS256`, `HS384`, or `HS512`. The [client_secret](#client_secret) must have at least 32, 48, or
+64 bytes respectively.
+
+#### token_endpoint_auth_signing_key
+
+_This option only applies to `openid_connect` providers._
+
+The private key Authelia authenticates to the external provider with. It's required when the
+[token_endpoint_auth_method](#token_endpoint_auth_method) is `private_key_jwt`, and can't be configured otherwise.
+
+The public key must be registered with the external provider, which only accepts the signatures of a key it knows. Authelia
+doesn't publish this key. A key pair can be generated with the [authelia crypto pair](../../reference/cli/authelia/authelia_crypto_pair.md)
+command:
+
+```bash
+authelia crypto pair rsa generate --directory /keys
+```
+
+##### key_id
+
+{{< confkey type="string" required="no" >}}
+
+The identifier of the key, which is the `kid` header of the signature. Configure this when the external provider assigned an
+identifier to the key or was given one. The default is derived from the key and the [algorithm](#algorithm).
+
+##### algorithm
+
+{{< confkey type="string" required="no" >}}
+
+The algorithm the signature is made with. Must be one of `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, `PS512`, `RS256`,
+`RS384`, or `RS512`, and suit the [key](#key). The default is `RS256` for an RSA key, and for an ECDSA key it's the algorithm
+of its curve.
+
+##### key
+
+{{< confkey type="string" required="situational" >}}
+
+The private key in the PEM format. It must be an RSA key with at least 2048 bits, or an ECDSA key which uses the P-256, P-384,
+or P-521 curve.
+
+#### pkce
 
 Controls [Proof Key for Code Exchange](https://datatracker.ietf.org/doc/html/rfc7636).
 
-#### challenge_method
+##### challenge_method
 
 {{< confkey type="string" default="S256" required="no" >}}
 
-The code challenge method. `S256` is the only permitted value; Authelia always performs
-[Proof Key for Code Exchange](https://datatracker.ietf.org/doc/html/rfc7636) and it cannot be disabled.
+The code challenge method. `S256` is the only permitted value; Authelia performs
+[Proof Key for Code Exchange](https://datatracker.ietf.org/doc/html/rfc7636) whenever the
+[response_type](#response_type) includes a code and it cannot be disabled.
 
-### issuer
+#### issuer
 
 {{< confkey type="string" syntax="uri" required="situational" >}}
 
@@ -359,7 +714,10 @@ slash exactly as the provider does. It is compared exactly in three places: agai
 [discovery](#disable) document, against the `iss` parameter of the callback when the provider sends one, and against
 the `iss` claim of the ID Token. It is also the value recorded against every account link.
 
-### id_token_signed_response_alg
+The `aud` claim of the ID Token must be the [client_id](#client_id) alone. An ID Token which is also issued for any other
+audience is rejected.
+
+#### id_token_signed_response_alg
 
 {{< confkey type="string" required="no" >}}
 
@@ -375,7 +733,21 @@ all, and otherwise the first value Authelia supports is selected in the order th
 fails to resolve when the document includes none which Authelia supports. When [discovery](#disable) is disabled the
 default is `RS256`.
 
-### userinfo_signed_response_alg
+#### authorization_signed_response_alg
+
+{{< confkey type="string" required="no" >}}
+
+_This option only applies to `openid_connect` providers._
+
+The [JSON Web Signature](https://datatracker.ietf.org/doc/html/rfc7515) algorithm the authorization response must be signed
+with, which can only be configured when the [response_mode](#response_mode) is `jwt`, `query.jwt`, or `form_post.jwt`. Must be
+one of `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, `PS512`, `RS256`, `RS384`, or `RS512`.
+
+When this option is not configured the algorithm is selected from the `authorization_signing_alg_values_supported` values of
+the [discovery](#disable) document the same way as the [id_token_signed_response_alg](#id_token_signed_response_alg), and is
+`RS256` when [discovery](#disable) is disabled.
+
+#### userinfo_signed_response_alg
 
 {{< confkey type="string" required="no" >}}
 
@@ -387,19 +759,19 @@ be one of `ES256`, `ES384`, `ES512`, `PS256`, `PS384`, `PS512`, `RS256`, `RS384`
 `userinfo_signed_response_alg` Authelia is registered with at the provider.
 
 When configured, the UserInfo Response must have the `application/jwt` content type and be signed with this algorithm
-by a key from the same JSON Web Key Set the ID Token is verified with. The `iss` and `aud` claims of the response are
-optional, however when they are present they must be the configured [issuer](#issuer) and include the
-[client_id](#client_id) respectively. When not configured the UserInfo Response must be unsigned JSON. A response in
+by a key from the same JSON Web Key Set the ID Token is verified with. The `iss` and `aud` claims of the response
+must be the configured [issuer](#issuer) and include the [client_id](#client_id) respectively, and are required unless
+[allow_incomplete_userinfo](#allow_incomplete_userinfo) is enabled. A response which has expired is rejected. When not configured the UserInfo Response must be unsigned JSON. A response in
 the other form is rejected in either case.
 
 When [discovery](#disable) is enabled and the discovery document advertises `userinfo_signing_alg_values_supported`,
 the configured algorithm must be one of those values.
 
-### authentication_methods_reference
+#### authentication_methods_reference
 
 Controls the Authentication Method References a session adopts when a user signs in with this provider. Only the
-[default](#default) option applies to `discord`, `github`, and `plex` providers, as none of Discord, GitHub, or Plex
-asserts anything about how the user authenticated. These providers always adopt the [default](#default) values, and
+[default](#default) option applies to `discord` and `github` providers, as neither Discord nor GitHub asserts anything
+about how the user authenticated. These providers always adopt the [default](#default) values, and
 when none are configured they adopt `pwd` and `kba`, the values of a password sign in with Authelia.
 
 The values an `openid_connect` provider adopts are decided as follows:
@@ -409,7 +781,7 @@ The values an `openid_connect` provider adopts are decided as follows:
 3. Otherwise, when [trust](#trust) is enabled, the values of the provider's `amr` claim are adopted.
 4. Otherwise, no values are adopted.
 
-#### trust
+##### trust
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
@@ -424,7 +796,7 @@ session, including satisfying a `two_factor` policy. See
 [Authentication Level](#authentication-level) for how this interacts with access control.
 {{< /callout >}}
 
-#### default
+##### default
 
 {{< confkey type="list(string)" required="no" >}}
 
@@ -432,7 +804,7 @@ The [RFC8176](https://datatracker.ietf.org/doc/html/rfc8176) Authentication Meth
 provider asserts no `amr` claim, or in place of the values it asserts when [override](#override) is enabled. The
 values must not be empty.
 
-For `discord`, `github`, and `plex` providers these values are always adopted, and when none are configured the
+For `discord` and `github` providers these values are always adopted, and when none are configured the
 values of a password sign in with Authelia, `pwd` and `kba`, are adopted instead.
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
@@ -442,7 +814,7 @@ a session which satisfies the `two_factor` policy. See [Authentication Level](#a
 interacts with access control.
 {{< /callout >}}
 
-#### override
+##### override
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
@@ -451,7 +823,7 @@ _This option only applies to `openid_connect` providers._
 Adopts the [default](#default) values in place of the values of the provider's `amr` claim, even when the provider
 asserts one. When enabled, [default](#default) is required.
 
-### claims_mapping
+#### claims_mapping
 
 {{< confkey type="dictionary(string, string)" required="no" >}}
 
@@ -470,29 +842,31 @@ refused, including when linking an account, and the reason is logged. It doesn't
 The expressions have access to the following variables:
 
 - `claims.id_token`: the claims of the ID Token. This is empty for a provider which does not issue an ID Token.
-- `claims.userinfo`: the claims of the UserInfo Response. This is empty when the provider has no UserInfo Endpoint.
+- `claims.userinfo`: the claims of the UserInfo Response. This is empty when the provider has no UserInfo Endpoint or the
+  [response_type](#response_type) is `id_token`.
 - `claims.discord`: the user the provider returned for the `discord` provider, and absent for any other provider.
 - `claims.github`: the user the provider returned for the `github` provider, and absent for any other provider. See
   [GitHub](../../integration/external-identity/github.md#email-addresses) for the email addresses and
   [GitHub](../../integration/external-identity/github.md#organizations-and-teams) for the organizations and teams.
-- `claims.plex`: the user the provider returned for the `plex` provider excluding its tokens, and absent for any other
+- `claims.plex`: the user Plex returned excluding its tokens for a [plex](#plex) provider, and absent for any other
   provider. See [Plex](../../integration/external-identity/plex.md#claims) for the layout.
 - `amr`: the values decided by [authentication_methods_reference](#authentication_methods_reference), which are the
   values adopted when the `amr` claim is not configured.
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'example'
-        claims_mapping:
-          email: 'has(claims.userinfo.contact_email) ? claims.userinfo.contact_email : claims.id_token.email'
-          # Add to the values.
-          amr: 'claims.id_token.example_mfa == true ? amr + ["otp"] : amr'
-          # Or replace the values.
-          # amr: '["pwd", "otp"]'
-          # Refuse the sign in.
-          disabled: 'has(claims.id_token.locked) && claims.id_token.locked == true'
+  identity_providers:
+    clients:
+      example:
+        oauth2:
+          claims_mapping:
+            email: 'has(claims.userinfo.contact_email) ? claims.userinfo.contact_email : claims.id_token.email'
+            # Add to the values.
+            amr: 'claims.id_token.example_mfa == true ? amr + ["otp"] : amr'
+            # Or replace the values.
+            # amr: '["pwd", "otp"]'
+            # Refuse the sign in.
+            disabled: 'has(claims.id_token.locked) && claims.id_token.locked == true'
 ```
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
@@ -502,39 +876,48 @@ the `two_factor` policy, which requires values which represent both a knowledge 
 and `otp`.
 {{< /callout >}}
 
-### discovery
+#### discovery
 
 _This option only applies to `openid_connect` providers._
 
 Controls [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html).
 
-#### disable
+##### disable
 
 {{< confkey type="boolean" default="false" required="no" >}}
 
 Disables discovery. When discovery is enabled, which is the default, Authelia fetches
 `<issuer>/.well-known/openid-configuration`, requires that document's `issuer` to exactly match the configured
-[issuer](#issuer), and requires it to include the authorization endpoint, the token endpoint, and the JSON Web Key
-Set URI.
+[issuer](#issuer), and requires it to include the authorization endpoint, the JSON Web Key Set URI, and the token
+endpoint unless the [response_type](#response_type) is one of the Implicit Flow.
 
 The configuration is also checked against the capabilities the document advertises. The provider fails to resolve with
 an error naming the mismatch when the document advertises `id_token_signing_alg_values_supported` without the
 configured [id_token_signed_response_alg](#id_token_signed_response_alg), `code_challenge_methods_supported` without
 `S256`, `token_endpoint_auth_methods_supported` without the configured
-[token_endpoint_auth_method](#token_endpoint_auth_method), or `response_modes_supported` without `form_post` when that
-is the configured [response_mode](#response_mode). A capability the document does not advertise at all is not checked.
+[token_endpoint_auth_method](#token_endpoint_auth_method), `response_types_supported` without the configured
+[response_type](#response_type) when it is not `code`, `response_modes_supported` without the configured
+[response_mode](#response_mode) when it is not `query`, or `prompt_values_supported` without a configured `prompt`
+[authorization parameter](#authorization_parameters), which is `login` by default. A capability the document does not
+advertise at all is not checked, except that `code_challenge_methods_supported` is required unless
+[allow_undeclared_pkce](#allow_undeclared_pkce) is enabled.
 
 {{< callout context="note" title="Note" icon="outline/info-circle" >}}
-Discovery occurs the first time the provider is used rather than during startup, and the result is cached for the
-lifetime of the process. An external provider which cannot be reached therefore does not prevent Authelia from
-starting or affect any other authentication method; only logins through that provider fail, and the document is
-fetched again the next time the provider is used. Failures are recorded in the error level logs.
+Discovery occurs in the background once Authelia has started, and the result is cached for up to 24 hours. An external
+provider which cannot be reached does not prevent or delay Authelia from starting or affect any other authentication
+method; only logins through that provider fail, and the document is fetched again the next time the provider is used. A
+failure during startup is recorded in the warning level logs, and a failure during a login in the error level logs.
+
+The warning may be expected when the provider starts at the same time as Authelia, for example when both are behind the
+same reverse proxy. It can be ignored when users are able to sign in with the provider afterwards.
 {{< /callout >}}
 
-When discovery is disabled, [endpoints.authorization](#authorization) and [endpoints.token](#token) are required, and
-either [endpoints.jwks](#jwks) or [jwks](#jwks-1) is required.
+When discovery is disabled [endpoints.authorization](#authorization) is required, [endpoints.token](#token) is required
+unless the [response_type](#response_type) is one of the Implicit Flow, and either [endpoints.jwks](#jwks) or
+[jwks](#jwks-1) is required. The [allow_undeclared_pkce](#allow_undeclared_pkce) option is also required unless the
+[response_type](#response_type) is one of the Implicit Flow.
 
-### endpoints
+#### endpoints
 
 _This option only applies to `openid_connect` providers._
 
@@ -542,19 +925,20 @@ Explicit endpoints. Any endpoint configured here takes precedence over the equiv
 be used to override an individual endpoint of a provider whose discovery document is otherwise correct. Each endpoint
 configured here must be a valid URL with the `https` scheme.
 
-#### authorization
+##### authorization
 
 {{< confkey type="string" syntax="uri" required="situational" >}}
 
 The authorization endpoint of the external provider. Required when [discovery.disable](#disable) is `true`.
 
-#### token
+##### token
 
 {{< confkey type="string" syntax="uri" required="situational" >}}
 
-The token endpoint of the external provider. Required when [discovery.disable](#disable) is `true`.
+The token endpoint of the external provider. Required when [discovery.disable](#disable) is `true`, unless the
+[response_type](#response_type) is one of the Implicit Flow, which does not use it.
 
-#### userinfo
+##### userinfo
 
 {{< confkey type="string" syntax="uri" required="no" >}}
 
@@ -565,16 +949,17 @@ When the provider has a UserInfo endpoint, Authelia requests it with the access 
 validated. The `sub` claim of the response must exactly match the `sub` claim of the ID Token or the login is
 rejected. The `preferred_username`, `name`, and `email` claims of the response are used in place of those of the ID
 Token, and the claims of the ID Token are only used where the response does not include them. When the provider has
-no UserInfo endpoint the claims are taken from the ID Token alone.
+no UserInfo endpoint, or the [response_type](#response_type) is `id_token`, the claims are taken from the ID Token
+alone.
 
-#### jwks
+##### jwks
 
 {{< confkey type="string" syntax="uri" required="situational" >}}
 
 The JSON Web Key Set URI of the external provider, used to fetch the keys which verify the ID Token signature.
 Required when [discovery.disable](#disable) is `true` and no inline [jwks](#jwks-1) are configured.
 
-#### pushed_authorization_request
+##### pushed_authorization_request
 
 {{< confkey type="string" syntax="uri" required="situational" >}}
 
@@ -583,7 +968,7 @@ The Pushed Authorization Request endpoint of the external provider. When discove
 [require_pushed_authorization_requests](#require_pushed_authorization_requests) is `true` and
 [discovery.disable](#disable) is `true`.
 
-### jwks
+#### jwks
 
 {{< confkey type="list(object)" required="no" >}}
 
@@ -592,6 +977,50 @@ _This option only applies to `openid_connect` providers._
 Inline JSON Web Keys used to verify the ID Token signature. When any are configured they are used instead of fetching
 the key set, and no JSON Web Key Set URI is consulted at all. This is intended for providers which do not publish a key
 set over HTTP.
+
+### plex
+
+{{< confkey type="object" required="situational" >}}
+
+Configures signing in with [Plex](https://www.plex.tv). Either this or [oauth2](#oauth2) is required, and they can't both
+be configured for the same key. At most one `plex` provider may be configured.
+
+Plex has no types, and uses neither OAuth 2.0 nor [OpenID Connect 1.0], so the options below are the only ones it has.
+See [Signing In with Plex](#signing-in-with-plex) for how it works.
+
+A sign in with Plex is always treated as a password sign in with Authelia, and there is intentionally no
+`authentication_methods_reference` option to change this. Plex only returns the account which approved the sign in and
+says nothing about how the user authenticated, so there is no `amr` claim to trust or override, and nothing which could
+justify any other value. See [Authentication Level](#authentication-level) for how this interacts with access control.
+
+#### name
+
+{{< confkey type="string" required="yes" >}}
+
+The display name for this provider, which the sign in button on the login page shows.
+
+#### logo_uri
+
+{{< confkey type="string" syntax="uri" required="no" >}}
+
+The logo displayed on the sign in button in place of the Plex logo. It has the same requirements as the
+[logo_uri](#logo_uri) of an `oauth2` provider.
+
+#### client_id
+
+{{< confkey type="string" required="yes" >}}
+
+The client identifier Authelia presents to Plex. Nothing is issued by Plex, so this may be any value such as a UUID. It
+should be unique to this Authelia instance and should not change, as Plex treats every value as a different device.
+
+#### claims_mapping
+
+{{< confkey type="dictionary(string, string)" required="no" >}}
+
+Remaps the claims of the Plex account, which are available as the `claims.plex` variable. See the
+[claims_mapping](#claims_mapping) of an `oauth2` provider for the claims and expressions, and
+[Plex](../../integration/external-identity/plex.md#claims) for the layout of the variable. The `amr` claim can't be
+configured, as a sign in with Plex is always a password sign in.
 
 ## Discord
 
@@ -627,9 +1056,9 @@ directly from GitHub's token endpoint over TLS. Accounts are linked on the GitHu
 username, display name, and email address are only displayed. The email address is the primary email address of the
 account from GitHub's user emails endpoint, and is only used when GitHub has verified it.
 
-## Plex
+## Signing In with Plex
 
-A `plex` provider signs users in with their [Plex](https://www.plex.tv) account. Plex does not offer OAuth 2.0 or
+A [plex](#plex) provider signs users in with their [Plex](https://www.plex.tv) account. Plex does not offer OAuth 2.0 or
 [OpenID Connect 1.0] to third parties, so users are signed in with the PIN flow Plex apps use instead:
 
 1. Authelia creates a PIN with Plex.
@@ -637,15 +1066,23 @@ A `plex` provider signs users in with their [Plex](https://www.plex.tv) account.
 3. Authelia retrieves the token Plex issued for the approved PIN directly from Plex over TLS, and uses it to retrieve
    the Plex account it belongs to.
 
-There is nothing to register with Plex and no client secret. The [client_id](#client_id) is the client identifier
+There is nothing to register with Plex and no client secret. The [client_id](#client_id-1) is the client identifier
 Authelia presents to Plex, which identifies the device Plex shows the user as `Authelia (<origin>)`. It may be any
 value, such as a UUID, but it should be unique to this Authelia instance and should not change, as Plex treats every
-value as a different device. None of the scope, token endpoint, PKCE, endpoint, or discovery options apply. See the
+value as a different device. See the
 [Plex integration guide](../../integration/external-identity/plex.md) for step-by-step instructions.
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Plex does not tell Authelia which browser approved a PIN. Someone can start a sign in, send the Plex link to another
+person, and be signed in as that person if they approve it. The same applies to linking an account. Users should only
+approve a sign in they started themselves. As Authelia can't prevent this, a sign in with Plex never counts as a possession
+factor, and we recommend the `two_factor` policy for any resource where this matters.
+{{< /callout >}}
+
 The PIN is retained in the session of the user who started the flow, and the PIN the browser returns with must be that
-PIN, so a PIN approved in any other flow is rejected. Accounts are linked on the Plex account UUID, which never changes;
-the username, display name, and email address are only displayed.
+PIN. This ensures the browser which completes the flow is the one which started it, not that it is the one which approved
+the PIN. Accounts are linked on the Plex account UUID, which never changes; the username, display name, and email address
+are only displayed.
 
 Authelia describes itself to Plex with the Authelia version, a device name of `Authelia (<origin>)` where `<origin>` is
 the origin of the portal the flow was started from, and the language the user chose in the portal. Plex shows these
@@ -666,13 +1103,13 @@ disabled.
 
 The Redirect URI is fixed. It cannot be configured, and it must be registered with the external provider exactly as
 below, where `<portal>` is the URL of the Authelia portal including any path it is served under, and `<id>` is the
-provider's [id](#id):
+provider's [key](#clients):
 
 ```text
-https://<portal>/api/identity/<id>/callback
+<portal>/api/identity/<id>/callback
 ```
 
-For example, a provider with the [id](#id) of `example` on a portal at
+For example, a provider with the [key](#clients) `example` on a portal at
 `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}` has
 the following Redirect URI:
 
@@ -681,10 +1118,10 @@ https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="
 ```
 
 A provider with [shared_redirect_uri](#shared_redirect_uri) enabled instead uses the Redirect URI shared by every such
-provider, which does not include the provider's [id](#id):
+provider, which does not include the provider's [key](#clients):
 
 ```text
-https://<portal>/api/identity/callback
+<portal>/api/identity/callback
 ```
 
 The Redirect URI is derived from the origin of the request which starts the flow, so a portal reached over more than
@@ -692,7 +1129,8 @@ one name produces more than one Redirect URI, and each must be registered with t
 
 ## Linking
 
-External identities are anchored to local accounts on the [type](#type) of the provider together with the issuer and
+External identities are anchored to local accounts on the type of the provider, which is the [type](#type) of an
+`oauth2` provider or `plex`, together with the issuer and
 the subject. The following table lists the attribute each type of provider takes each value from. Only the issuer and
 the subject identify the account; the username, display name, and email are only displayed.
 
@@ -704,8 +1142,9 @@ the subject identify the account; the username, display name, and email are only
 | `plex`           | `https://plex.tv`                | the `uuid` of the account | the `username` of the account  | the `title`, or `username` when absent       | the `email` of the account                                                  |
 
 The username, display name, and email of an `openid_connect` provider are the claims of the UserInfo response, and
-are only taken from the ID Token when the UserInfo response does not include them or the provider has no UserInfo
-endpoint. The issuer and subject are the claims of the ID Token. The attributes of a `discord` provider are
+are only taken from the ID Token when the UserInfo response does not include them, the provider has no UserInfo
+endpoint, or the [response_type](#response_type) is `id_token`. The issuer and subject are the claims of the ID Token.
+The attributes of a `discord` provider are
 those of the user returned by Discord's current user endpoint, of a `github` provider those of the user returned by
 GitHub's authenticated user endpoint and its user emails endpoint, and of a `plex` provider those of the account
 returned by Plex's user endpoint. The GitHub `id` is a number, and is recorded as its decimal representation.
@@ -759,7 +1198,7 @@ must follow, Authelia discards it and has the user perform the flow again once t
 3. The external provider returns them to the [Redirect URI](#redirect-uri) and the issuer and subject pair matches no
    link.
 4. Every value of the validated identity is discarded. The user is sent to a dedicated link page, which carries
-   nothing but the provider's [id](#id) in the URL as the `link_provider` query parameter. The page explains that the
+   nothing but the provider's [key](#clients) in the URL as the `link_provider` query parameter. The page explains that the
    external account is not linked yet, that they must sign in to link it, and that they will return to the external
    provider to confirm. The external sign in buttons are not shown on this page, and a link returns to the normal login
    page.
@@ -778,7 +1217,7 @@ authentication their policy requires is complete.
 {{< /callout >}}
 
 {{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
-No value describing the external identity crosses the sign in boundary. Only the provider's [id](#id) does, and it is
+No value describing the external identity crosses the sign in boundary. Only the provider's [key](#clients) does, and it is
 taken from the configured provider rather than from the request. This is what prevents someone who can plant a session
 cookie on the Authelia domain from planting a proposal for an external account they control, which a user might then
 accept believing it to be their own.
@@ -807,8 +1246,9 @@ an `openid_connect` provider with [authentication_methods_reference.trust](#trus
 [authentication_methods_reference.default](#default) values, which together add both a knowledge factor and a possession
 factor, as described below.
 
-A sign in with a `discord`, `github`, or `plex` provider is treated as a password sign in with Authelia unless
-[authentication_methods_reference.default](#default) is configured: the session adopts `pwd` and `kba`, exactly as a
+A sign in with a `discord` or `github` provider is treated as a password sign in with Authelia unless
+[authentication_methods_reference.default](#default) is configured, and a sign in with a [plex](#plex) provider always is:
+the session adopts `pwd` and `kba`, exactly as a
 username and password sign in does. A resource with the `two_factor` policy therefore asks the user for a second factor
 with Authelia, just as it does after a password sign in.
 
@@ -821,11 +1261,64 @@ anything about how the user authenticated, so a `discord`, `github`, or `plex` p
 `two_factor` on its own assertion.
 
 The [authentication_methods_reference.default](#default) values count towards `two_factor` in the same way, for any
-type of provider, whenever they are adopted. This lets an administrator who knows how a provider authenticates its users
+type of `oauth2` provider, whenever they are adopted. This lets an administrator who knows how a provider authenticates its users
 decide the authentication level of the sessions it produces, including for providers which assert no `amr` claim.
 
 Users may still perform a second factor with Authelia itself after signing in with an external provider, which
 satisfies `two_factor` without trusting the provider's assertion at all.
+
+## Authentication Time
+
+Authelia records when a user authenticated, and reports it to an application which uses
+[OpenID Connect 1.0](../identity-providers/openid-connect/provider.md) as the `auth_time` claim. An application may refuse
+an authentication which is too old by including the `max_age` parameter in its request, or may require a new one with a
+`prompt` of `login`.
+
+When a user signs in with an `openid_connect` provider which includes the `auth_time` claim in the ID Token, the time is the
+value of that claim rather than the time the user returned to Authelia:
+
+|             The external provider             |                                                   Result                                                   |
+| :-------------------------------------------: | :--------------------------------------------------------------------------------------------------------: |
+|   Was asked to authenticate the user again    | The sign in is rejected when the claim is from more than 1 minute before the user was sent to the provider |
+| Was not asked to authenticate the user again  |                 The time of the claim is used, which may be long before the user returned                  |
+| Doesn't include the claim, or can't issue one |       The time the user returned to Authelia is used, which never satisfies a `max_age` or `prompt`        |
+
+A sign in is also rejected when the claim is in the future or isn't a number, unless
+[allow_invalid_auth_time](#allow_invalid_auth_time) is enabled.
+
+Authelia asks for the claim in every request to an `openid_connect` provider which advertises `claims_parameter_supported`
+in its discovery document. The provider doesn't have to return it. A provider which does return it, and which ignores the
+request to authenticate the user again, has the sign in rejected as described above.
+
+The external provider is asked to authenticate the user again when the `prompt`
+[authorization parameter](#authorization_parameters) includes `login`, which is the default. It's also asked regardless of
+that parameter when the application the user is signing in to included `max_age` or a `prompt` of `login` in its request, as the
+user couldn't satisfy the application otherwise. In that case Authelia also sends a `max_age` of `0`, which requires the
+provider to include the `auth_time` claim, and the sign in is rejected without it.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+Authelia can't tell how old the authentication is when the external provider doesn't include the `auth_time` claim. If the
+provider lets the user through with a session it already has, the time Authelia reports is more recent than the
+authentication. This is always the case for the `discord`, `github`, and `plex` providers, which don't have the claim and may
+not ask the user to authenticate.
+
+An application which includes `max_age` or a `prompt` of `login` in its request is never satisfied by such a sign in. The user
+is asked for their Authelia password before they return to the application. An application which doesn't include either is
+still given the time the user returned to Authelia.
+
+To rule this out for every application configure the `max_age` [authorization parameter](#authorization_parameters) of an
+`openid_connect` provider, which always requires the provider to include the claim. A sign in without it is then rejected.
+{{< /callout >}}
+
+The time is also what decides whether the user has to authenticate again when that's configured for an
+[elevated session](../identity-validation/elevated-session.md).
+
+If sign ins are rejected because the provider ignores the request to authenticate the user again, configure `prompt` with an
+empty value, or enable [allow_ignored_login_prompt](#allow_ignored_login_prompt), to accept its earlier authentication and
+have Authelia report the time of it. Only the latter also accepts it for an application which requires a recent
+authentication, which may then refuse it. With the latter Authelia also doesn't send the `max_age` of `0`, so it's the option
+to enable for a provider which never includes the `auth_time` claim. The user is then asked for their Authelia password when an
+application requires a recent authentication.
 
 ## See Also
 

@@ -64,16 +64,17 @@ where the `client_id` and `client_secret` are the values copied from GitHub:
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'github'
-        type: 'github'
-        name: 'GitHub'
-        client_id: 'example_client_id'
-        client_secret: 'insecure_secret'
-        scopes:
-          - 'read:user'
-          - 'user:email'
+  identity_providers:
+    clients:
+      github:
+        oauth2:
+          type: 'github'
+          name: 'GitHub'
+          client_id: 'example_client_id'
+          client_secret: 'insecure_secret'
+          scopes:
+            - 'read:user'
+            - 'user:email'
 ```
 
 The `user:email` scope is optional. Without it the linked account is shown without an email address. With it, the
@@ -115,13 +116,14 @@ satisfies the `two_factor` policy on GitHub's authentication alone:
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'github'
-        authentication_methods_reference:
-          default:
-            - 'pwd'
-            - 'otp'
+  identity_providers:
+    clients:
+      github:
+        oauth2:
+          authentication_methods_reference:
+            default:
+              - 'pwd'
+              - 'otp'
 ```
 
 The fields of the GitHub user are available to
@@ -131,11 +133,12 @@ The `read:user` scope is required for the private fields of the user, such as
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'github'
-        claims_mapping:
-          amr: 'has(claims.github.two_factor_authentication) && claims.github.two_factor_authentication ? amr + ["otp"] : amr'
+  identity_providers:
+    clients:
+      github:
+        oauth2:
+          claims_mapping:
+            amr: 'has(claims.github.two_factor_authentication) && claims.github.two_factor_authentication ? amr + ["otp"] : amr'
 ```
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
@@ -225,11 +228,12 @@ comparing them. For example, the following only allows users with a verified add
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'github'
-        claims_mapping:
-          disabled: '!has(claims.github.emails) || !claims.github.emails.exists(e, e.verified && e.email.lowerAscii().endsWith("@example.com"))'
+  identity_providers:
+    clients:
+      github:
+        oauth2:
+          claims_mapping:
+            disabled: '!has(claims.github.emails) || !claims.github.emails.exists(e, e.verified && e.email.lowerAscii().endsWith("@example.com"))'
 ```
 
 ### Organizations and Teams
@@ -241,15 +245,16 @@ only allows the members of a team to sign in:
 
 ```yaml {title="configuration.yml"}
 authentication_backend:
-  external_identity:
-    providers:
-      - id: 'github'
-        scopes:
-          - 'read:user'
-          - 'user:email'
-          - 'read:org'
-        claims_mapping:
-          disabled: '!claims.github.teams.exists(t, t.organization.login == "example" && t.slug == "staff")'
+  identity_providers:
+    clients:
+      github:
+        oauth2:
+          scopes:
+            - 'read:user'
+            - 'user:email'
+            - 'read:org'
+          claims_mapping:
+            disabled: '!claims.github.teams.exists(t, t.organization.login == "example" && t.slug == "staff")'
 ```
 
 An organization may restrict third-party application access, in which case the owner of the organization must approve

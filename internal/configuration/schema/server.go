@@ -424,9 +424,9 @@ var DefaultServerConfiguration = Server{
 			},
 			ExternalIdentityCallback: ServerEndpointRateLimit{
 				Buckets: []ServerEndpointRateLimitBucket{
-					{Period: 1 * time.Minute, Requests: 10},
-					{Period: 10 * time.Minute, Requests: 30},
-					{Period: time.Hour, Requests: 60},
+					{Period: 1 * time.Minute, Requests: 20},
+					{Period: 10 * time.Minute, Requests: 60},
+					{Period: time.Hour, Requests: 120},
 				},
 			},
 			OpenIDConnectUserCode: ServerEndpointRateLimit{

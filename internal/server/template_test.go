@@ -624,9 +624,9 @@ func TestNewTemplatedFileOptions(t *testing.T) {
 			"ShouldEnableExternalIdentityLogin",
 			&schema.Configuration{
 				AuthenticationBackend: schema.AuthenticationBackend{
-					ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{
-						Providers: []schema.AuthenticationBackendExternalIdentityProvider{
-							{ID: "example", Name: "Example", Issuer: "https://example.com"},
+					IdentityProviders: &schema.AuthenticationBackendIdentityProviders{
+						Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
+							"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Example", Issuer: "https://example.com"}},
 						},
 					},
 				},
@@ -641,7 +641,7 @@ func TestNewTemplatedFileOptions(t *testing.T) {
 			"ShouldNotEnableExternalIdentityLoginWithoutProviders",
 			&schema.Configuration{
 				AuthenticationBackend: schema.AuthenticationBackend{
-					ExternalIdentity: &schema.AuthenticationBackendExternalIdentity{},
+					IdentityProviders: &schema.AuthenticationBackendIdentityProviders{},
 				},
 			},
 			"true",

@@ -71,8 +71,8 @@ func ValidateAuthenticationBackend(config *schema.Configuration, validator *sche
 
 	validateAuthenticationBackendUserManagement(config, validator)
 
-	if config.AuthenticationBackend.ExternalIdentity != nil {
-		ValidateAuthenticationBackendExternalIdentity(config.AuthenticationBackend.ExternalIdentity, validator)
+	if config.AuthenticationBackend.IdentityProviders != nil {
+		ValidateAuthenticationBackendIdentityProviders(config.AuthenticationBackend.IdentityProviders, validator)
 	}
 }
 

@@ -88,7 +88,8 @@ var (
 	headerValueOriginWildcard  = []byte("*")
 	headerValueZero            = []byte("0")
 	headerValueCSPNone         = []byte("default-src 'none'")
-	headerValueCSPNoneFormPost = []byte("default-src 'none'; script-src 'sha256-skflBqA90WuHvoczvimLdj49ExKdizFjX2Itd6xKZdU='")
+	headerValueCSPNoneFormPost = []byte("default-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'sha256-skflBqA90WuHvoczvimLdj49ExKdizFjX2Itd6xKZdU='")
+	headerValueCSPNoneFragment = []byte("default-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'sha256-nzl+HUdJYzb72KA0ay4M+9+Gv5kpwOsuOOFwL4asV/k='")
 	headerValueCSPSelf         = []byte("default-src 'self'")
 
 	headerValueNoSniff                 = []byte("nosniff")
@@ -135,6 +136,7 @@ const (
 	UserValueKeyRawURI
 	UserValueRateLimitExempt
 	UserValueKeyAuthzEndpoint
+	UserValueKeyExternalIdentityResponseModeFragment
 )
 
 // Router user value keys.

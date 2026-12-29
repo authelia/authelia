@@ -12,13 +12,11 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
-	"github.com/authelia/authelia/v4/internal/random"
 	"github.com/authelia/authelia/v4/internal/utils"
 )
 
@@ -41,13 +39,14 @@ func TestPlexProviderAuthorizationRequest(t *testing.T) {
 
 	provider := newTestPlexProvider(server.URL)
 
-	request, err := provider.AuthorizationRequest(context.Background(), &random.Cryptographical{}, AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/api/identity/plex/callback", Language: "fr-CA"})
+	request, err := provider.AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/api/identity/plex/callback", Language: "fr-CA"})
 	require.NoError(t, err)
 
-	assert.Len(t, request.State, 43)
-	assert.Empty(t, request.Nonce)
-	assert.Empty(t, request.CodeVerifier)
-	assert.Equal(t, "1234:the-pin-code", request.Handle)
+	state, pin, ok := strings.Cut(string(request.Handle), ":")
+
+	require.True(t, ok)
+	assert.Len(t, state, 43)
+	assert.Equal(t, "1234:the-pin-code", pin)
 
 	uri, err := url.Parse(request.URL)
 	require.NoError(t, err)
@@ -70,7 +69,7 @@ func TestPlexProviderAuthorizationRequest(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "https://auth.example.com/api/identity/plex/callback", (&url.URL{Scheme: forward.Scheme, Host: forward.Host, Path: forward.Path}).String())
-	assert.Equal(t, request.State, forward.Query().Get("state"))
+	assert.Equal(t, state, forward.Query().Get("state"))
 	assert.Equal(t, "1234", forward.Query().Get("code"))
 }
 
@@ -88,7 +87,7 @@ func TestPlexProviderAuthorizationRequestShouldOmitAnAbsentLanguage(t *testing.T
 
 	defer server.Close()
 
-	_, err := newTestPlexProvider(server.URL).AuthorizationRequest(context.Background(), &random.Cryptographical{}, AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/cb"})
+	_, err := newTestPlexProvider(server.URL).AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/cb"})
 	require.NoError(t, err)
 }
 
@@ -124,7 +123,7 @@ func TestPlexProviderAuthorizationRequestShouldRaiseErrors(t *testing.T) {
 
 			defer server.Close()
 
-			request, err := newTestPlexProvider(server.URL).AuthorizationRequest(context.Background(), &random.Cryptographical{}, AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/cb"})
+			request, err := newTestPlexProvider(server.URL).AuthorizationRequest(t.Context(), AuthorizationRequestOptions{RedirectURI: "https://auth.example.com/cb"})
 
 			assert.Nil(t, request)
 			require.EqualError(t, err, tc.Error)
@@ -135,7 +134,7 @@ func TestPlexProviderAuthorizationRequestShouldRaiseErrors(t *testing.T) {
 func TestPlexProviderComplete(t *testing.T) {
 	testCases := []struct {
 		Name       string
-		Code       string
+		Parameters url.Values
 		Handle     string
 		PIN        any
 		UserStatus int
@@ -145,8 +144,8 @@ func TestPlexProviderComplete(t *testing.T) {
 	}{
 		{
 			Name:       "ShouldReturnTheUser",
-			Code:       "1234",
-			Handle:     "1234:the-pin-code",
+			Parameters: url.Values{"code": {"1234"}, "state": {"the-state"}},
+			Handle:     "the-state:1234:the-pin-code",
 			PIN:        map[string]any{"id": 1234, "code": "the-pin-code", "authToken": "the-token"},
 			UserStatus: http.StatusOK,
 			User:       map[string]any{"id": 1, "uuid": "a1b2c3d4e5f6", "username": "nelly", "title": "Nelly", "email": "nelly@plex.tv"},
@@ -154,36 +153,54 @@ func TestPlexProviderComplete(t *testing.T) {
 		},
 		{
 			Name:       "ShouldUseTheUsernameWithoutATitle",
-			Code:       "1234",
-			Handle:     "1234:the-pin-code",
+			Parameters: url.Values{"code": {"1234"}, "state": {"the-state"}},
+			Handle:     "the-state:1234:the-pin-code",
 			PIN:        map[string]any{"id": 1234, "code": "the-pin-code", "authToken": "the-token"},
 			UserStatus: http.StatusOK,
 			User:       map[string]any{"uuid": "a1b2c3d4e5f6", "username": "nelly"},
 			Expected:   &IdentityClaims{Issuer: "https://plex.tv", Subject: "a1b2c3d4e5f6", PreferredUsername: "nelly", Name: "nelly"},
 		},
 		{
-			Name:   "ShouldRaiseErrorOnMismatchedPIN",
-			Code:   "9999",
-			Handle: "1234:the-pin-code",
-			Error:  "error retrieving the plex pin: the plex pin returned does not match the plex pin requested",
+			Name:       "ShouldRaiseErrorOnMismatchedPIN",
+			Parameters: url.Values{"code": {"9999"}, "state": {"the-state"}},
+			Handle:     "the-state:1234:the-pin-code",
+			Error:      "error retrieving the plex pin: the plex pin returned does not match the plex pin requested",
 		},
 		{
-			Name:   "ShouldRaiseErrorOnAbsentHandle",
-			Code:   "1234",
-			Handle: "",
-			Error:  "error retrieving the plex pin: the plex pin returned does not match the plex pin requested",
+			Name:       "ShouldRaiseErrorOnAbsentHandle",
+			Parameters: url.Values{"code": {"1234"}, "state": {"the-state"}},
+			Handle:     "",
+			Error:      "error retrieving the plex pin: the handle of the authorization request is invalid",
 		},
 		{
-			Name:   "ShouldRaiseErrorOnUnauthorizedPIN",
-			Code:   "1234",
-			Handle: "1234:the-pin-code",
-			PIN:    map[string]any{"id": 1234, "code": "the-pin-code", "authToken": nil},
-			Error:  "error retrieving the plex pin: the plex pin has not been authorized",
+			Name:       "ShouldRaiseErrorOnMismatchedState",
+			Parameters: url.Values{"code": {"1234"}, "state": {"another-state"}},
+			Handle:     "the-state:1234:the-pin-code",
+			Error:      "error retrieving the plex pin: the state does not match",
+		},
+		{
+			Name:       "ShouldRaiseErrorOnAbsentState",
+			Parameters: url.Values{"code": {"1234"}},
+			Handle:     ":1234:the-pin-code",
+			Error:      "error retrieving the plex pin: the handle of the authorization request is invalid",
+		},
+		{
+			Name:       "ShouldRaiseErrorOnAnotherIssuer",
+			Parameters: url.Values{"code": {"1234"}, "state": {"the-state"}, "iss": {"https://op.example.com"}},
+			Handle:     "the-state:1234:the-pin-code",
+			Error:      "error retrieving the plex pin: the issuer does not match",
+		},
+		{
+			Name:       "ShouldRaiseErrorOnUnauthorizedPIN",
+			Parameters: url.Values{"code": {"1234"}, "state": {"the-state"}},
+			Handle:     "the-state:1234:the-pin-code",
+			PIN:        map[string]any{"id": 1234, "code": "the-pin-code", "authToken": nil},
+			Error:      "error retrieving the plex pin: the plex pin has not been authorized",
 		},
 		{
 			Name:       "ShouldRaiseErrorOnAbsentUUID",
-			Code:       "1234",
-			Handle:     "1234:the-pin-code",
+			Parameters: url.Values{"code": {"1234"}, "state": {"the-state"}},
+			Handle:     "the-state:1234:the-pin-code",
 			PIN:        map[string]any{"id": 1234, "code": "the-pin-code", "authToken": "the-token"},
 			UserStatus: http.StatusOK,
 			User:       map[string]any{"username": "nelly"},
@@ -191,8 +208,8 @@ func TestPlexProviderComplete(t *testing.T) {
 		},
 		{
 			Name:       "ShouldRaiseErrorOnUserErrorStatus",
-			Code:       "1234",
-			Handle:     "1234:the-pin-code",
+			Parameters: url.Values{"code": {"1234"}, "state": {"the-state"}},
+			Handle:     "the-state:1234:the-pin-code",
 			PIN:        map[string]any{"id": 1234, "code": "the-pin-code", "authToken": "the-token"},
 			UserStatus: http.StatusUnauthorized,
 			User:       map[string]any{"error": "unauthorized"},
@@ -238,7 +255,7 @@ func TestPlexProviderComplete(t *testing.T) {
 			defer server.Close()
 
 			claims, err := newTestPlexProvider(server.URL).Complete(context.Background(), CompletionRequest{
-				Code: tc.Code, Handle: tc.Handle, RedirectURI: "https://auth.example.com/api/identity/plex/callback", Language: "de", Now: time.Now(),
+				Parameters: tc.Parameters, Handle: []byte(tc.Handle), RedirectURI: "https://auth.example.com/api/identity/plex/callback", Language: "de",
 			})
 
 			if tc.Error != "" {
@@ -281,18 +298,17 @@ func TestNewPlexDevice(t *testing.T) {
 }
 
 func TestPlexProviderMetadata(t *testing.T) {
-	provider := newPlexProvider(&schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "plex", Name: "Plex", ClientID: "authelia-client",
-		AuthenticationMethodsReference: schema.AuthenticationBackendExternalIdentityProviderAMR{Default: []string{"pwd"}},
-	}, newProviderClient(nil))
+	provider := newPlexProvider("plex", &schema.AuthenticationBackendIdentityProvidersClientPlex{
+		Name: "Plex", ClientID: "authelia-client",
+	}, providerOptions{})
 
 	assert.Equal(t, "plex", provider.ID())
 	assert.Equal(t, "Plex", provider.Name())
 	assert.Equal(t, ProviderTypePlex, provider.Type())
 	assert.Equal(t, "https://plex.tv", provider.Issuer())
 	assert.Equal(t, ResponseModeQuery, provider.ResponseMode())
-	assert.Equal(t, []string{"pwd"}, provider.AuthenticationMethodsReference(nil))
-	assert.Equal(t, []string{"pwd", "kba"}, newTestPlexProvider("https://plex.tv").AuthenticationMethodsReference(nil))
+	assert.Equal(t, []string{"pwd", "kba"}, provider.AuthenticationMethodsReference(nil))
+	assert.Equal(t, []string{"pwd", "kba"}, provider.AuthenticationMethodsReference([]string{"otp"}))
 }
 
 func TestPlexProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testing.T) {
@@ -318,7 +334,7 @@ func TestPlexProviderCompleteShouldExposeRawClaimsToTheClaimsMapping(t *testing.
 		"email": `has(claims.plex.authToken) || has(claims.plex.authentication_token) ? "exposed" : "hidden"`,
 	})
 
-	claims, err := provider.Complete(context.Background(), CompletionRequest{Code: "1", Handle: "1:the-code", RedirectURI: "https://auth.example.com/cb", Now: time.Now()})
+	claims, err := provider.Complete(t.Context(), CompletionRequest{Parameters: url.Values{"code": {"1"}, "state": {"the-state"}}, Handle: []byte("the-state:1:the-code"), RedirectURI: "https://auth.example.com/cb"})
 	require.NoError(t, err)
 
 	assert.Equal(t, "Friendly", claims.Name)
@@ -336,9 +352,9 @@ func assertPlexDeviceHeaders(t *testing.T, r *http.Request, language string) {
 }
 
 func newTestPlexProvider(base string) *PlexProvider {
-	provider := newPlexProvider(&schema.AuthenticationBackendExternalIdentityProvider{
-		ID: "plex", Name: "Plex", ClientID: "authelia-client",
-	}, newProviderClient(nil))
+	provider := newPlexProvider("plex", &schema.AuthenticationBackendIdentityProvidersClientPlex{
+		Name: "Plex", ClientID: "authelia-client",
+	}, providerOptions{})
 
 	provider.client.RetryMax = 0
 	provider.pinsEndpoint = base + "/api/v2/pins"

@@ -1799,10 +1799,10 @@ func validateJWKSKeys(prefix string, keys []schema.JWK, allowedUses, allowedAlgs
 				checkEqualKey = false
 
 				validator.Push(errors.New(prefix + fmt.Sprintf(errFmtJWKSKeyRSAKeyLessThan2048Bits, i+1, jwk.KeyID, key.Size()*8)))
-			case key.N.BitLen() > jose.MaxRSAModulusBits:
+			case key.N.BitLen() > jose.DefaultMaxRSAModulusBits:
 				checkEqualKey = false
 
-				validator.Push(errors.New(prefix + fmt.Sprintf(errFmtJWKSKeyRSAKeyGreaterThanMaximumBits, i+1, jwk.KeyID, key.N.BitLen(), jose.MaxRSAModulusBits)))
+				validator.Push(errors.New(prefix + fmt.Sprintf(errFmtJWKSKeyRSAKeyGreaterThanMaximumBits, i+1, jwk.KeyID, key.N.BitLen(), jose.DefaultMaxRSAModulusBits)))
 			}
 		case *ecdsa.PublicKey:
 			checkEqualKey = true

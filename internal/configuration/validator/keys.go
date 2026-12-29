@@ -117,7 +117,14 @@ func NewKeyMapPattern(key string) (pattern *regexp.Regexp, err error) {
 			}
 		}
 
-		if i < n {
+		switch {
+		case i == n:
+			break
+		case i == 0 && strings.HasPrefix(key, prefixKeyIdentityProvidersClients):
+			// The keys of most maps may have a dot, so the pattern of a map also matches everything below its values. The keys
+			// of these can't have one, and matching only the key is what makes an unknown option of a client an error.
+			buf.WriteString("\\.[^.]+")
+		default:
 			buf.WriteString("\\.[a-zA-Z0-9](([a-zA-Z0-9/_.:~-]+)?[a-zA-Z0-9])?")
 		}
 	}

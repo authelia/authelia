@@ -511,311 +511,15 @@
           "title": "LDAP Backend",
           "description": "The LDAP authentication backend configuration."
         },
-        "external_identity": {
-          "$ref": "#/$defs/AuthenticationBackendExternalIdentity",
-          "title": "External Identity",
-          "description": "The external identity configuration."
+        "identity_providers": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProviders",
+          "title": "Identity Providers",
+          "description": "The external identity providers users may authenticate with."
         }
       },
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackend represents the configuration related to the authentication backend."
-    },
-    "AuthenticationBackendExternalIdentity": {
-      "properties": {
-        "providers": {
-          "items": {
-            "$ref": "#/$defs/AuthenticationBackendExternalIdentityProvider"
-          },
-          "type": "array",
-          "title": "Providers",
-          "description": "The list of external identity providers users may authenticate with."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "AuthenticationBackendExternalIdentity represents the external identity configuration."
-    },
-    "AuthenticationBackendExternalIdentityProvider": {
-      "properties": {
-        "id": {
-          "type": "string",
-          "title": "ID",
-          "description": "The unique identifier for this provider which appears in URLs and stored links."
-        },
-        "type": {
-          "type": "string",
-          "enum": [
-            "openid_connect",
-            "discord",
-            "plex",
-            "github"
-          ],
-          "title": "Type",
-          "description": "The type of the external identity provider.",
-          "default": "openid_connect"
-        },
-        "name": {
-          "type": "string",
-          "title": "Name",
-          "description": "The display name for this provider shown on the login page."
-        },
-        "logo_uri": {
-          "type": "string",
-          "format": "uri",
-          "title": "Logo URI",
-          "description": "The URL of a logo for this provider which is displayed on its sign in button."
-        },
-        "issuer": {
-          "type": "string",
-          "format": "uri",
-          "title": "Issuer",
-          "description": "The issuer identifier of the external provider."
-        },
-        "client_id": {
-          "type": "string",
-          "title": "Client ID",
-          "description": "The client identifier issued to Authelia by the external provider."
-        },
-        "client_secret": {
-          "type": "string",
-          "title": "Client Secret",
-          "description": "The client secret issued to Authelia by the external provider."
-        },
-        "scopes": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "title": "Scopes",
-          "description": "The scopes requested from the external provider.",
-          "default": [
-            "openid",
-            "profile",
-            "email"
-          ]
-        },
-        "authorization_response_iss_parameter_supported": {
-          "type": "boolean",
-          "title": "Authorization Response Issuer Parameter Supported",
-          "description": "Requires the external provider to send the iss parameter in the authorization response as described by RFC9207. This is also required when the discovery document advertises support for it.",
-          "default": false
-        },
-        "require_pushed_authorization_requests": {
-          "type": "boolean",
-          "title": "Require Pushed Authorization Requests",
-          "description": "Sends every authorization request to the external provider as a Pushed Authorization Request as described by RFC9126. Pushed Authorization Requests are also used when the discovery document requires them.",
-          "default": false
-        },
-        "authorization_parameters": {
-          "patternProperties": {
-            ".*": {
-              "type": "string"
-            }
-          },
-          "type": "object",
-          "title": "Authorization Parameters",
-          "description": "Additional parameters included in every authorization request sent to the external provider. The openid_connect type sends the prompt parameter with the value login unless it is configured here, and parameters with an empty value are not sent."
-        },
-        "shared_redirect_uri": {
-          "type": "boolean",
-          "title": "Shared Redirect URI",
-          "description": "Uses the redirect URI shared by every provider configured to use it rather than the redirect URI of this provider. An authorization response delivered to the shared redirect URI must include the iss parameter described by RFC9207.",
-          "default": false
-        },
-        "response_mode": {
-          "type": "string",
-          "enum": [
-            "query",
-            "form_post"
-          ],
-          "title": "Response Mode",
-          "description": "The response mode the external provider is asked to deliver the authorization response with.",
-          "default": "query"
-        },
-        "token_endpoint_auth_method": {
-          "type": "string",
-          "enum": [
-            "client_secret_basic",
-            "client_secret_post",
-            "none"
-          ],
-          "title": "Token Endpoint Auth Method",
-          "description": "The client authentication method used at the token endpoint.",
-          "default": "client_secret_basic"
-        },
-        "id_token_signed_response_alg": {
-          "type": "string",
-          "enum": [
-            "ES256",
-            "ES384",
-            "ES512",
-            "PS256",
-            "PS384",
-            "PS512",
-            "RS256",
-            "RS384",
-            "RS512"
-          ],
-          "title": "ID Token Signed Response Algorithm",
-          "description": "The JWS algorithm the ID Token must be signed with. When not configured it is selected from the algorithms the discovery document advertises, preferring RS256, and is RS256 when discovery is disabled."
-        },
-        "userinfo_signed_response_alg": {
-          "type": "string",
-          "enum": [
-            "ES256",
-            "ES384",
-            "ES512",
-            "PS256",
-            "PS384",
-            "PS512",
-            "RS256",
-            "RS384",
-            "RS512"
-          ],
-          "title": "UserInfo Signed Response Algorithm",
-          "description": "The JWS algorithm the UserInfo Response must be signed with. When not configured the UserInfo Response must not be signed."
-        },
-        "pkce": {
-          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderPKCE",
-          "title": "PKCE",
-          "description": "Proof Key for Code Exchange configuration."
-        },
-        "authentication_methods_reference": {
-          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderAMR",
-          "title": "Authentication Methods Reference",
-          "description": "Configures the handling of the amr claim from this provider."
-        },
-        "discovery": {
-          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderDiscovery",
-          "title": "Discovery",
-          "description": "Configures OpenID Connect Discovery 1.0 behavior for this provider."
-        },
-        "endpoints": {
-          "$ref": "#/$defs/AuthenticationBackendExternalIdentityProviderEndpoints",
-          "title": "Endpoints",
-          "description": "Explicit endpoints which override or replace discovery."
-        },
-        "claims_mapping": {
-          "patternProperties": {
-            ".*": {
-              "type": "string"
-            }
-          },
-          "type": "object",
-          "title": "Claims Mapping",
-          "description": "Common Expression Language expressions which remap the upstream claims to the result claims 'preferred_username', 'name', 'email', and 'amr', or which refuse the sign in with 'disabled'. Only configured claims are overridden."
-        },
-        "jwks": {
-          "items": {
-            "$ref": "#/$defs/JWK"
-          },
-          "type": "array",
-          "title": "JSON Web Keys",
-          "description": "Inline JSON Web Keys used to verify ID Tokens instead of fetching them."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "id",
-        "name",
-        "client_id"
-      ],
-      "description": "AuthenticationBackendExternalIdentityProvider represents a single external identity provider."
-    },
-    "AuthenticationBackendExternalIdentityProviderAMR": {
-      "properties": {
-        "trust": {
-          "type": "boolean",
-          "title": "Trust",
-          "description": "Trusts the amr claim from this provider and merges it into the session authentication method references.",
-          "default": false
-        },
-        "default": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "title": "Default",
-          "description": "The amr values merged into the session authentication method references when this provider does not assert any, or in place of the values it asserts when override is enabled."
-        },
-        "override": {
-          "type": "boolean",
-          "title": "Override",
-          "description": "Merges the default amr values into the session authentication method references in place of any values this provider asserts.",
-          "default": false
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "AuthenticationBackendExternalIdentityProviderAMR represents the amr claim handling for a provider."
-    },
-    "AuthenticationBackendExternalIdentityProviderDiscovery": {
-      "properties": {
-        "disable": {
-          "type": "boolean",
-          "title": "Disable",
-          "description": "Disables OpenID Connect Discovery 1.0 requiring all endpoints to be explicitly configured.",
-          "default": false
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "AuthenticationBackendExternalIdentityProviderDiscovery represents the discovery configuration for a provider."
-    },
-    "AuthenticationBackendExternalIdentityProviderEndpoints": {
-      "properties": {
-        "authorization": {
-          "type": "string",
-          "format": "uri",
-          "title": "Authorization Endpoint",
-          "description": "The authorization endpoint of the external provider."
-        },
-        "token": {
-          "type": "string",
-          "format": "uri",
-          "title": "Token Endpoint",
-          "description": "The token endpoint of the external provider."
-        },
-        "userinfo": {
-          "type": "string",
-          "format": "uri",
-          "title": "UserInfo Endpoint",
-          "description": "The UserInfo endpoint of the external provider."
-        },
-        "jwks": {
-          "type": "string",
-          "format": "uri",
-          "title": "JSON Web Key Set URI",
-          "description": "The JSON Web Key Set URI of the external provider."
-        },
-        "pushed_authorization_request": {
-          "type": "string",
-          "format": "uri",
-          "title": "Pushed Authorization Request Endpoint",
-          "description": "The Pushed Authorization Request endpoint of the external provider."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "AuthenticationBackendExternalIdentityProviderEndpoints represents explicit endpoints for a provider."
-    },
-    "AuthenticationBackendExternalIdentityProviderPKCE": {
-      "properties": {
-        "challenge_method": {
-          "type": "string",
-          "enum": [
-            "S256"
-          ],
-          "title": "Challenge Method",
-          "description": "The PKCE code challenge method.",
-          "default": "S256"
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "description": "AuthenticationBackendExternalIdentityProviderPKCE represents the PKCE configuration for a provider."
     },
     "AuthenticationBackendExtraAttribute": {
       "properties": {
@@ -1197,6 +901,562 @@
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackendFileUserManagement represents the user management configuration for the file authentication backend."
+    },
+    "AuthenticationBackendIdentityProviders": {
+      "properties": {
+        "clients": {
+          "patternProperties": {
+            ".*": {
+              "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClient"
+            }
+          },
+          "type": "object",
+          "title": "Clients",
+          "description": "The external identity providers users may authenticate with. The key is the identifier Authelia uses for the provider, which appears in URLs and stored links."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProviders represents the configuration of the external identity providers users may authenticate with."
+    },
+    "AuthenticationBackendIdentityProvidersClient": {
+      "oneOf": [
+        {
+          "required": [
+            "oauth2"
+          ],
+          "title": "OAuth2"
+        },
+        {
+          "required": [
+            "plex"
+          ],
+          "title": "Plex"
+        }
+      ],
+      "properties": {
+        "oauth2": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2",
+          "title": "OAuth 2.0",
+          "description": "The configuration of a provider which uses OAuth 2.0 or OpenID Connect 1.0."
+        },
+        "plex": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientPlex",
+          "title": "Plex",
+          "description": "The configuration of a provider which is Plex."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClient represents a single external identity provider."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "openid_connect",
+            "discord",
+            "github"
+          ],
+          "title": "Type",
+          "description": "The type of the external identity provider.",
+          "default": "openid_connect"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name",
+          "description": "The display name for this provider shown on the login page."
+        },
+        "logo_uri": {
+          "type": "string",
+          "format": "uri",
+          "title": "Logo URI",
+          "description": "The URL of a logo for this provider which is displayed on its sign in button."
+        },
+        "issuer": {
+          "type": "string",
+          "format": "uri",
+          "title": "Issuer",
+          "description": "The issuer identifier of the external provider."
+        },
+        "client_id": {
+          "type": "string",
+          "title": "Client ID",
+          "description": "The client identifier issued to Authelia by the external provider."
+        },
+        "client_secret": {
+          "type": "string",
+          "title": "Client Secret",
+          "description": "The client secret issued to Authelia by the external provider."
+        },
+        "scopes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Scopes",
+          "description": "The scopes requested from the external provider.",
+          "default": [
+            "openid",
+            "profile",
+            "email"
+          ]
+        },
+        "authorization_response_iss_parameter_supported": {
+          "type": "boolean",
+          "title": "Authorization Response Issuer Parameter Supported",
+          "description": "Requires the external provider to send the iss parameter in the authorization response as described by RFC9207. This is also required when the discovery document advertises support for it.",
+          "default": false
+        },
+        "require_pushed_authorization_requests": {
+          "type": "boolean",
+          "title": "Require Pushed Authorization Requests",
+          "description": "Sends every authorization request to the external provider as a Pushed Authorization Request as described by RFC9126. Pushed Authorization Requests are also used when the discovery document requires them.",
+          "default": false
+        },
+        "authorization_parameters": {
+          "patternProperties": {
+            ".*": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "title": "Authorization Parameters",
+          "description": "Additional parameters included in every authorization request sent to the external provider. The openid_connect type sends the prompt parameter with the value login unless it is configured here, and parameters with an empty value are not sent."
+        },
+        "shared_redirect_uri": {
+          "type": "boolean",
+          "title": "Shared Redirect URI",
+          "description": "Uses the redirect URI shared by every provider configured to use it rather than the redirect URI of this provider. An authorization response delivered to the shared redirect URI must include the iss parameter described by RFC9207.",
+          "default": false
+        },
+        "allow_missing_issuer_parameter": {
+          "type": "boolean",
+          "title": "Allow Missing Issuer Parameter",
+          "description": "Accepts an authorization response without the iss parameter described by RFC9207 from an external provider which does not support it.",
+          "default": false
+        },
+        "allow_undeclared_pkce": {
+          "type": "boolean",
+          "title": "Allow Undeclared PKCE",
+          "description": "Permits an external provider which does not declare the Proof Key for Code Exchange code challenge methods it supports.",
+          "default": false
+        },
+        "allow_incomplete_userinfo": {
+          "type": "boolean",
+          "title": "Allow Incomplete UserInfo",
+          "description": "Accepts a signed UserInfo response which does not have the iss or aud claims.",
+          "default": false
+        },
+        "allow_ignored_login_prompt": {
+          "type": "boolean",
+          "title": "Allow Ignored Login Prompt",
+          "description": "Permits a provider which was asked to authenticate the user again but reports that it didn't.",
+          "default": false
+        },
+        "allow_invalid_auth_time": {
+          "type": "boolean",
+          "title": "Allow Invalid Authentication Time",
+          "description": "Permits an ID Token whose auth_time claim is in the future or isn't a number.",
+          "default": false
+        },
+        "disable_nonce": {
+          "type": "boolean",
+          "title": "Disable Nonce",
+          "description": "Sends no nonce parameter to a provider which doesn't support it.",
+          "default": false
+        },
+        "security_profile": {
+          "type": "string",
+          "enum": [
+            "none",
+            "fapi1_baseline",
+            "fapi1_advanced",
+            "fapi2"
+          ],
+          "title": "Security Profile",
+          "description": "The security profile this provider is held to.",
+          "default": "none"
+        },
+        "response_type": {
+          "type": "string",
+          "enum": [
+            "code",
+            "id_token",
+            "id_token token",
+            "code id_token",
+            "code token",
+            "code id_token token"
+          ],
+          "title": "Response Type",
+          "description": "The response type requested from the external provider which decides if the Authorization Code Flow, Implicit Flow, or Hybrid Flow is used.",
+          "default": "code"
+        },
+        "response_mode": {
+          "type": "string",
+          "enum": [
+            "query",
+            "form_post",
+            "fragment",
+            "jwt",
+            "query.jwt",
+            "form_post.jwt"
+          ],
+          "title": "Response Mode",
+          "description": "The response mode the external provider is asked to deliver the authorization response with. The default is query for the code response type, and form_post for any other response type."
+        },
+        "token_endpoint_auth_method": {
+          "type": "string",
+          "enum": [
+            "client_secret_basic",
+            "client_secret_post",
+            "client_secret_jwt",
+            "private_key_jwt",
+            "tls_client_auth",
+            "self_signed_tls_client_auth",
+            "none"
+          ],
+          "title": "Token Endpoint Auth Method",
+          "description": "The client authentication method used at the token endpoint.",
+          "default": "client_secret_basic"
+        },
+        "id_token_signed_response_alg": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ES384",
+            "ES512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RS256",
+            "RS384",
+            "RS512"
+          ],
+          "title": "ID Token Signed Response Algorithm",
+          "description": "The JWS algorithm the ID Token must be signed with. When not configured it is selected from the algorithms the discovery document advertises, preferring RS256, and is RS256 when discovery is disabled."
+        },
+        "userinfo_signed_response_alg": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ES384",
+            "ES512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RS256",
+            "RS384",
+            "RS512"
+          ],
+          "title": "UserInfo Signed Response Algorithm",
+          "description": "The JWS algorithm the UserInfo Response must be signed with. When not configured the UserInfo Response must not be signed."
+        },
+        "authorization_signed_response_alg": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ES384",
+            "ES512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RS256",
+            "RS384",
+            "RS512"
+          ],
+          "title": "Authorization Signed Response Algorithm",
+          "description": "The JWS algorithm the authorization response must be signed with when the response mode is a signed one. When not configured it is selected from the algorithms the discovery document advertises, and is RS256 when discovery is disabled."
+        },
+        "token_endpoint_auth_signing_alg": {
+          "type": "string",
+          "enum": [
+            "HS256",
+            "HS384",
+            "HS512"
+          ],
+          "title": "Token Endpoint Auth Signing Algorithm",
+          "description": "The JWS algorithm Authelia authenticates to the external provider with when the client authentication method is client_secret_jwt. The default is HS256."
+        },
+        "token_endpoint_auth_signing_key": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2SigningKey",
+          "title": "Token Endpoint Auth Signing Key",
+          "description": "The private key Authelia authenticates to the external provider with when the client authentication method is private_key_jwt."
+        },
+        "request_object_signing_key": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2SigningKey",
+          "title": "Request Object Signing Key",
+          "description": "The private key Authelia signs every authorization request with as described by RFC9101."
+        },
+        "dpop_signing_key": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2DPoPKey",
+          "title": "DPoP Signing Key",
+          "description": "The private key the access tokens issued to Authelia are bound to with DPoP as described by RFC9449."
+        },
+        "tls": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2TLS",
+          "title": "TLS",
+          "description": "The certificate Authelia presents to the external provider for mutual TLS as described by RFC8705."
+        },
+        "pkce": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2PKCE",
+          "title": "PKCE",
+          "description": "Proof Key for Code Exchange configuration."
+        },
+        "authentication_methods_reference": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2AMR",
+          "title": "Authentication Methods Reference",
+          "description": "Configures the handling of the amr claim from this provider."
+        },
+        "discovery": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2Discovery",
+          "title": "Discovery",
+          "description": "Configures OpenID Connect Discovery 1.0 behavior for this provider."
+        },
+        "endpoints": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2Endpoints",
+          "title": "Endpoints",
+          "description": "Explicit endpoints which override or replace discovery."
+        },
+        "claims_mapping": {
+          "patternProperties": {
+            ".*": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "title": "Claims Mapping",
+          "description": "Common Expression Language expressions which remap the upstream claims to the result claims 'preferred_username', 'name', 'email', and 'amr', or which refuse the sign in with 'disabled'. Only configured claims are overridden."
+        },
+        "jwks": {
+          "items": {
+            "$ref": "#/$defs/JWK"
+          },
+          "type": "array",
+          "title": "JSON Web Keys",
+          "description": "Inline JSON Web Keys used to verify ID Tokens instead of fetching them."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "client_id"
+      ],
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2 represents an external identity provider which uses OAuth 2.0 or OpenID Connect 1.0."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2AMR": {
+      "properties": {
+        "trust": {
+          "type": "boolean",
+          "title": "Trust",
+          "description": "Trusts the amr claim from this provider and merges it into the session authentication method references.",
+          "default": false
+        },
+        "default": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "title": "Default",
+          "description": "The amr values merged into the session authentication method references when this provider does not assert any, or in place of the values it asserts when override is enabled."
+        },
+        "override": {
+          "type": "boolean",
+          "title": "Override",
+          "description": "Merges the default amr values into the session authentication method references in place of any values this provider asserts.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2AMR represents the amr claim handling for an OAuth 2.0 provider."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2DPoPKey": {
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ES384",
+            "ES512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RS256",
+            "RS384",
+            "RS512"
+          ],
+          "title": "Algorithm",
+          "description": "The JWS algorithm this key is used with. The default is RS256 for an RSA key and the algorithm of the curve for an ECDSA key."
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^-{5}BEGIN ((RSA|EC) )?PRIVATE KEY-{5}\\n([a-zA-Z0-9\\/+]{1,64}\\n)+([a-zA-Z0-9\\/+]{1,64}[=]{0,2})\\n-{5}END ((RSA|EC) )?PRIVATE KEY-{5}\\n?$",
+          "title": "Key",
+          "description": "The private key material in Base64 PEM format."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2DPoPKey represents the private key the access tokens of an OpenID Connect 1.0 provider are bound to."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2Discovery": {
+      "properties": {
+        "disable": {
+          "type": "boolean",
+          "title": "Disable",
+          "description": "Disables OpenID Connect Discovery 1.0 requiring all endpoints to be explicitly configured.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2Discovery represents the discovery configuration for an OAuth 2.0 provider."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2Endpoints": {
+      "properties": {
+        "authorization": {
+          "type": "string",
+          "format": "uri",
+          "title": "Authorization Endpoint",
+          "description": "The authorization endpoint of the external provider."
+        },
+        "token": {
+          "type": "string",
+          "format": "uri",
+          "title": "Token Endpoint",
+          "description": "The token endpoint of the external provider."
+        },
+        "userinfo": {
+          "type": "string",
+          "format": "uri",
+          "title": "UserInfo Endpoint",
+          "description": "The UserInfo endpoint of the external provider."
+        },
+        "jwks": {
+          "type": "string",
+          "format": "uri",
+          "title": "JSON Web Key Set URI",
+          "description": "The JSON Web Key Set URI of the external provider."
+        },
+        "pushed_authorization_request": {
+          "type": "string",
+          "format": "uri",
+          "title": "Pushed Authorization Request Endpoint",
+          "description": "The Pushed Authorization Request endpoint of the external provider."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2Endpoints represents explicit endpoints for an OAuth 2.0 provider."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2PKCE": {
+      "properties": {
+        "challenge_method": {
+          "type": "string",
+          "enum": [
+            "S256"
+          ],
+          "title": "Challenge Method",
+          "description": "The PKCE code challenge method.",
+          "default": "S256"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2PKCE represents the PKCE configuration for an OAuth 2.0 provider."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2SigningKey": {
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "maxLength": 100,
+          "title": "Key ID",
+          "description": "The ID of this key which must be the one the external provider knows it by. The default is derived from the key."
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": [
+            "ES256",
+            "ES384",
+            "ES512",
+            "PS256",
+            "PS384",
+            "PS512",
+            "RS256",
+            "RS384",
+            "RS512"
+          ],
+          "title": "Algorithm",
+          "description": "The JWS algorithm this key is used with. The default is RS256 for an RSA key and the algorithm of the curve for an ECDSA key."
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^-{5}BEGIN ((RSA|EC) )?PRIVATE KEY-{5}\\n([a-zA-Z0-9\\/+]{1,64}\\n)+([a-zA-Z0-9\\/+]{1,64}[=]{0,2})\\n-{5}END ((RSA|EC) )?PRIVATE KEY-{5}\\n?$",
+          "title": "Key",
+          "description": "The private key material in Base64 PEM format."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2SigningKey represents a private key Authelia signs what it sends to an OpenID Connect 1.0 provider with."
+    },
+    "AuthenticationBackendIdentityProvidersClientOAuth2TLS": {
+      "properties": {
+        "certificate_chain": {
+          "$ref": "#/$defs/X509CertificateChain",
+          "title": "Certificate Chain",
+          "description": "The certificate chain in Base64 PEM format."
+        },
+        "private_key": {
+          "type": "string",
+          "pattern": "^-{5}BEGIN ((RSA|EC) )?PRIVATE KEY-{5}\\n([a-zA-Z0-9\\/+]{1,64}\\n)+([a-zA-Z0-9\\/+]{1,64}[=]{0,2})\\n-{5}END ((RSA|EC) )?PRIVATE KEY-{5}\\n?$",
+          "title": "Private Key",
+          "description": "The private key of the certificate in Base64 PEM format."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2TLS represents the certificate Authelia presents to an OpenID Connect 1.0 provider."
+    },
+    "AuthenticationBackendIdentityProvidersClientPlex": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "Name",
+          "description": "The display name for this provider shown on the login page."
+        },
+        "logo_uri": {
+          "type": "string",
+          "format": "uri",
+          "title": "Logo URI",
+          "description": "The URL of a logo for this provider which is displayed on its sign in button."
+        },
+        "client_id": {
+          "type": "string",
+          "title": "Client ID",
+          "description": "The client identifier Authelia presents to Plex."
+        },
+        "claims_mapping": {
+          "patternProperties": {
+            ".*": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "title": "Claims Mapping",
+          "description": "Common Expression Language expressions which remap the upstream claims to the result claims 'preferred_username', 'name', and 'email', or which refuse the sign in with 'disabled'. Only configured claims are overridden."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "client_id"
+      ],
+      "description": "AuthenticationBackendIdentityProvidersClientPlex represents an external identity provider which is Plex."
     },
     "AuthenticationBackendLDAP": {
       "properties": {

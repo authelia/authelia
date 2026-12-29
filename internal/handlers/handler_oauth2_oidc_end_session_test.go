@@ -221,13 +221,14 @@ func TestOpenIDConnectEndSession(t *testing.T) {
 			name   string
 			method string
 			state  string
-			valid  bool
+			hint   string
 		}{
-			{"ShouldAcceptTheMaximumLength", fasthttp.MethodGet, strings.Repeat("a", 2048), true},
-			{"ShouldCountCharactersNotBytes", fasthttp.MethodGet, strings.Repeat("é", 2048), true},
-			{"ShouldRejectOneCharacterOverTheMaximum", fasthttp.MethodGet, strings.Repeat("a", 2049), false},
-			{"ShouldRejectOneCharacterOverTheMaximumWithPOST", fasthttp.MethodPost, strings.Repeat("a", 2049), false},
-			{"ShouldRejectALargeState", fasthttp.MethodPost, strings.Repeat("a", 512*1024), false},
+			{"ShouldAcceptTheMaximumLength", fasthttp.MethodGet, strings.Repeat("a", 2048), ""},
+			{"ShouldCountCharactersNotBytes", fasthttp.MethodGet, strings.Repeat("é", 2048), ""},
+			{"ShouldRejectOneCharacterOverTheMaximum", fasthttp.MethodGet, strings.Repeat("a", 2049), "The 'state' parameter must not exceed 2048 characters."},
+			{"ShouldRejectOneCharacterOverTheMaximumWithPOST", fasthttp.MethodPost, strings.Repeat("a", 2049), "The 'state' parameter must not exceed 2048 characters."},
+			{"ShouldRejectALargeState", fasthttp.MethodPost, strings.Repeat("a", 8*1024), "The 'state' parameter must not exceed 2048 characters."},
+			{"ShouldRejectALargeRequest", fasthttp.MethodPost, strings.Repeat("a", 512*1024), "The request query, body, or combined size was too large."},
 		}
 
 		for _, tc := range testCases {
@@ -247,7 +248,7 @@ func TestOpenIDConnectEndSession(t *testing.T) {
 
 				location := mustGetTestOIDCEndSessionLocation(t, rw)
 
-				if tc.valid {
+				if tc.hint == "" {
 					assert.Equal(t, "/logout", location.Path)
 					assert.Equal(t, tc.state, store.mustGetLast(t).State)
 
@@ -257,7 +258,7 @@ func TestOpenIDConnectEndSession(t *testing.T) {
 				assert.Equal(t, http.StatusFound, rw.Code)
 				assert.Equal(t, oidc.FrontendEndpointPathConsentCompletion, location.Path)
 				assert.Equal(t, "invalid_request", location.Query().Get("error"))
-				assert.Contains(t, location.Query().Get("error_hint"), "The 'state' parameter must not exceed 2048 characters.")
+				assert.Contains(t, location.Query().Get("error_hint"), tc.hint)
 
 				store.assertNone(t)
 			})

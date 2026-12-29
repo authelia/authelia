@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<title>Submit This Form</title>
+		<script type="text/javascript">
+			window.onload = function() {
+				var form = document.forms[0];
+
+				form.elements["external_identity_fragment"].value = window.location.hash;
+
+				window.history.replaceState(null, "", window.location.pathname);
+
+				form.submit();
+			};
+		</script>
+	</head>
+	<body>
+		<form method="post" action="{{ .RedirURL }}" autocomplete="off">
+			<input type="hidden" name="external_identity_relay" value="fragment"/>
+			<input type="hidden" name="external_identity_fragment" value=""/>
+		</form>
+	</body>
+</html>
