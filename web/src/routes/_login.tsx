@@ -7,6 +7,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
     getDuoSelfEnrollment,
     getExternalIdentityLogin,
+    getFederationLogin,
+    getFederationUpstreamHost,
     getPasskeyLogin,
     getRegistrationURL,
     getRememberMe,
@@ -24,6 +26,8 @@ function LoginRoute() {
         <LoginPortal
             duoSelfEnrollment={getDuoSelfEnrollment()}
             externalIdentityLogin={getExternalIdentityLogin()}
+            federationLogin={getFederationLogin()}
+            federationUpstreamHost={getFederationUpstreamHost()}
             passkeyLogin={getPasskeyLogin()}
             rememberMe={getRememberMe()}
             resetPassword={getResetPassword()}

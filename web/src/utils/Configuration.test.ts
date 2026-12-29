@@ -6,6 +6,8 @@ import {
     getDuoSelfEnrollment,
     getEmbeddedVariable,
     getExternalIdentityLogin,
+    getFederationLogin,
+    getFederationUpstreamHost,
     getLogoOverride,
     getPasskeyLogin,
     getPrivacyPolicyEnabled,
@@ -78,6 +80,18 @@ it("returns true when openid connect login is enabled", () => {
 it("returns false when openid connect login is not true", () => {
     document.body.dataset.externalidentitylogin = "false";
     expect(getExternalIdentityLogin()).toBe(false);
+});
+
+it("returns federation login settings", () => {
+    document.body.dataset.federationlogin = "true";
+    document.body.dataset.federationupstreamhost = "auth.example.com";
+    expect(getFederationLogin()).toBe(true);
+    expect(getFederationUpstreamHost()).toBe("auth.example.com");
+
+    document.body.dataset.federationlogin = "false";
+    document.body.dataset.federationupstreamhost = "";
+    expect(getFederationLogin()).toBe(false);
+    expect(getFederationUpstreamHost()).toBe("");
 });
 
 it("returns the reset password custom URL", () => {

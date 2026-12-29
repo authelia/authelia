@@ -6,6 +6,7 @@ import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from
 
 import { useNavigate } from "@tanstack/react-router";
 import { BroadcastChannel } from "broadcast-channel";
+import { LogIn } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Alert, AlertTitle } from "@components/UI/Alert";
@@ -14,6 +15,7 @@ import { Checkbox } from "@components/UI/Checkbox";
 import { FloatingInput } from "@components/UI/FloatingInput";
 import { Label } from "@components/UI/Label";
 import { PasswordVisibilityToggle } from "@components/UI/PasswordVisibilityToggle";
+import { Separator } from "@components/UI/Separator";
 import { Spinner } from "@components/UI/Spinner";
 import { ResetPasswordStep1Route } from "@constants/Routes";
 import { RedirectionURL, RequestMethod } from "@constants/SearchParams";
@@ -24,6 +26,7 @@ import { usePasswordVisibility } from "@hooks/PasswordVisibility";
 import { useQueryParam } from "@hooks/QueryParam";
 import { useRestoreFocus } from "@hooks/RestoreFocus";
 import LoginLayout from "@layouts/LoginLayout";
+import { FederationStartPath } from "@services/Api";
 import { IsCapsLockModified } from "@services/CapsLock";
 import { postFirstFactor } from "@services/Password";
 import { PasswordMaxLength, isPasswordTooLong } from "@utils/PasswordLength";
@@ -35,6 +38,8 @@ export interface Props {
     disabled: boolean;
     externalIdentityLogin: boolean;
     externalIdentityLink?: string;
+    federationLogin: boolean;
+    federationUpstreamHost: string;
     passkeyLogin: boolean;
     rememberMe: boolean;
     resetPassword: boolean;
@@ -69,6 +74,7 @@ const FirstFactorForm = function (props: Props) {
     const [passwordError, setPasswordError] = useState(false);
     const [loading, setLoading] = useState(false);
     const [externalLoading, setExternalLoading] = useState(false);
+    const [federationLoading, setFederationLoading] = useState(false);
 
     const usernameRef = useRef<HTMLInputElement | null>(null);
     const passwordRef = useRef<HTMLInputElement | null>(null);
@@ -112,7 +118,7 @@ const FirstFactorForm = function (props: Props) {
     };
 
     const handleSignIn = useCallback(async () => {
-        if (loading || externalLoading) {
+        if (loading || externalLoading || federationLoading) {
             return;
         }
 
@@ -169,6 +175,7 @@ const FirstFactorForm = function (props: Props) {
     }, [
         loading,
         externalLoading,
+        federationLoading,
         username,
         password,
         props,
@@ -201,6 +208,20 @@ const FirstFactorForm = function (props: Props) {
             window.open(props.registrationURL, "_blank", "noopener");
         }
     };
+
+    const handleFederationSignIn = useCallback(() => {
+        if (loading || externalLoading || federationLoading) {
+            return;
+        }
+
+        setFederationLoading(true);
+
+        const target = redirectionURL
+            ? `${FederationStartPath}?rd=${encodeURIComponent(redirectionURL)}`
+            : FederationStartPath;
+
+        window.location.assign(target);
+    }, [loading, externalLoading, federationLoading, redirectionURL]);
 
     const handleUsernameKeyDown = useCallback(
         (event: KeyboardEvent<HTMLInputElement>) => {
@@ -355,7 +376,7 @@ const FirstFactorForm = function (props: Props) {
                             type="submit"
                             variant="default"
                             className="w-full"
-                            disabled={disabled || loading || externalLoading}
+                            disabled={disabled || loading || externalLoading || federationLoading}
                             onClick={handleSignIn}
                         >
                             {translate("Sign in")}
@@ -364,7 +385,7 @@ const FirstFactorForm = function (props: Props) {
                     </div>
                     {props.passkeyLogin ? (
                         <PasskeyForm
-                            disabled={disabled || loading || externalLoading}
+                            disabled={disabled || loading || externalLoading || federationLoading}
                             rememberMe={props.rememberMe}
                             onAuthenticationError={(err) => createErrorNotification(err.message)}
                             onAuthenticationStart={() => {
@@ -383,9 +404,30 @@ const FirstFactorForm = function (props: Props) {
                             }}
                         />
                     ) : null}
+                    {props.federationLogin && !props.externalIdentityLink ? (
+                        <div className="w-full space-y-5">
+                            <div className="relative flex items-center py-2">
+                                <Separator className="flex-1" />
+                                <span className="px-3 text-sm uppercase text-muted-foreground">{translate("or")}</span>
+                                <Separator className="flex-1" />
+                            </div>
+                            <Button
+                                id="federation-sign-in-button"
+                                type="button"
+                                variant="outline"
+                                className="w-full"
+                                disabled={disabled || loading || externalLoading || federationLoading}
+                                onClick={handleFederationSignIn}
+                            >
+                                <LogIn className="mr-2 h-5 w-5" />
+                                {translate("Sign in with {{name}}", { name: props.federationUpstreamHost || "SSO" })}
+                                {federationLoading ? <Spinner size={20} className="ml-2 h-5 w-5" /> : null}
+                            </Button>
+                        </div>
+                    ) : null}
                     {props.externalIdentityLogin && !props.externalIdentityLink ? (
                         <ExternalIdentityForm
-                            disabled={disabled || loading}
+                            disabled={disabled || loading || federationLoading}
                             rememberMe={rememberMe}
                             onLoadingChange={setExternalLoading}
                         />

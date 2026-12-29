@@ -46,7 +46,21 @@ type SessionCookie struct {
 
 	AnchorRemoteIP *SessionCookieAnchorRemoteIP `koanf:"anchor_remote_ip" yaml:"anchor_remote_ip,omitempty" toml:"anchor_remote_ip,omitempty" json:"anchor_remote_ip,omitempty" jsonschema:"title=Anchor Remote IP" jsonschema_description:"Destroys sessions for this session cookie configuration when they're used from a remote IP outside of the network they were created from."`
 
+	Federation *SessionCookieFederation `koanf:"federation" yaml:"federation,omitempty" toml:"federation,omitempty" json:"federation,omitempty" jsonschema:"title=Federation" jsonschema_description:"Opt-in cross-domain session federation which delegates authentication to another configured Authelia URL."`
+
 	Legacy bool `yaml:"-" toml:"-" json:"-"`
+}
+
+// SessionCookieFederation represents the configuration for cross-domain session federation on a session cookie
+// domain. A cookie domain configured as a federated secondary delegates authentication to a primary Authelia URL and
+// creates its own local session after a short-lived single-use code is exchanged.
+type SessionCookieFederation struct {
+	Enabled                bool          `koanf:"enabled" yaml:"enabled,omitempty" toml:"enabled,omitempty" json:"enabled,omitempty" jsonschema:"default=false,title=Enabled" jsonschema_description:"Enables cross-domain session federation for this session cookie domain."`
+	AutoRedirect           bool          `koanf:"auto_redirect" yaml:"auto_redirect,omitempty" toml:"auto_redirect,omitempty" json:"auto_redirect,omitempty" jsonschema:"default=false,title=Auto Redirect" jsonschema_description:"Automatically redirects unauthenticated browsers visiting the portal root to the upstream Authelia URL instead of displaying a federation sign-in button."`
+	UpstreamAutheliaURL    *url.URL      `koanf:"upstream_authelia_url" yaml:"upstream_authelia_url,omitempty" toml:"upstream_authelia_url,omitempty" json:"upstream_authelia_url,omitempty" jsonschema:"format=uri,title=Upstream Authelia URL" jsonschema_description:"The Authelia URL of another configured session cookie domain which authenticates users for this federated domain. It must exactly match another configured authelia_url."`
+	CallbackPath           string        `koanf:"callback_path" yaml:"callback_path,omitempty" toml:"callback_path,omitempty" json:"callback_path,omitempty" jsonschema:"default=/api/authz/federation/callback,title=Callback Path" jsonschema_description:"The absolute path on this Authelia URL which receives the federation callback."`
+	CodeTTL                time.Duration `koanf:"code_ttl" yaml:"code_ttl,omitempty" toml:"code_ttl,omitempty" json:"code_ttl,omitempty" jsonschema:"default=30s,title=Code TTL" jsonschema_description:"The lifetime of a single-use federation code."`
+	AllowedRedirectDomains []string      `koanf:"allowed_redirect_domains" yaml:"allowed_redirect_domains,omitempty" toml:"allowed_redirect_domains,omitempty" json:"allowed_redirect_domains,omitempty" jsonschema:"title=Allowed Redirect Domains" jsonschema_description:"The domains which are permitted as post-federation redirection targets. Each domain must be within the cookie domain scope of this session cookie configuration."`
 }
 
 // SessionCookieAnchorRemoteIP represents the configuration for anchoring the sessions of a cookie domain to the network
@@ -62,6 +76,21 @@ var DefaultSessionCookieAnchorRemoteIP = SessionCookieAnchorRemoteIP{
 	IPv4Mask: 32,
 	IPv6Mask: 64,
 }
+
+// Defaults for cross-domain session federation.
+const (
+	// DefaultSessionCookieFederationCallbackPath is the default callback path for a federated session cookie domain.
+	DefaultSessionCookieFederationCallbackPath = "/api/authz/federation/callback"
+
+	// DefaultSessionCookieFederationCodeTTL is the default lifetime of a federation code.
+	DefaultSessionCookieFederationCodeTTL = 30 * time.Second
+
+	// MinimumSessionCookieFederationCodeTTL is the minimum permitted lifetime of a federation code.
+	MinimumSessionCookieFederationCodeTTL = 5 * time.Second
+
+	// MaximumSessionCookieFederationCodeTTL is the maximum permitted lifetime of a federation code.
+	MaximumSessionCookieFederationCodeTTL = 120 * time.Second
+)
 
 // DefaultSessionConfiguration is the default session configuration.
 var DefaultSessionConfiguration = Session{

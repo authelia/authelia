@@ -115,6 +115,8 @@ const defaultProps = {
     disabled: false,
     externalIdentityLink: undefined as string | undefined,
     externalIdentityLogin: false,
+    federationLogin: false,
+    federationUpstreamHost: "",
     onAuthenticationStart: vi.fn(),
     onAuthenticationStop: vi.fn(),
     onAuthenticationSuccess: vi.fn(),
@@ -227,6 +229,33 @@ describe("rendering", () => {
         expect(screen.getByTestId("external-identity-link-notice")).toHaveAttribute("data-provider", "google");
         expect(screen.queryByTestId("external-identity-form")).not.toBeInTheDocument();
         expect(screen.getByTestId("login-layout")).toHaveAttribute("data-title", "Sign in to link your account");
+    });
+
+    it("renders the federation button when enabled and redirects to the start endpoint", () => {
+        const assignSpy = vi.fn();
+        Object.defineProperty(window, "location", {
+            configurable: true,
+            value: { ...window.location, assign: assignSpy },
+        });
+        mocks.queryParams.rd = "https://app.example2.com/dashboard";
+
+        renderForm({ federationLogin: true, federationUpstreamHost: "auth.example.com" });
+
+        const button = document.getElementById("federation-sign-in-button") as HTMLButtonElement;
+        expect(button).toBeInTheDocument();
+        expect(button).not.toBeDisabled();
+
+        fireEvent.click(button);
+
+        expect(assignSpy).toHaveBeenCalledWith(
+            "/api/authz/federation/start?rd=https%3A%2F%2Fapp.example2.com%2Fdashboard",
+        );
+        expect(button).toBeDisabled();
+    });
+
+    it("does not render the federation button when disabled", () => {
+        renderForm({ federationLogin: false, federationUpstreamHost: "auth.example.com" });
+        expect(document.getElementById("federation-sign-in-button")).not.toBeInTheDocument();
     });
 
     it("renders reset password link when enabled", () => {

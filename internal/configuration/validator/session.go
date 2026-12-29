@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"strings"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -141,8 +142,120 @@ func validateSessionCookieDomains(config *schema.Session, validator *schema.Stru
 
 		validateSessionAnchorRemoteIP(i, config, validator)
 
+		validateSessionCookieFederation(i, config, validator)
+
 		domains = append(domains, d.Domain)
 	}
+}
+
+func validateSessionCookieFederation(i int, config *schema.Session, validator *schema.StructValidator) {
+	d := config.Cookies[i]
+	f := d.Federation
+
+	if f == nil || !f.Enabled {
+		return
+	}
+
+	if f.CallbackPath == "" {
+		f.CallbackPath = schema.DefaultSessionCookieFederationCallbackPath
+	}
+
+	if f.CodeTTL == 0 {
+		f.CodeTTL = schema.DefaultSessionCookieFederationCodeTTL
+	}
+
+	validateSessionCookieFederationUpstream(i, config, validator)
+
+	if f.CodeTTL < schema.MinimumSessionCookieFederationCodeTTL ||
+		f.CodeTTL > schema.MaximumSessionCookieFederationCodeTTL {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationCodeTTL, sessionDomainDescriptor(i, d), f.CodeTTL))
+	}
+
+	if !validSessionFederationCallbackPath(f.CallbackPath) {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationCallbackPath, sessionDomainDescriptor(i, d), f.CallbackPath))
+	}
+
+	for _, domain := range f.AllowedRedirectDomains {
+		if !utils.IsHostnameValid(domain) {
+			validator.Push(fmt.Errorf(errFmtSessionDomainFederationRedirectInvalid, sessionDomainDescriptor(i, d), domain))
+
+			continue
+		}
+
+		if !utils.HasDomainSuffix(domain, d.Domain) {
+			validator.Push(fmt.Errorf(
+				errFmtSessionDomainFederationRedirectScope, sessionDomainDescriptor(i, d), domain, d.Domain,
+			))
+		}
+	}
+}
+
+func validateSessionCookieFederationUpstream(i int, config *schema.Session, validator *schema.StructValidator) {
+	d := config.Cookies[i]
+	f := d.Federation
+	upstream := f.UpstreamAutheliaURL
+
+	if upstream == nil {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationUpstreamRequired, sessionDomainDescriptor(i, d)))
+
+		return
+	}
+
+	if !upstream.IsAbs() {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationURLNotAbsolute, sessionDomainDescriptor(i, d), upstream))
+
+		return
+	}
+
+	if !utils.IsURISecure(upstream) {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationURLInsecure, sessionDomainDescriptor(i, d), upstream))
+
+		return
+	}
+
+	if d.AutheliaURL != nil && utils.EqualURLs(upstream, d.AutheliaURL) {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationUpstreamSelf, sessionDomainDescriptor(i, d), upstream))
+
+		return
+	}
+
+	var target *schema.SessionCookie
+
+	for j := range config.Cookies {
+		if j == i || config.Cookies[j].AutheliaURL == nil {
+			continue
+		}
+
+		if utils.EqualURLs(upstream, config.Cookies[j].AutheliaURL) {
+			target = &config.Cookies[j]
+
+			break
+		}
+	}
+
+	if target == nil {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationUpstreamMissing, sessionDomainDescriptor(i, d), upstream))
+
+		return
+	}
+
+	if target.Federation != nil && target.Federation.Enabled {
+		validator.Push(fmt.Errorf(errFmtSessionDomainFederationUpstreamChain, sessionDomainDescriptor(i, d), upstream))
+	}
+}
+
+func validSessionFederationCallbackPath(value string) bool {
+	if value == "" || value == "/" || strings.HasPrefix(value, "//") || strings.ContainsAny(value, "?#") {
+		return false
+	}
+
+	if !strings.HasPrefix(value, "/") {
+		return false
+	}
+
+	u, err := url.ParseRequestURI(value)
+
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == value
 }
 
 func validateSessionDomainName(i int, config *schema.Session, validator *schema.StructValidator) {

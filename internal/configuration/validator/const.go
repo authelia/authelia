@@ -778,7 +778,26 @@ const (
 	errFmtSessionDomainAutheliaURLAndRedirectionURLEqual = "session: domain config %s: option 'default_redirection_url' with value '%s' is effectively equal to option 'authelia_url' with value '%s' which is not permitted"
 	errFmtSessionDomainInvalidDomain                     = "session: domain config %s: option 'domain' does not appear to be a valid cookie domain or an ip address"
 	errFmtSessionDomainInvalidDomainNoDots               = "session: domain config %s: option 'domain' is not a valid cookie domain: must have at least a single period or be an ip address"
-	errFmtSessionDomainInvalidDomainPublic               = "session: domain config %s: option 'domain' is not a valid cookie domain: the domain is part of the special public suffix list"
+	errFmtSessionDomainFederationUpstreamRequired        = "session: domain config %s: option 'federation.upstream_authelia_url' is required"
+	errFmtSessionDomainFederationURLNotAbsolute          = "session: domain config %s: option 'federation.upstream_authelia_url' is not absolute " +
+		"with a value of '%s'"
+	errFmtSessionDomainFederationURLInsecure = "session: domain config %s: option 'federation.upstream_authelia_url' does not " +
+		"have a secure scheme with a value of '%s'"
+	errFmtSessionDomainFederationUpstreamSelf = "session: domain config %s: option 'federation.upstream_authelia_url' with " +
+		"value '%s' references this session cookie configuration's own 'authelia_url' which is not permitted"
+	errFmtSessionDomainFederationUpstreamMissing = "session: domain config %s: option 'federation.upstream_authelia_url' " +
+		"with value '%s' must exactly match the 'authelia_url' of another configured session cookie"
+	errFmtSessionDomainFederationUpstreamChain = "session: domain config %s: option 'federation.upstream_authelia_url' " +
+		"with value '%s' references a session cookie which also has federation enabled which would create a federation chain"
+	errFmtSessionDomainFederationCodeTTL = "session: domain config %s: option 'federation.code_ttl' must be between 5s and " +
+		"2m but it's configured as '%s'"
+	errFmtSessionDomainFederationCallbackPath = "session: domain config %s: option 'federation.callback_path' must be an " +
+		"absolute path starting with '/' without a query or fragment but it's configured as '%s'"
+	errFmtSessionDomainFederationRedirectInvalid = "session: domain config %s: option 'federation.allowed_redirect_domains' " +
+		"item '%s' is not a valid hostname"
+	errFmtSessionDomainFederationRedirectScope = "session: domain config %s: option 'federation.allowed_redirect_domains' " +
+		"item '%s' is not within the cookie domain scope of domain '%s'"
+	errFmtSessionDomainInvalidDomainPublic = "session: domain config %s: option 'domain' is not a valid cookie domain: the domain is part of the special public suffix list"
 )
 
 // Regulation Error Consts.

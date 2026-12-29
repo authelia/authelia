@@ -420,6 +420,99 @@ The period of time before a session which does not belong to a user expires and 
 backend. Anonymous sessions are only persisted when they hold state which must survive between requests, such as an
 in-progress passkey login or password reset, and are otherwise never written to the [storage](#storage) backend.
 
+#### federation
+
+{{< confkey type="structure" required="no" >}}
+
+Opt-in cross-domain session federation for this session cookie domain. It is disabled by default. When enabled, the
+login screen displays a button that redirects the browser to another configured Authelia URL to authenticate. When
+[auto_redirect](#auto_redirect) is enabled, unauthenticated browsers visiting the portal root are redirected
+automatically instead. After the upstream Authelia instance verifies the user's session it redirects back with a
+short-lived, single-use code. The callback consumes the code atomically and creates a separate local session for this
+cookie domain; it never copies or reuses the upstream session token, and the upstream session is not changed.
+
+This feature is supported with a single Authelia instance. The single-use code store is in-process, so codes are
+not shared between multiple Authelia instances.
+
+The flow requires HTTPS on both the upstream and federated domains. The callback verifies a signed, host-only,
+`HttpOnly`, `Secure`, `SameSite=Lax` state cookie and rejects untrusted post-authentication redirect targets. The
+federation code is included in a redirect URL for a single use and is never accompanied by a raw session token.
+
+Example configuration where `example2.com` delegates authentication to the primary `example.com` domain:
+
+```yaml {title="configuration.yml"}
+session:
+  secret: 'insecure_session_secret'
+  cookies:
+    - domain: 'example.com'
+      authelia_url: 'https://auth.example.com'
+    - domain: 'example2.com'
+      authelia_url: 'https://auth.example2.com'
+      default_redirection_url: 'https://www.example2.com'
+      federation:
+        enabled: true
+        auto_redirect: false
+        upstream_authelia_url: 'https://auth.example.com'
+        callback_path: '/api/authz/federation/callback'
+        code_ttl: '30s'
+        allowed_redirect_domains:
+          - 'app.example2.com'
+```
+
+##### enabled
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+Enables cross-domain session federation for this session cookie domain. When disabled or absent, this domain does
+not initiate or accept federation and none of the other federation options are validated or used.
+
+##### auto_redirect
+
+{{< confkey type="boolean" default="false" required="no" >}}
+
+When `false` (the default), the login screen displays a button that starts the redirect to
+[upstream_authelia_url](#upstream_authelia_url) via `/api/authz/federation/start`. When `true`, unauthenticated
+browsers visiting the portal root on this domain are redirected automatically to the upstream Authelia URL.
+
+##### upstream_authelia_url
+
+{{< confkey type="string" required="situational" >}}
+
+The [authelia_url](#authelia_url) of another configured session cookie domain which authenticates users for this
+federated domain. This option is required when [enabled](#enabled) is true. It must:
+
+1. Use the `https://` scheme and be an absolute URL.
+2. Exactly match the `authelia_url` of another configured session cookie.
+3. Not reference this same session cookie configuration, and not reference a session cookie which itself has
+   federation enabled. Federation chains are not permitted.
+
+##### callback_path
+
+{{< confkey type="string" default="/api/authz/federation/callback" required="no" >}}
+
+The absolute path on this domain's [authelia_url](#authelia_url) which receives the federation callback. It must
+start with `/` and must not contain a query string or fragment. The default is
+`/api/authz/federation/callback`. Authelia registers the callback route automatically for the default path and for
+each path configured by an enabled federation domain.
+
+##### code_ttl
+
+{{< confkey type="string,integer" syntax="duration" default="30 seconds" required="no" >}}
+
+The lifetime of a single-use federation code. It must be between 5 seconds and 120 seconds. Codes are stored as
+irreversible hashes and can only be consumed once; expired, replayed, and unknown codes are rejected. The default is
+`30s`.
+
+##### allowed_redirect_domains
+
+{{< confkey type="list(string)" required="no" >}}
+
+An optional list which further restricts post-authentication redirection targets to the listed domains. Each entry
+must be a valid hostname within the [domain](#domain) scope of this session cookie configuration, and each
+redirection target must still use `https://` and be within this cookie domain's scope. When the list is empty, any
+hostname within the cookie domain's scope is accepted. When it's configured, the target's hostname must match one of
+the listed domains or be a subdomain of one of them.
+
 ## Security
 
 Configuration of this section has an impact on security. You should read notes in

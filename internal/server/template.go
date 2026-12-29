@@ -83,20 +83,30 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 		}
 
 		var (
-			rememberMe     string
-			csrfCookieName string
-			baseURL        string
-			domain         string
-			provider       session.Strategy
-			origin         *url.URL
+			rememberMe             string
+			csrfCookieName         string
+			federationLogin        string
+			federationUpstreamHost string
+			baseURL                string
+			domain                 string
+			provider               session.Strategy
+			origin                 *url.URL
 		)
 
 		baseURL = ctx.TemplateRootURL().String()
 
 		if provider, err = ctx.GetSessionProvider(); err == nil {
-			domain = provider.GetConfig().Domain
-			rememberMe = strconv.FormatBool(!provider.GetConfig().DisableRememberMe)
-			csrfCookieName = session.CSRFCookieName(provider.GetConfig().Name)
+			cfg := provider.GetConfig()
+			domain = cfg.Domain
+			rememberMe = strconv.FormatBool(!cfg.DisableRememberMe)
+			csrfCookieName = session.CSRFCookieName(cfg.Name)
+
+			if cfg.Federation != nil && cfg.Federation.Enabled && cfg.Federation.UpstreamAutheliaURL != nil {
+				federationLogin = strTrue
+				federationUpstreamHost = cfg.Federation.UpstreamAutheliaURL.Host
+			} else {
+				federationLogin = strFalse
+			}
 		}
 
 		origin, err = ctx.GetOrigin()
@@ -105,7 +115,10 @@ func ServeTemplatedFile(t templates.Template, opts *TemplatedFileOptions) middle
 
 		data := &bytes.Buffer{}
 
-		if err = t.Execute(data, opts.CommonData(ctx.BasePath(), baseURL, domain, nonce, lang, logoOverride, rememberMe, passkeyLogin, csrfCookieName)); err != nil {
+		if err = t.Execute(data, opts.CommonData(
+			ctx.BasePath(), baseURL, domain, nonce, lang, logoOverride, rememberMe, passkeyLogin, csrfCookieName,
+			federationLogin, federationUpstreamHost,
+		)); err != nil {
 			ctx.Error(errMessageServerGeneric, fasthttp.StatusServiceUnavailable)
 			ctx.Logger.WithError(err).Errorf("Error occurred rendering template")
 
@@ -251,6 +264,8 @@ func NewTemplatedFileOptions(config *schema.Configuration) (opts *TemplatedFileO
 		DuoSelfEnrollment:            strFalse,
 		PasskeyLogin:                 strconv.FormatBool(config.WebAuthn.EnablePasskeyLogin),
 		ExternalIdentityLogin:        strconv.FormatBool(config.AuthenticationBackend.ExternalIdentity != nil && len(config.AuthenticationBackend.ExternalIdentity.Providers) != 0),
+		FederationLogin:              strFalse,
+		FederationUpstreamHost:       "",
 		RememberMe:                   strconv.FormatBool(!config.Session.DisableRememberMe),
 		ResetPassword:                strconv.FormatBool(!config.AuthenticationBackend.PasswordReset.Disable),
 		ResetPasswordCustomURL:       config.AuthenticationBackend.PasswordReset.CustomURL.String(),
@@ -304,6 +319,8 @@ type TemplatedFileOptions struct {
 	DuoSelfEnrollment      string
 	PasskeyLogin           string
 	ExternalIdentityLogin  string
+	FederationLogin        string
+	FederationUpstreamHost string
 	RememberMe             string
 	ResetPassword          string
 	ResetPasswordCustomURL string
@@ -332,10 +349,13 @@ type TemplatedFileOptions struct {
 	EndpointsAuthz map[string]schema.ServerEndpointsAuthz
 }
 
-// CommonData returns a TemplatedFileCommonData with the dynamic options. The rememberMe, passkeyLogin, and
-// csrfCookieName values override the static options when they're not empty, i.e. when the request resolved to a
-// session cookie domain.
-func (options *TemplatedFileOptions) CommonData(base, baseURL, domain, nonce, language, logoOverride, rememberMe, passkeyLogin, csrfCookieName string) TemplatedFileCommonData {
+// CommonData returns a TemplatedFileCommonData with the dynamic options. The rememberMe, passkeyLogin,
+// csrfCookieName, federationLogin, and federationUpstreamHost values override the static options when they're not
+// empty, i.e. when the request resolved to a session cookie domain.
+func (options *TemplatedFileOptions) CommonData(
+	base, baseURL, domain, nonce, language, logoOverride, rememberMe, passkeyLogin, csrfCookieName, federationLogin,
+	federationUpstreamHost string,
+) TemplatedFileCommonData {
 	data := TemplatedFileCommonData{
 		Base:                   base,
 		BaseURL:                baseURL,
@@ -347,6 +367,8 @@ func (options *TemplatedFileOptions) CommonData(base, baseURL, domain, nonce, la
 		DuoSelfEnrollment:      options.DuoSelfEnrollment,
 		PasskeyLogin:           options.PasskeyLogin,
 		ExternalIdentityLogin:  options.ExternalIdentityLogin,
+		FederationLogin:        options.FederationLogin,
+		FederationUpstreamHost: options.FederationUpstreamHost,
 		RememberMe:             options.RememberMe,
 		ResetPassword:          options.ResetPassword,
 		ResetPasswordCustomURL: options.ResetPasswordCustomURL,
@@ -369,6 +391,14 @@ func (options *TemplatedFileOptions) CommonData(base, baseURL, domain, nonce, la
 
 	if csrfCookieName != "" {
 		data.CSRFCookieName = csrfCookieName
+	}
+
+	if federationLogin != "" {
+		data.FederationLogin = federationLogin
+	}
+
+	if federationUpstreamHost != "" {
+		data.FederationUpstreamHost = federationUpstreamHost
 	}
 
 	return data
@@ -422,6 +452,8 @@ type TemplatedFileCommonData struct {
 	DuoSelfEnrollment      string
 	PasskeyLogin           string
 	ExternalIdentityLogin  string
+	FederationLogin        string
+	FederationUpstreamHost string
 	RememberMe             string
 	ResetPassword          string
 	ResetPasswordCustomURL string

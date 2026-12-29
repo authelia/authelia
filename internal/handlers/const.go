@@ -61,6 +61,7 @@ var (
 const (
 	queryArgRD                    = "rd"
 	queryArgRM                    = "rm"
+	queryArgDomain                = "domain"
 	queryArgAuth                  = "auth"
 	queryArgConsentID             = "consent_id"
 	queryArgFlow                  = "flow"
