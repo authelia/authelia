@@ -1,0 +1,1 @@
+{{ replaceRE `(?m)^[ \t]+` "" (strings.TrimSpace .Inner) }}

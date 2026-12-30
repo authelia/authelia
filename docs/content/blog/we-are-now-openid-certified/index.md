@@ -146,5 +146,5 @@ or in one of our many [Chat Methods](../../information/contact.md#chat).
 
 You can show your support for the Authelia project by giving us a star on [GitHub](https://www.github.com/authelia/authelia).
 
-[OpenID Certified™]: https://openid.net/certification/
+[OpenID Certified™]: https://openid.net/certification/certified-openid-providers-profiles/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/

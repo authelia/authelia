@@ -5,52 +5,6 @@
     {{- partial "main/email" (dict "emailAddress" $.Destination) -}}
   {{- end -}}
 {{- else -}}
-  {{- $link := .Destination -}}
-  {{- $absolute := (or (strings.HasPrefix $link "http://") (strings.HasPrefix $link "https://")) -}}
-  {{- if not $absolute -}}
-    {{- $url := urls.Parse .Destination -}}
-    {{- if $url.Path -}}
-      {{- $fragment := "" -}}
-      {{- with $url.Fragment -}}
-        {{ $fragment = printf "#%s" . -}}
-      {{- end -}}
-      {{- with .Page.GetPage $url.Path -}}
-        {{- $link = printf "%s%s" .RelPermalink $fragment -}}
-        {{- /*
-        A page which is not versioned may link to a section which is not released, i.e. it's only in vnext. Only these links
-        are checked, as pages which are versioned link to each other and checking those could wait on each other forever.
-        */ -}}
-        {{- if and $url.Fragment (partial "authelia/is-versioned.html" .) (not (partial "authelia/is-versioned.html" $.Page)) -}}
-          {{- if not (.Fragments.Identifiers.Contains $url.Fragment) -}}
-            {{- $target := .Path -}}
-            {{- range where hugo.Sites "Version.Name" "vnext" -}}
-              {{- with .GetPage $target -}}
-                {{- if .Fragments.Identifiers.Contains $url.Fragment -}}
-                  {{- $link = printf "%s%s" .RelPermalink $fragment -}}
-                {{- end -}}
-              {{- end -}}
-            {{- end -}}
-          {{- end -}}
-        {{- end -}}
-      {{- else -}}
-        {{- /* The page is not in this documentation version, i.e. it is in a section which is not versioned. */ -}}
-        {{- with .Page.File -}}
-          {{- $target := $url.Path -}}
-          {{- if not (strings.HasPrefix $target "/") -}}
-            {{- $target = path.Join "/" (path.Dir .Path) $target -}}
-          {{- end -}}
-          {{- $found := false -}}
-          {{- range hugo.Sites -}}
-            {{- if not $found -}}
-              {{- with .GetPage $target -}}
-                {{- $link = printf "%s%s" .RelPermalink $fragment -}}
-                {{- $found = true -}}
-              {{- end -}}
-            {{- end -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
+  {{- $link := partial "authelia/resolve-link.html" (dict "Destination" .Destination "Page" .Page) -}}
 <a href="{{ $link | safeURL }}"{{ with .Title}} title="{{ . }}"{{ end }}>{{ .Text | safeHTML }}</a>
 {{- end -}}

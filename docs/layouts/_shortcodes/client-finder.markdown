@@ -1,0 +1,1 @@
+See the [client guides]({{ (site.GetPage "/integration/openid-connect/clients").Permalink }}).

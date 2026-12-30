@@ -1,0 +1,1 @@
+- [{{ .Get "title" }}]({{ .Get "href" }}){{ with .Get "description" }}: {{ . }}{{ end -}}

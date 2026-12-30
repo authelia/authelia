@@ -858,5 +858,5 @@ Specifications marked as coming soon are planned or being considered for the nex
 [RFC9864]: https://datatracker.ietf.org/doc/html/rfc9864
 [Certified OpenID Providers & Profiles]: https://openid.net/certification/certified-openid-providers-profiles/
 [Certified OpenID Providers for Logout Profiles]: https://openid.net/certification/certified-openid-providers-for-logout-profiles/
-[OpenID Certified™]: https://openid.net/certification/
+[OpenID Certified™]: https://openid.net/certification/certified-openid-providers-profiles/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/

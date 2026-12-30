@@ -1,0 +1,17 @@
+{{- /* Converts the simple HTML of our own shortcodes to Markdown. Arg: the HTML. */ -}}
+{{- $s := string . -}}
+{{- $s = replaceRE `(?s)<svg.*?</svg>\s*` "" $s -}}
+{{- $s = replaceRE `(?s)<div class="callout-title">\s*<p>(.*?)</p>\s*</div>` "<p><b>$1</b></p>" $s -}}
+{{- $s = replaceRE `(?s)<a [^>]*?href="([^"]*)"[^>]*>(.*?)</a>` "[$2]($1)" $s -}}
+{{- $s = replaceRE `</?(?:b|strong)>` "**" $s -}}
+{{- $s = replaceRE `</?(?:i|em)>` "*" $s -}}
+{{- $s = replaceRE `</?code>` "`" $s -}}
+{{- $s = replaceRE `(?m)^[ \t]*</?div[^>]*>[ \t]*\n?` "" $s -}}
+{{- $s = replaceRE `(?s)</?details[^>]*>|<summary>.*?</summary>` "" $s -}}
+{{- range findRE `(?s)<p>.*?</p>` $s | uniq -}}
+  {{- $text := . | strings.TrimPrefix "<p>" | strings.TrimSuffix "</p>" | strings.TrimSpace -}}
+  {{- $s = replace $s . (printf "\n%s\n" (replaceRE `\s*\n\s*` "\n" $text)) -}}
+{{- end -}}
+{{- $s = replaceRE `(?m)^[ \t]+$` "" $s -}}
+{{- $s = replaceRE `\n{3,}` "\n\n" $s -}}
+{{- return (htmlUnescape $s | strings.TrimSpace) -}}

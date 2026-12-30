@@ -1,0 +1,7 @@
+{{- /* Returns a Markdown image. Args: params (of the shortcode), page. */ -}}
+{{- $src := .params.src -}}
+{{- $url := absURL $src -}}
+{{- with .page.Resources.Get $src }}{{ $url = .Permalink }}{{ end -}}
+{{- $image := printf "![%s](%s)" (.params.alt | default .params.caption | default "") $url -}}
+{{- with .params.caption }}{{ $image = printf "%s\n\n*%s*" $image (partial "authelia/html-to-markdown.html" .) }}{{ end -}}
+{{- return $image -}}

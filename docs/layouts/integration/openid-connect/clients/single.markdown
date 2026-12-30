@@ -1,9 +1,4 @@
-{{- /* Markdown version of a client guide. Tested versions come from the front matter, and markup which only matters to the HTML version is replaced or removed. */ -}}
-{{- $content := .RawContent -}}
-{{- if findRE `(?m)^<div class="au-` $content 1 -}}
-  {{- $content = replaceRE `(?m)^(?:<div class="au-[^"]*">|</div>)\n+` "" $content -}}
-{{- end -}}
-{{- $content = replaceRE `(?m)^\{\{< steps-nav(?: [^\n]*)? >\}\}\n+` "" $content -}}
+{{- /* Markdown version of a client guide. Tested versions come from the front matter. */ -}}
 # {{ .Title }}
 {{ with .Params.summary }}
 {{ . }}
@@ -24,4 +19,4 @@
 {{- end }}
 {{ end }}
 {{- end }}
-{{ $content -}}
+{{ partial "authelia/markdown-content.html" . }}

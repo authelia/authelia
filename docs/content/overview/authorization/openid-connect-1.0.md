@@ -43,5 +43,5 @@ Authelia is [OpenID Certified™] to conform to the [OpenID Connect™ protocol]
 For more information please see the
 [OpenID Connect 1.0 Integration Documentation](../../integration/openid-connect/introduction.md#openid-certified).
 
-[OpenID Certified™]: https://openid.net/certification/
+[OpenID Certified™]: https://openid.net/certification/certified-openid-providers-profiles/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/

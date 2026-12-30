@@ -1863,7 +1863,7 @@ To integrate Authelia's [OpenID Connect 1.0] implementation with a relying party
 [RFC10027 Section 6.1.14]: https://datatracker.ietf.org/doc/html/rfc10027#section-6.1.14
 [draft-ietf-oauth-rfc8725bis Section 3.10]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-rfc8725bis#section-3.10
 [JWT-Secured Authorization Request]: https://datatracker.ietf.org/doc/html/rfc9101
-[OpenID Certified™]: https://openid.net/certification/
+[OpenID Certified™]: https://openid.net/certification/certified-openid-providers-profiles/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/
 [OpenID Connect Key Binding 1.0]: https://openid.net/specs/openid-connect-key-binding-1_0.html
 [ID-JAG]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant
