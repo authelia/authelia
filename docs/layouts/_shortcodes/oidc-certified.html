@@ -1,4 +1,3 @@
-{{- /* OpenID Certified™ banner and stat cards for the OpenID Connect 1.0 introduction. */ -}}
 {{- $guides := len (site.GetPage "/integration/openid-connect/clients").RegularPages -}}
 {{- $profiles := (partialCached "authelia/data" site site.Version.Name).openid.conformance.certified -}}
 <div class="au-certified au-certified-docs">

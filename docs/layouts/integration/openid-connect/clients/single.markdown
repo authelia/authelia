@@ -1,4 +1,3 @@
-{{- /* Markdown version of a client guide. Tested versions come from the front matter. */ -}}
 # {{ .Title }}
 {{ with .Params.summary }}
 {{ . }}

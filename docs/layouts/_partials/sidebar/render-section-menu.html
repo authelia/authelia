@@ -93,7 +93,6 @@ skipped. To override this behavior, set $skipHome to false below.
       <summary>{{ $linkContent }}</summary>
       <ul class="list-unstyled list-nested">
         {{- if eq $node.Page.Layout "clients" }}
-        {{- /* Client directory: popular guides, the current guide if it is not one of them, then a link to the directory. */}}
         {{- range .ByTitle }}
           {{- if or .Params.client.popular ($currentPage.Eq .) }}
           {{- template "walk" (dict "node" . "currentPage" $currentPage) }}

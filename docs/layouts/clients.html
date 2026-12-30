@@ -1,5 +1,4 @@
 {{ define "main" }}
-	{{- /* OpenID Connect 1.0 client directory: every client guide as a card, with a live text filter and category chips (assets/js/clients-filter.js). All cards render without JS. */ -}}
 	{{- $guides := .RegularPages.ByTitle -}}
 	{{- $categories := (partialCached "authelia/data" site site.Version.Name).clients.categories -}}
 	<div class="row flex-xl-nowrap">

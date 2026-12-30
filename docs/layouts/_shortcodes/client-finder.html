@@ -1,4 +1,3 @@
-{{- /* Search box that opens the client directory filtered by the typed text, plus links to the popular client guides. */ -}}
 {{- $clients := site.GetPage "/integration/openid-connect/clients" -}}
 <form class="au-finder" action="{{ $clients.RelPermalink }}" method="get" role="search">
   <label class="visually-hidden" for="au-finder-q">Find a client guide</label>

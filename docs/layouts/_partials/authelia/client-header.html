@@ -1,4 +1,3 @@
-{{- /* Client guide header: logo or lettered tile on the category color, the title, and protocol, flow and tested version chips (grouped versions get a row per group). */ -}}
 {{- $client := .Params.client -}}
 {{- $color := "#3F51B4" -}}
 {{- range (partialCached "authelia/data" site site.Version.Name).clients.categories -}}

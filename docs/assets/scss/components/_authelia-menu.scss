@@ -4,8 +4,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-// The menus of the version selector and the footer.
-//
 // Doks flattens and recolors every dropdown menu on a small viewport and in the dark color mode. Those rules are specific
 // enough to need the :not(), the repeated class, and the !important.
 .au-menu-anchor.au-menu-anchor:not(#ai-dropdown) > .dropdown-menu.au-menu {

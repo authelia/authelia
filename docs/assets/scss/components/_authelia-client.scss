@@ -92,7 +92,7 @@
   }
 }
 
-/* Notes which are collapsed on phones, and always shown in full on anything wider if the browser supports it. */
+// Shows the content although the details element is closed, so it is only collapsed on phones.
 @include media-breakpoint-up(md) {
   @supports selector(::details-content) {
     details.au-phone-details {

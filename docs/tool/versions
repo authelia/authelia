@@ -77,7 +77,6 @@ fi
 
 HEAD_SHA="$(git rev-parse HEAD)"
 
-# The commits since the tag, oldest first, which are before the first feature.
 CUTOFF=""
 COMMITS=()
 

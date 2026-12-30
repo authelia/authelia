@@ -1,6 +1,6 @@
 ---
 # The OpenID Connect 1.0 conformance profiles shown in the OpenID Certified™ banner and the
-# certification coming card below it.
+# conformance testing card below it.
 #
 # certified: Profiles the OpenID Foundation has certified Authelia for.
 # tested:    Profiles with a conformance plan in the OIDCConformance or OIDCConformanceFAPI integration suites which

@@ -2,8 +2,6 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-# Versioning
-#
 # This is only used when it's passed to Hugo, i.e. hugo --config config/versions.toml, and is merged with the
 # configuration in config/_default.
 #

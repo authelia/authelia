@@ -1,4 +1,3 @@
-{{- /* Profiles tested in CI which are yet to be certified, from data/openid/conformance.yaml. */ -}}
 {{- with (partialCached "authelia/data" site site.Version.Name).openid.conformance.tested -}}
 <div class="au-upcoming">
   <p class="au-upcoming-title">Conformance Testing in Progress</p>
