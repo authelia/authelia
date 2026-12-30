@@ -18,7 +18,7 @@ import { PasswordVisibilityToggle } from "@components/UI/PasswordVisibilityToggl
 import { Separator } from "@components/UI/Separator";
 import { Spinner } from "@components/UI/Spinner";
 import { ResetPasswordStep1Route } from "@constants/Routes";
-import { RedirectionURL, RequestMethod } from "@constants/SearchParams";
+import { FlowNameOpenIDConnect, RedirectionURL, RequestMethod } from "@constants/SearchParams";
 import { useNotifications } from "@contexts/NotificationsContext";
 import { useFlow } from "@hooks/Flow";
 import { useUserCode } from "@hooks/OpenIDConnect";
@@ -106,6 +106,15 @@ const FirstFactorForm = function (props: Props) {
         const timeout = setTimeout(() => focusUsername(), 10);
         return () => clearTimeout(timeout);
     }, [focusUsername]);
+
+    useEffect(() => {
+        if (!federationLoading) {
+            return;
+        }
+
+        const timeout = window.setTimeout(() => setFederationLoading(false), 30000);
+        return () => window.clearTimeout(timeout);
+    }, [federationLoading]);
 
     useEffect(() => {
         const handleMessage = (authenticated: boolean) => {
@@ -421,7 +430,7 @@ const FirstFactorForm = function (props: Props) {
                             }}
                         />
                     ) : null}
-                    {props.federationLogin && !props.externalIdentityLink ? (
+                    {props.federationLogin && !props.externalIdentityLink && flow !== FlowNameOpenIDConnect ? (
                         <div className="w-full space-y-5">
                             <div className="relative flex items-center py-2">
                                 <Separator className="flex-1" />

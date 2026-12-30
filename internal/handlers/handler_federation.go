@@ -180,6 +180,7 @@ func FederationAuthorizeGET(ctx *middlewares.AutheliaCtx) {
 		Subject:                              userSession.Username,
 		AuthLevel:                            level,
 		FirstFactorAuthnTimestamp:            userSession.FirstFactorAuthnTimestamp,
+		FirstFactorAuthnUnverified:           userSession.FirstFactorAuthnUnverified,
 		SecondFactorAuthnTimestamp:           userSession.SecondFactorAuthnTimestamp,
 		SecondFactorPossessionAuthnTimestamp: userSession.SecondFactorPossessionAuthnTimestamp,
 		AuthenticationMethodRefs:             userSession.AuthenticationMethodRefs,
@@ -300,6 +301,7 @@ func FederationCallbackGET(ctx *middlewares.AutheliaCtx) {
 	userSession.KeepMeLoggedIn = entry.KeepMeLoggedIn && !config.DisableRememberMe
 	userSession.LastActivity = now.Unix()
 	userSession.FirstFactorAuthnTimestamp = entry.FirstFactorAuthnTimestamp
+	userSession.FirstFactorAuthnUnverified = entry.FirstFactorAuthnUnverified
 	userSession.SecondFactorAuthnTimestamp = entry.SecondFactorAuthnTimestamp
 	userSession.SecondFactorPossessionAuthnTimestamp = entry.SecondFactorPossessionAuthnTimestamp
 	userSession.AuthenticationMethodRefs = entry.AuthenticationMethodRefs
@@ -313,6 +315,18 @@ func FederationCallbackGET(ctx *middlewares.AutheliaCtx) {
 
 	if ctx.Configuration.AuthenticationBackend.RefreshInterval.Update() {
 		userSession.RefreshTTL = now.Add(ctx.Configuration.AuthenticationBackend.RefreshInterval.Value())
+	}
+
+	if err = provider.Destroy(ctx); err != nil {
+		ctx.GetLogger().WithError(err).Trace("Failed to destroy session before federation authentication")
+	}
+
+	if err = provider.Regenerate(ctx); err != nil {
+		ctx.GetLogger().WithError(err).Error("Failed to regenerate session before federation authentication")
+
+		fail(fasthttp.StatusInternalServerError)
+
+		return
 	}
 
 	if err = provider.Save(ctx, &userSession); err != nil {

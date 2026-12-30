@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 
@@ -84,6 +85,58 @@ func validateSession(config *schema.Configuration, validator *schema.StructValid
 	}
 
 	validateSessionCookieDomains(&config.Session, validator)
+	validateSessionFederationCallbackRoutes(config, validator)
+}
+
+func validateSessionFederationCallbackRoutes(config *schema.Configuration, validator *schema.StructValidator) {
+	reserved := map[string]struct{}{
+		"/manifest.json":         {},
+		"/robots.txt":            {},
+		"/favicon.ico":           {},
+		"/static/media/logo.png": {},
+		"/static/{filepath:*}":   {},
+		"/locales":               {},
+		"/locales/{language:[a-z]{1,3}}-{variant:[a-zA-Z0-9-]+}/{namespace:[a-z]+}.json": {},
+		"/locales/{language:[a-z]{1,3}}/{namespace:[a-z]+}.json":                         {},
+		"/api":                                 {},
+		"/api/index.html":                      {},
+		"/api/openapi.yml":                     {},
+		"/api/favicon-16x16.png":               {},
+		"/api/favicon-32x32.png":               {},
+		"/api/index.css":                       {},
+		"/api/oauth2-redirect.html":            {},
+		"/api/swagger-ui-bundle.js":            {},
+		"/api/swagger-ui-standalone-preset.js": {},
+		"/api/swagger-ui.css":                  {},
+		"/api/health":                          {},
+		"/api/authz/federation/start":          {},
+		"/api/authz/federation/authorize":      {},
+		"/api/state":                           {},
+		"/api/configuration":                   {},
+		"/api/configuration/password-policy":   {},
+	}
+
+	if config.Server.Endpoints.Health.Verbose {
+		reserved["/api/health/verbose"] = struct{}{}
+	}
+
+	for name := range config.Server.Endpoints.Authz {
+		reserved[path.Join("/api/authz", name)] = struct{}{}
+		if name == "legacy" {
+			reserved["/api/verify"] = struct{}{}
+			reserved["/api/verify/{extauthz:*}"] = struct{}{}
+		}
+	}
+
+	for i, cookie := range config.Session.Cookies {
+		if cookie.Federation == nil || !cookie.Federation.Enabled {
+			continue
+		}
+
+		if _, ok := reserved[cookie.Federation.CallbackPath]; ok {
+			validator.Push(fmt.Errorf(errFmtSessionDomainFederationCallbackRoute, sessionDomainDescriptor(i, cookie), cookie.Federation.CallbackPath))
+		}
+	}
 }
 
 func validateSessionStorage(config *schema.Configuration, validator *schema.StructValidator) {
@@ -144,10 +197,12 @@ func validateSessionCookieDomains(config *schema.Session, validator *schema.Stru
 		validateSessionAnchorRemoteIP(i, config, validator)
 
 		validateSessionClearSiteData(i, config, validator)
-
-		validateSessionCookieFederation(i, config, validator)
-
 		domains = append(domains, d.Domain)
+	}
+
+	// Validate federation after all cookie URLs are normalized so upstream matching is independent of cookie order.
+	for i := range config.Cookies {
+		validateSessionCookieFederation(i, config, validator)
 	}
 }
 
@@ -216,7 +271,10 @@ func validateSessionCookieFederationUpstream(i int, config *schema.Session, vali
 		return
 	}
 
-	if d.AutheliaURL != nil && utils.EqualURLs(upstream, d.AutheliaURL) {
+	upstreamNormalized := *upstream
+	normalizeSessionAutheliaURL(&upstreamNormalized)
+
+	if d.AutheliaURL != nil && utils.EqualURLs(&upstreamNormalized, d.AutheliaURL) {
 		validator.Push(fmt.Errorf(errFmtSessionDomainFederationUpstreamSelf, sessionDomainDescriptor(i, d), upstream))
 
 		return
@@ -229,7 +287,7 @@ func validateSessionCookieFederationUpstream(i int, config *schema.Session, vali
 			continue
 		}
 
-		if utils.EqualURLs(upstream, config.Cookies[j].AutheliaURL) {
+		if utils.EqualURLs(&upstreamNormalized, config.Cookies[j].AutheliaURL) {
 			target = &config.Cookies[j]
 
 			break
@@ -258,7 +316,13 @@ func validSessionFederationCallbackPath(value string) bool {
 
 	u, err := url.ParseRequestURI(value)
 
-	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == value
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == value && path.Clean(value) == value
+}
+
+func normalizeSessionAutheliaURL(value *url.URL) {
+	if value.IsAbs() && value.Path != "" && value.Path != "/" && !strings.HasSuffix(value.Path, "/") {
+		value.Path += "/"
+	}
 }
 
 func validateSessionDomainName(i int, config *schema.Session, validator *schema.StructValidator) {
@@ -344,16 +408,7 @@ func validateSessionCookiesURLs(i int, config *schema.Session, validator *schema
 			validator.Push(fmt.Errorf(errFmtSessionDomainOptionRequired, sessionDomainDescriptor(i, d), attrSessionAutheliaURL))
 		}
 	} else {
-		switch d.AutheliaURL.Path {
-		case "", "/":
-			break
-		default:
-			if strings.HasSuffix(d.AutheliaURL.Path, "/") || !d.AutheliaURL.IsAbs() {
-				break
-			}
-
-			d.AutheliaURL.Path += "/"
-		}
+		normalizeSessionAutheliaURL(d.AutheliaURL)
 
 		if !d.AutheliaURL.IsAbs() {
 			validator.Push(fmt.Errorf(errFmtSessionDomainURLNotAbsolute, sessionDomainDescriptor(i, d), attrSessionAutheliaURL, d.AutheliaURL))

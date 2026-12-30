@@ -64,4 +64,6 @@ document.body.dataset.privacypolicyurl = "";
 document.body.dataset.privacypolicyaccept = "false";
 document.body.dataset.passkeylogin = "true";
 document.body.dataset.externalidentitylogin = "false";
+document.body.dataset.federationlogin = "false";
+document.body.dataset.federationupstreamhost = "";
 document.body.dataset.theme = "light";

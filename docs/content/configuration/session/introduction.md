@@ -584,6 +584,8 @@ must be a valid hostname within the [domain](#domain) scope of this session cook
 redirection target must still use `https://` and be within this cookie domain's scope. When the list is empty, any
 hostname within the cookie domain's scope is accepted. When it's configured, the target's hostname must match one of
 the listed domains or be a subdomain of one of them.
+This restriction applies to explicit redirect targets; the configured `default_redirection_url` does not need to match
+the allowlist.
 
 ## Security
 

@@ -892,6 +892,8 @@ const (
 		"2m but it's configured as '%s'"
 	errFmtSessionDomainFederationCallbackPath = "session: domain config %s: option 'federation.callback_path' must be an " +
 		"absolute path starting with '/' without a query or fragment but it's configured as '%s'"
+	errFmtSessionDomainFederationCallbackRoute = "session: domain config %s: option 'federation.callback_path' '%s' " +
+		"conflicts with an existing GET route"
 	errFmtSessionDomainFederationRedirectInvalid = "session: domain config %s: option 'federation.allowed_redirect_domains' " +
 		"item '%s' is not a valid hostname"
 	errFmtSessionDomainFederationRedirectScope = "session: domain config %s: option 'federation.allowed_redirect_domains' " +

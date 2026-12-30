@@ -35,6 +35,7 @@ type Code struct {
 	Groups                               []string
 	AuthLevel                            authentication.Level
 	FirstFactorAuthnTimestamp            int64
+	FirstFactorAuthnUnverified           bool
 	SecondFactorAuthnTimestamp           int64
 	SecondFactorPossessionAuthnTimestamp int64
 	AuthenticationMethodRefs             authorization.AuthenticationMethodsReferences
@@ -86,12 +87,19 @@ func (s *MemoryStore) Save(_ context.Context, code string, entry Code) error {
 
 	key := HashCode(code)
 	value := cloneCode(entry)
+	now := time.Now()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.codes == nil {
 		s.codes = map[string]Code{}
+	}
+
+	for storedKey, storedEntry := range s.codes {
+		if !storedEntry.ExpiresAt.After(now) {
+			delete(s.codes, storedKey)
+		}
 	}
 
 	s.codes[key] = value
