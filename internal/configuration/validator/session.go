@@ -204,7 +204,7 @@ func validateSessionCookieFederationUpstream(i int, config *schema.Session, vali
 		return
 	}
 
-	if !utils.IsURISecure(upstream) {
+	if !strings.EqualFold(upstream.Scheme, schemeHTTPS) {
 		validator.Push(fmt.Errorf(errFmtSessionDomainFederationURLInsecure, sessionDomainDescriptor(i, d), upstream))
 
 		return

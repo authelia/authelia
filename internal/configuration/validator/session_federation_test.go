@@ -104,6 +104,13 @@ func TestShouldValidateSessionCookieFederationUpstream(t *testing.T) {
 			expected: "session: domain config #2 (domain 'example2.com'): option 'federation.upstream_authelia_url' does not have a secure scheme with a value of 'http://auth.example.com'",
 		},
 		{
+			name: "ShouldRejectWSSUpstreamURL",
+			have: func(config *schema.Configuration) {
+				config.Session.Cookies[1].Federation.UpstreamAutheliaURL = MustParseURL("wss://auth.example.com")
+			},
+			expected: "session: domain config #2 (domain 'example2.com'): option 'federation.upstream_authelia_url' does not have a secure scheme with a value of 'wss://auth.example.com'",
+		},
+		{
 			name: "ShouldRejectSelfReference",
 			have: func(config *schema.Configuration) {
 				config.Session.Cookies[1].Federation.UpstreamAutheliaURL = MustParseURL("https://auth.example2.com")
