@@ -1,7 +1,10 @@
 {{ define "main" }}
 {{- $grouped := gt (len .Sections) 0 -}}
 <div class="au-page">
-  <h1>{{ .Title }}</h1>
+  <div class="au-page-title-row">
+    <h1>{{ .Title }}</h1>
+    {{ partial "authelia/version-selector" (dict "page" . "id" "au-version-page") -}}
+  </div>
   {{ with .Description }}<p class="au-lead">{{ . }}</p>{{ end }}
   {{ .Content }}
   {{- if $grouped }}

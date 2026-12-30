@@ -3,16 +3,20 @@
 	{{- $categories := (partialCached "authelia/data" site site.Version.Name).clients.categories -}}
 	<div class="row flex-xl-nowrap">
 		<div class="col-lg-5 col-xl-4 docs-sidebar{{ if ne site.Params.doks.navbarSticky true }} docs-sidebar-top{{ end }} d-none d-lg-block">
+			{{ partial "authelia/version-selector" (dict "page" . "id" "au-version-sidebar" "class" "au-version-sidebar") -}}
 			{{ partial "sidebar/section-menu.html" . }}
 		</div>
 		<main id="main-content" tabindex="-1" class="docs-content col-lg-11 col-xl au-directory">
 			{{ if site.Params.doks.breadcrumbTrail -}}
+				<div class="au-breadcrumb-row">
 				<nav aria-label="breadcrumb">
 					<ol class="breadcrumb">
 						{{ partial "main/breadcrumb" . -}}
 						<li class="breadcrumb-item active" aria-current="page">{{ .Title }}</li>
 					</ol>
 				</nav>
+				{{ partial "authelia/version-selector" (dict "page" . "id" "au-version-page" "class" "d-lg-none") -}}
+				</div>
 			{{ end }}
 			<h1>{{ .Title }}</h1>
 			{{ with .Description }}<p class="au-lead">{{ . }}</p>{{ end }}

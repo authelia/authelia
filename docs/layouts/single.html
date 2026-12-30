@@ -2,6 +2,7 @@
 	<div class="row flex-xl-nowrap">
 		{{ if (in site.Params.doks.sectionNav .Section) -}}
 		<div class="col-lg-5 col-xl-4 docs-sidebar{{ if ne site.Params.doks.navbarSticky true }} docs-sidebar-top{{ end }}{{ if site.Params.doks.headerBar }} docs-sidebar-offset{{ end }} d-none d-lg-block">
+			{{ partial "authelia/version-selector" (dict "page" . "id" "au-version-sidebar" "class" "au-version-sidebar") -}}
 			{{ partial "sidebar/section-menu.html" . }}
 		</div>
 		{{ end -}}
@@ -20,12 +21,15 @@
 		{{ end -}}
 			{{ if site.Params.doks.breadcrumbTrail -}}
 				<!-- https://discourse.gohugo.io/t/breadcrumb-navigation-for-highly-nested-content/27359/6 -->
+				<div class="au-breadcrumb-row">
 				<nav aria-label="breadcrumb">
 					<ol class="breadcrumb">
 						{{ partial "main/breadcrumb" . -}}
 						<li class="breadcrumb-item active" aria-current="page">{{ .Title }}</li>
 					</ol>
 				</nav>
+				{{ partial "authelia/version-selector" (dict "page" . "id" "au-version-page" "class" "d-lg-none") -}}
+				</div>
 			{{ end }}
 			{{ if .Params.client -}}
 			{{ partial "authelia/client-header" . -}}

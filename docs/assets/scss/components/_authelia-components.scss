@@ -841,3 +841,44 @@ td:has(> .au-pill + sup) {
     border-radius: var(--au-radius-md);
   }
 }
+
+.au-dark-only {
+  display: none;
+}
+
+[data-bs-theme="dark"] {
+  .au-dark-only {
+    display: block;
+  }
+
+  .au-light-only {
+    display: none;
+  }
+}
+
+.au-screenshots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--au-space-4);
+  justify-content: center;
+  margin-block: var(--au-space-6);
+
+  > div {
+    flex: 0 1 220px;
+    min-width: 0;
+  }
+
+  figure {
+    margin: 0;
+  }
+
+  img {
+    height: auto;
+    border: 1px solid var(--au-border);
+    border-radius: 16px;
+  }
+
+  figcaption {
+    text-align: center;
+  }
+}

@@ -30,8 +30,8 @@ achieve these efficient breakage are not at all usable against these lattice pro
 These developments have also lead many countries to require adoption of these standards either in government agencies or
 in parties that deal with these agencies. The deadline for these requirements is fast approaching.
 
-As of 4.39.21 released on September 3 2026, Authelia implements several Post-Quantum Cryptographic measures to ensure
-we're not only not left behind but also ahead of the curve.
+As of 4.39.21 released on September 3 2026, Authelia implements several Post-Quantum Cryptographic measures to ensure we
+are ahead of the curve.
 
 ## WebAuthn
 
@@ -42,3 +42,12 @@ authenticators.
 
 As of 4.39.21 released on September 3 2026, supports ML-DSA-44, ML-DSA-65, ML-DSA-87 JOSE signatures for both response
 objects and as request objects of almost all types.
+
+## Mobile App
+
+The [Authelia mobile app](../../roadmap/active/mobile-app/index.md), which is still in development, supports ML-DSA-65
+keys created in the secure hardware of the phone. Users can choose to use them for new registrations on phones which
+support it, which requires at least iOS 26 or Android 17. Both the phone and Authelia then use them to sign everything
+they exchange after the registration has started.
+
+This doesn't apply to the attestation of the phone, which uses the algorithms chosen by Apple and Google.

@@ -75,20 +75,24 @@ This is a list of the key features of Authelia:
 
 * [OpenID Connect 1.0 / OAuth 2.0](#openid-connect-10--oauth-20)
 * **[External Sign In](https://www.authelia.com/vnext/integration/external-identity/introduction/)** with Google, Microsoft, GitHub,
-  GitLab, Discord, Plex, or any other OpenID Connect 1.0 provider _(v4.40.0)_.
+  GitLab, Discord, or any other OpenID Connect 1.0 provider _(v4.40.0)_.
 * **[AI Agent Access](https://www.authelia.com/vnext/integration/openid-connect/ai-agents/)** so agents can act for your users with
   their own limited tokens rather than a password _(v4.40.0)_.
 * Post-Quantum Cryptography in areas such as:
   * Key and Certificate Generation
   * OpenID Connect 1.0
   * WebAuthn
-* Several second factor methods:
+  * The [Mobile App](https://www.authelia.com/roadmap/active/mobile-app/) _(coming soon)_
+* Several multi-factor methods:
   * **[Security Keys](https://www.authelia.com/overview/authentication/security-key/)** that support
     [FIDO2]&nbsp;[WebAuthn] with devices like a [YubiKey].
   * **[Time-based One-Time password](https://www.authelia.com/overview/authentication/one-time-password/)**
     with compatible authenticator applications.
-  * **[Mobile Push Notifications](https://www.authelia.com/overview/authentication/push-notification/)**
-    with [Duo](https://duo.com/).
+  * **Mobile App Notifications** with:
+    * [Duo](https://www.authelia.com/overview/authentication/push-notification/)
+    * The [Authelia Mobile App](https://www.authelia.com/roadmap/active/mobile-app/) _(coming soon)_
+  * **[Social Login](https://www.authelia.com/vnext/integration/external-identity/introduction/)** with accounts like Google,
+    Microsoft, GitHub, or Discord, when you choose to trust the multi-factor authentication they perform _(v4.40.0)_.
   * **[Recovery Codes](https://www.authelia.com/reference/guides/recovery-codes/)** for users who lose their other second
     factors _(v4.40.0)_.
 * Passwordless Authentication via WebAuthn (Passkeys)
@@ -134,6 +138,7 @@ implemented already, also allowing us comprehensive certification. Read more abo
 
 The following key features are part of v4.40.0:
 
+* Authorization via OpenID Connect 1.0 Social Login
 * [Token Exchange](https://www.authelia.com/vnext/integration/openid-connect/oauth-2.0-token-exchange/) to swap a token for one with
   less access.
 * Tokens bound to a key with [DPoP](https://www.authelia.com/vnext/integration/openid-connect/oauth-2.0-demonstrating-proof-of-possession/)
@@ -141,7 +146,7 @@ The following key features are part of v4.40.0:
   a stolen token can't be used by itself.
 * [Single logout](https://www.authelia.com/vnext/integration/openid-connect/openid-connect-1.0-sessions/) between Authelia and your
   applications.
-* The [FAPI 1.0 and FAPI 2.0](https://www.authelia.com/vnext/integration/openid-connect/security-profiles/) security profiles, which
+* The [FAPI 1.0 Baseline, FAPI 1.0 Advanced, and FAPI 2.0](https://www.authelia.com/vnext/integration/openid-connect/security-profiles/) security profiles, which
   are not certified.
 
 See the [support chart](https://www.authelia.com/vnext/integration/openid-connect/introduction/#support-chart) for every supported
@@ -648,12 +653,9 @@ Companies contributing to Authelia via Open Collective will have a special menti
 
 
 [Apache 2.0]: https://www.apache.org/licenses/LICENSE-2.0
-[TOTP]: https://en.wikipedia.org/wiki/Time-based_One-time_Password_Algorithm
 [FIDO2]: https://www.yubico.com/authentication-standards/fido2/
 [YubiKey]: https://www.yubico.com/products/yubikey-5-overview/
 [WebAuthn]: https://www.yubico.com/authentication-standards/webauthn/
-[auth_request]: https://nginx.org/en/docs/http/ngx_http_auth_request_module.html
-[config.template.yml]: ./config.template.yml
 [nginx]: https://www.authelia.com/integration/proxies/nginx/
 [Traefik]: https://www.authelia.com/integration/proxies/traefik/
 [Caddy]: https://www.authelia.com/integration/proxies/caddy/

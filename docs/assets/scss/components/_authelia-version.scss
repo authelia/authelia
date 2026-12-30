@@ -6,25 +6,16 @@
 
 .au-version {
   position: relative;
-  flex: 0 0 auto;
-  margin-right: auto;
-  margin-left: var(--au-space-3);
+  flex: none;
 
   .au-menu {
-    top: calc(100% + var(--au-space-2));
-    left: 0;
+    top: calc(100% + var(--au-space-1));
+    right: 0;
+    left: auto;
     min-width: 13rem;
-  }
-
-  // There is not enough room to the right of the button on the narrowest viewports.
-  @include media-breakpoint-down(sm) {
-    .au-menu {
-      left: calc(-1 * var(--au-space-4));
-    }
   }
 }
 
-// The navigation bar is dark in both color modes.
 .au-version-toggle {
   display: inline-flex;
   gap: var(--au-space-1-5);
@@ -33,49 +24,70 @@
   font-size: var(--au-text-sm);
   font-weight: 500;
   line-height: 1.4;
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--au-ink);
   white-space: nowrap;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: var(--au-bg);
+  border: 1px solid var(--au-border);
   border-radius: var(--au-radius-md);
 
   &:hover,
   &:focus-visible,
   &.show {
-    color: #fff;
-    background: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.3);
+    background: var(--au-hover);
   }
 }
 
-// The site title otherwise shrinks when the navigation bar is full, and its text covers the space before the selector.
-.au-brand:has(+ .au-version) {
-  flex: none;
-  margin-right: 0;
+.au-version-prefix {
+  display: none;
+  font-weight: 400;
+  color: var(--au-muted);
 }
 
-@include media-breakpoint-up(xl) {
+// The sidebar is what scrolls, so this keeps the selector above the section navigation.
+.au-version-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--au-space-3);
+  margin-inline: calc(-0.5 * var(--bs-gutter-x));
+  padding-inline: calc(0.5 * var(--bs-gutter-x) + var(--au-space-2));
+  background: var(--au-bg2);
+  border-bottom: 1px solid var(--au-border);
+
+  .au-version-toggle {
+    width: 100%;
+    padding: var(--au-space-2) var(--au-space-3);
+  }
+
+  .au-version-prefix {
+    display: inline;
+  }
+
+  .au-menu-chevron {
+    margin-left: auto;
+  }
+
+  .au-menu {
+    top: calc(100% - var(--au-space-2));
+    right: calc(0.5 * var(--bs-gutter-x) + var(--au-space-2));
+    left: calc(0.5 * var(--bs-gutter-x) + var(--au-space-2));
+  }
+}
+
+// Fallback locations: the breadcrumbs when the sidebar is hidden, and the title of a page which has neither.
+.au-breadcrumb-row,
+.au-page-title-row {
+  display: flex;
+  gap: var(--au-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+// The breadcrumbs have a margin above and below them, and can wrap.
+.au-breadcrumb-row {
+  align-items: flex-end;
+
   .au-version {
-    margin-right: var(--au-space-6);
-  }
-}
-
-// The navigation bar has no room for the selector on the narrowest viewports that show it in full, so the search
-// becomes a button with no text.
-@media (min-width: map-get($grid-breakpoints, xl)) and (max-width: 1439.98px) {
-  .au-navbar:has(.au-version) .au-search {
-    width: auto;
-
-    span,
-    kbd {
-      display: none;
-    }
-  }
-}
-
-// There is just enough room for the search in full on slightly wider viewports when it's a little narrower.
-@media (min-width: 1440px) and (max-width: 1479.98px) {
-  .au-navbar:has(.au-version) .au-search {
-    width: 13rem;
+    margin-bottom: var(--au-space-2);
   }
 }
