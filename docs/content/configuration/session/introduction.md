@@ -289,7 +289,7 @@ The following values are supported:
 
 For example the following clears all of them:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
     - domain: '{{< sitevar name="domain" nojs="example.com" >}}'

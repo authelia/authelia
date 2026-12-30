@@ -279,7 +279,7 @@ profile permits are used. The default algorithm of an RSA key is `PS256` with `f
 FAPI 2.0 Message Signing is the `fapi2` profile with the [request_object_signing_key](#request_object_signing_key) and the
 `jwt` [response_mode](#response_mode).
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   identity_providers:
     clients:

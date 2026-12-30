@@ -78,6 +78,9 @@
   --au-ring: rgba(63, 81, 180, 0.06);
   --au-hero: #e7ebfb;
   --au-hero2: #f7f9fd;
+  --au-band: #e7ebfb;
+  --au-band2: #f7f9fd;
+  --au-band-tile: #ffffff;
 }
 
 @include color-mode(dark) {
@@ -123,4 +126,7 @@
   --au-ring: rgba(120, 140, 255, 0.07);
   --au-hero: #16264a;
   --au-hero2: #0d1626;
+  --au-band: #1c3060;
+  --au-band2: #142242;
+  --au-band-tile: #2c4178;
 }

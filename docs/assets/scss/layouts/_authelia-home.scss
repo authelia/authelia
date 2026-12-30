@@ -598,20 +598,36 @@
 }
 
 .au-agents-wrap {
-  padding-bottom: var(--au-space-4);
-  scroll-margin-top: 80px;
+  padding: var(--au-space-12) 0;
+  margin: var(--au-space-6) 0 var(--au-space-12);
+  background: linear-gradient(180deg, var(--au-band), var(--au-band2));
+  border-block: 1px solid var(--au-chip-border);
+  scroll-margin-top: var(--au-header-height);
+
+  @include media-breakpoint-up(md) {
+    padding: var(--au-space-16) 0;
+    margin-bottom: var(--au-space-16);
+  }
 }
 
 .au-agents {
-  padding: var(--au-space-8);
-  background: var(--au-card);
-  border: 1px solid var(--au-chip-border);
-  border-radius: var(--au-radius-lg);
-
   h2 {
     margin: 0;
     font-size: var(--au-text-3xl);
+    letter-spacing: -0.02em;
     color: var(--au-heading);
+
+    @include media-breakpoint-up(md) {
+      font-size: var(--au-text-4xl);
+    }
+  }
+
+  .au-feature-icon {
+    background: var(--au-band-tile);
+  }
+
+  p a {
+    color: var(--au-callout-link);
   }
 
   h3 {
@@ -681,7 +697,7 @@
 .au-agents .au-agents-note {
   padding-top: var(--au-space-4);
   font-size: var(--au-text-md);
-  border-top: 1px solid var(--au-border);
+  border-top: 1px solid var(--au-chip-border);
 }
 
 .au-certified-wrap {
