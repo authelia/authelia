@@ -39,7 +39,13 @@ bootstrapping _Authelia_.
 
 [NGINX Proxy Manager] supports the required [NGINX](../nginx.md#requirements) requirements for **Authelia** out-of-the-box.
 
-## Trusted Proxies
+## Trusted Proxies and Integration Security
+
+{{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
+In addition to this section which is important to read, you should read the
+[Validating Forwarded Authentication](../../../reference/guides/validating-forwarded-authentication.md) reference guide
+and perform the validation steps as part of your regular security validation routine when using this integration.
+{{< /callout >}}
 
 {{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
 You should read the [Forwarded Headers](../forwarded-headers/index.md) section and this section as part of any proxy configuration.

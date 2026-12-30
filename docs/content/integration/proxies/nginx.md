@@ -253,7 +253,7 @@ should include this directive.
 ```nginx {title="site-confs/auth.conf"}
 server {
     listen 80;
-    server_name auth.*;
+    server_name {{< sitevar name="subdomain-authelia" nojs="auth" >}}.*;
 
     return 301 https://$host$request_uri;
 }
@@ -261,7 +261,7 @@ server {
 server {
     listen 443 ssl;
     http2 on;
-    server_name auth.*;
+    server_name {{< sitevar name="subdomain-authelia" nojs="auth" >}}.*;
 
     include /config/nginx/snippets/ssl.conf;
 

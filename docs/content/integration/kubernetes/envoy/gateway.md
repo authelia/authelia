@@ -14,8 +14,6 @@ integration:
 parent: "kubernetes"
 weight: 552
 toc: true
-aliases:
-  - '/kubernetes/istio/'
 seo:
   title: "" # custom title (optional)
   description: "" # custom description (recommended)
@@ -93,8 +91,8 @@ the client. If you configure any other header using the
 also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
 it may trust it.
 
-With [Envoy Gateway] add each header to the `remove` list of the [ClientTrafficPolicy], and to the `headersToBackend`
-list of the [SecurityPolicy] so that the value from Authelia is forwarded to the backend.
+With [Envoy Gateway](https://gateway.envoyproxy.io/) add each header to the `remove` list of the [ClientTrafficPolicy](https://gateway.envoyproxy.io/docs/api/extension_types/#clienttrafficpolicy), and to the `headersToBackend`
+list of the [SecurityPolicy](https://gateway.envoyproxy.io/contributions/design/security-policy/) so that the value from Authelia is forwarded to the backend.
 {{< /callout >}}
 
 This assumes [Envoy Gateway] receives connections directly from clients, for example via a `LoadBalancer` Service with

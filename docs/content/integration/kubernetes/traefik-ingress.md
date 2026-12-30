@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 title: "Traefik Ingress"
-description: "A guide to integrating Authelia with the Traefik Kubernetes Ingress controller including both Kubernetes Ingress and Traefik IngressRoute CRD configuration."
+description: "A guide to integrating Authelia with the Traefik Kubernetes Ingress controller including Kubernetes Ingress, Traefik IngressRoute CRD, and Gateway API configuration."
 summary: "A guide to integrating Authelia with the Traefik Kubernetes Ingress."
 date: 2024-03-14T06:00:14+11:00
 draft: false
@@ -18,10 +18,14 @@ seo:
   noindex: false # false (default) or true
 ---
 
-We officially support the Traefik 2.x Kubernetes ingress controllers. These come in two flavors:
+We officially support the Traefik Kubernetes ingress controllers. These come in three flavors:
 
 - [Traefik Kubernetes Ingress](https://doc.traefik.io/traefik/providers/kubernetes-ingress/)
 - [Traefik Kubernetes CRD](https://doc.traefik.io/traefik/providers/kubernetes-crd/)
+- [Traefik Kubernetes Gateway](https://doc.traefik.io/traefik/providers/kubernetes-gateway/)
+
+The examples use the `traefik.io` API group which requires Traefik v2.10.0 or higher. The `traefik.containo.us` API group
+used by earlier versions was removed in Traefik v3.
 
 The [Traefik Proxy documentation](../proxies/traefik.md) may also be useful with this ingress even though it's not
 specific to Kubernetes.
@@ -47,10 +51,12 @@ Depending on your Traefik version you may be required to configure the
 [Middleware] from a [Namespace] different to the [Ingress] / [IngressRoute]. Alternatively you can create the [Middleware]
 in every [Namespace] you need to use it.
 
+This option does not apply to an [HTTPRoute], which can only use a [Middleware] from its own [Namespace].
+
 ## Middleware
 
-Regardless if you're using the [Traefik Kubernetes Ingress] or purely the [Traefik Kubernetes CRD], you must configure
-the [Traefik Kubernetes CRD] as far as we're aware at this time in order to configure a [ForwardAuth] [Middleware].
+Regardless if you're using the [Traefik Kubernetes Ingress], the [Traefik Kubernetes Gateway], or purely the
+[Traefik Kubernetes CRD], you must configure the [Traefik Kubernetes CRD] as far as we're aware at this time in order to configure a [ForwardAuth] [Middleware].
 
 This is an example [Middleware] manifest. This example assumes that you have deployed an Authelia [Pod] and you have
 configured it to be served on the URL `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}` and there is a Kubernetes [Service] with the name
@@ -64,7 +70,7 @@ The [Middleware](#middleware) should be applied to an [Ingress](https://kubernet
 
 ```yaml {title="middleware.yaml"}
 ---
-apiVersion: 'traefik.containo.us/v1alpha1'
+apiVersion: 'traefik.io/v1alpha1'
 kind: 'Middleware'
 metadata:
   name: 'forwardauth-authelia' # name of middleware as it appears in Traefik, and how you reference in ingress rules
@@ -126,7 +132,7 @@ application [Pod]'s HTTP port.
 
 ```yaml {title="ingressRoute.yaml"}
 ---
-apiVersion: 'traefik.containo.us/v1alpha1'
+apiVersion: 'traefik.io/v1alpha1'
 kind: 'IngressRoute'
 metadata:
   name: 'app'
@@ -151,6 +157,43 @@ spec:
 ...
 ```
 
+## Gateway API
+
+Traefik also supports the [Gateway API] using the [Traefik Kubernetes Gateway] provider. The following examples require
+Traefik v3, with both the [Traefik Kubernetes Gateway] provider and the [Traefik Kubernetes CRD] provider enabled, as the
+[HTTPRoute] refers to the above [Middleware](#middleware).
+
+### Gateway
+
+This is an example [Gateway] manifest which terminates TLS. This example assumes there is a TLS Secret named
+`example-tls` in the `default` [Namespace] which is valid for the `*.{{< sitevar name="domain" nojs="example.com" >}}` domain, and that the [GatewayClass] is named
+`traefik`. If you installed Traefik using the Helm chart it can create the [Gateway] for you, however the HTTPS listener
+is not enabled by default.
+
+The `port` must be the port of the Traefik entry point rather than the port of the Traefik [Service]. This example uses
+`8443` which is the port of the `websecure` entry point in the Helm chart.
+
+```yaml {title="gateway.yaml"}
+---
+apiVersion: 'gateway.networking.k8s.io/v1'
+kind: 'Gateway'
+metadata:
+  name: 'traefik'
+  namespace: 'default'
+spec:
+  gatewayClassName: 'traefik'
+  listeners:
+    - name: 'websecure'
+      hostname: '*.{{< sitevar name="domain" nojs="example.com" >}}'
+      port: 8443
+      protocol: 'HTTPS'
+      tls:
+        mode: 'Terminate'
+        certificateRefs:
+          - name: 'example-tls'
+...
+```
+
 ### HTTPRoute
 
 This is an example [HTTPRoute] manifest which uses the above [Middleware](#middleware). This example assumes you have
@@ -160,15 +203,15 @@ application [Pod]'s HTTP port.
 
 ```yaml {title="httproute.yaml"}
 ---
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
+apiVersion: 'gateway.networking.k8s.io/v1'
+kind: 'HTTPRoute'
 metadata:
   name: 'app'
   namespace: 'default'
 spec:
   parentRefs:
     - name: 'traefik'
-      sectionName: 'http'
+      sectionName: 'websecure'
       kind: 'Gateway'
   hostnames:
     - 'app.{{< sitevar name="domain" nojs="example.com" >}}'
@@ -193,5 +236,10 @@ spec:
 [Ingress]: https://kubernetes.io/docs/concepts/services-networking/ingress/
 [Traefik Kubernetes Ingress]: https://doc.traefik.io/traefik/providers/kubernetes-ingress/
 [Traefik Kubernetes CRD]: https://doc.traefik.io/traefik/providers/kubernetes-crd/
+[Traefik Kubernetes Gateway]: https://doc.traefik.io/traefik/providers/kubernetes-gateway/
+[Gateway API]: https://gateway-api.sigs.k8s.io/
+[Gateway]: https://gateway-api.sigs.k8s.io/api-types/gateway/
+[GatewayClass]: https://gateway-api.sigs.k8s.io/api-types/gatewayclass/
+[HTTPRoute]: https://gateway-api.sigs.k8s.io/api-types/httproute/
 [Middleware]: https://doc.traefik.io/traefik/middlewares/overview/
 [ForwardAuth]: https://doc.traefik.io/traefik/middlewares/http/forwardauth/

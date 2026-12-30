@@ -30,7 +30,7 @@ seo:
 | {{< proxy-logo "NGINX Proxy Manager" >}} [NGINX Proxy Manager] ([guide](/i/npm)) |  [AuthRequest]   |     {{% support support="full" link="/i/npm" %}}      |                            {{% support support="unknown" %}}                             |          {{% support %}}          |  {{% support support="full" %}}   |
 |               {{< proxy-logo "SWAG" >}} [SWAG] ([guide](/i/swag))                |  [AuthRequest]   |     {{% support support="full" link="/i/swag" %}}     |                            {{% support support="unknown" %}}                             |          {{% support %}}          |  {{% support support="full" %}}   |
 |           {{< proxy-logo "HAProxy" >}} [HAProxy] ([guide](/i/haproxy))           |  [ForwardAuth]   |   {{% support support="full" link="/i/haproxy" %}}    |                            {{% support support="unknown" %}}                             | {{% support support="unknown" %}} |  {{% support support="full" %}}   |
-|           {{< proxy-logo "Skipper" >}} [Skipper] ([guide](/i/skipper))           |  [ForwardAuth]   |   {{% support support="full" link="/i/skipper" %}}    |                            {{% support support="unknown" %}}                             | {{% support support="unknown" %}} | {{% support support="unknown" %}} |
+|           {{< proxy-logo "Skipper" >}} [Skipper] ([guide](/i/skipper))           |  [ForwardAuth]   | {{% support support="unknown" link="/i/skipper" %}}  |                            {{% support support="unknown" %}}                             | {{% support support="unknown" %}} | {{% support support="unknown" %}} |
 |       {{< proxy-logo "Traefik" >}} [Traefik] 1.x ([guide](/i/traefik/v1))        |  [ForwardAuth]   | {{% support support="legacy" link="/i/traefik/v1" %}} |                            {{% support support="unknown" %}}                             | {{% support support="legacy" %}}  | {{% support support="legacy" %}}  |
 |                       {{< proxy-logo "Apache" >}} [Apache]                       |       N/A        |            {{% support link="#apache" %}}             |                                     {{% support %}}                                      |          {{% support %}}          |          {{% support %}}          |
 |                          {{< proxy-logo "IIS" >}} [IIS]                          |       N/A        |              {{% support link="#iis" %}}              |                                     {{% support %}}                                      |          {{% support %}}          |          {{% support %}}          |
@@ -119,7 +119,7 @@ available in [Kubernetes]. You would likely have to build your own [HAProxy] ima
 
 ### Caddy
 
-[Caddy] needs to be version 2.5.1 or greater.
+[Caddy] needs to be version 2.11.4 or greater.
 
 </div>
 

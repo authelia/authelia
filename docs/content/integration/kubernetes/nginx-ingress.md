@@ -22,6 +22,14 @@ There are two nginx ingress controllers for Kubernetes. The Kubernetes official 
 official one [nginx-ingress-controller]. We only have integration documentation for [ingress-nginx] and there are no
 plans to support the F5 [nginx-ingress-controller].
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+The [ingress-nginx](https://kubernetes.github.io/ingress-nginx/) project was
+[retired](https://www.kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) in March 2026 and no longer receives
+releases, bug fixes, or security updates. This guide remains available for existing deployments. We recommend new
+deployments use another option such as [Traefik](traefik-ingress.md), [Envoy Gateway](envoy/gateway.md), or
+[Istio](envoy/istio.md), and that existing deployments migrate to one.
+{{< /callout >}}
+
 The [nginx Proxy documentation](../proxies/nginx.md) may also be useful with this ingress even though it's not
 specific to Kubernetes.
 

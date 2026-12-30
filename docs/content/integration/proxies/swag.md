@@ -136,7 +136,7 @@ services:
       PGID: '1000'
       TZ: 'Australia/Melbourne'
       URL: '{{< sitevar name="domain" nojs="example.com" >}}'
-      SUBDOMAINS: 'www,whoami,auth,organizr'
+      SUBDOMAINS: 'www,whoami,{{< sitevar name="subdomain-authelia" nojs="auth" >}},organizr'
       VALIDATION: 'http'
       STAGING: 'true'
     cap_add:
@@ -192,7 +192,7 @@ until [SWAG](https://docs.linuxserver.io/general/swag) includes a fix for this.
 #### Configure Authelia Site Configuration
 
 1. In the `/config/nginx/proxy-confs/` directory copy `authelia.subdomain.conf.sample` to `authelia.subdomain.conf`.
-2. Edit `authelia.subdomain.conf` and adjust `server_name authelia.*;` to be `server_name auth.*;`.
+2. Edit `authelia.subdomain.conf` and adjust `server_name authelia.*;` to be `server_name {{< sitevar name="subdomain-authelia" nojs="auth" >}}.*;`.
 
 #### Configure Organizr Site Configuration
 

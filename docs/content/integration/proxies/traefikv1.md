@@ -218,7 +218,7 @@ services:
     environment:
       TZ: 'Australia/Melbourne'
   nextcloud:
-    image: 'linuxserver/nextcloud'
+    image: 'lscr.io/linuxserver/nextcloud'
     container_name: 'nextcloud'
     volumes:
       - '/path/to/nextcloud/config:/config'
@@ -239,7 +239,7 @@ services:
       PGID: '1000'
       TZ: 'Australia/Melbourne'
   heimdall:
-    image: 'linuxserver/heimdall'
+    image: 'lscr.io/linuxserver/heimdall'
     container_name: 'heimdall'
     volumes:
       - '/path/to/heimdall/config:/config'

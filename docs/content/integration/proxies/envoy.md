@@ -35,6 +35,19 @@ It's **_strongly recommended_** that users setting up _Authelia_ for the first t
 [Get started](../prologue/get-started.md) guide. This takes you through various steps which are essential to
 bootstrapping _Authelia_.
 
+## Requirements
+
+You need the following to run **Authelia** with [Envoy]:
+
+- [Envoy] with the [external authorization] filter, excluding version 1.37.0
+- Authelia v4.38.0 or greater
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+[Envoy](https://www.envoyproxy.io/) 1.37.0 contains a bug where headers such as `Location` are not returned to the client when Authelia denies a
+request, which results in the client seeing the body of the response rather than being redirected to the portal. This
+was fixed in [Envoy](https://www.envoyproxy.io/) 1.37.1, and you should not use 1.37.0 with Authelia.
+{{< /callout >}}
+
 ## Trusted Proxies and Integration Security
 
 {{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
@@ -173,9 +186,8 @@ Below you will find commented examples of the following configuration:
 
 ### Example
 
-Support for [Envoy] is possible with Authelia v4.37.0 and higher via the [Envoy] proxy [external authorization] filter.
-The example uses the [Authz Endpoints](../../configuration/miscellaneous/server-endpoints-authz.md) which require Authelia
-v4.38.0 or higher.
+The example uses the [Envoy] proxy [external authorization] filter and the Authelia
+[Authz Endpoints](../../configuration/miscellaneous/server-endpoints-authz.md).
 
 The example expects the TLS certificate chain and private key to exist at `${PWD}/data/certificates/public.chain.pem`
 and `${PWD}/data/certificates/private.pem` respectively, which are mounted in the `/certificates` directory of the
@@ -186,12 +198,6 @@ container ports `8080` and `8443` respectively. If clients use a different port,
 include that port, and the redirect on the HTTP listener must set the `port_redirect` option to the HTTPS port as the
 `https_redirect` option keeps any port other than `80` which the client used.
 
-{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-[Envoy] 1.37.0 contains a bug where headers such as `Location` are not returned to the client when Authelia denies a
-request, which results in the client seeing the body of the response rather than being redirected to the portal. This
-was fixed in [Envoy] 1.37.1, and you should not use 1.37.0 with Authelia.
-{{< /callout >}}
-
 {{< callout context="caution" title="Important: Custom Response Headers" icon="outline/alert-triangle" >}}
 The examples only remove the default `Remote-User`, `Remote-Groups`, `Remote-Name`, and `Remote-Email` headers sent by
 the client. If you configure any other header using the
@@ -199,7 +205,7 @@ the client. If you configure any other header using the
 also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
 it may trust it.
 
-With [Envoy] add a `remove` entry for each header to the `request_mutations` of the `header_mutation` filter. The
+With [Envoy](https://www.envoyproxy.io/) add a `remove` entry for each header to the `request_mutations` of the `header_mutation` filter. The
 `allowed_upstream_headers` in the example forward every header from Authelia which starts with `remote-` or `authelia-`,
 and you must add any other header to it so that the value from Authelia is forwarded to the backend.
 {{< /callout >}}
@@ -236,7 +242,7 @@ services:
       TZ: 'Australia/Melbourne'
   nextcloud:
     container_name: 'nextcloud'
-    image: 'linuxserver/nextcloud'
+    image: 'lscr.io/linuxserver/nextcloud'
     restart: 'unless-stopped'
     networks:
       net: {}
@@ -419,8 +425,8 @@ static_resources:
               - endpoint:
                   address:
                     socket_address:
-                      address: 'authelia'
-                      port_value: 9091
+                      address: '{{< sitevar name="host" nojs="authelia" >}}'
+                      port_value: {{< sitevar name="port" nojs="9091" >}}
 overload_manager:
   resource_monitors:
     - name: 'envoy.resource_monitors.global_downstream_max_connections'

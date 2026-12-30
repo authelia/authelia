@@ -30,6 +30,12 @@ configuration and customize it to your needs. To-that-end, we include links to t
 throughout this documentation and in the [See Also](#see-also) section.
 {{< /callout >}}
 
+## Get started
+
+It's **_strongly recommended_** that users setting up _Authelia_ for the first time take a look at our
+[Get started](../prologue/get-started.md) guide. This takes you through various steps which are essential to
+bootstrapping _Authelia_.
+
 ## Requirements
 
 Authelia by default only generally provides support for versions of products that are also supported by their respective
@@ -43,12 +49,6 @@ We can officially guarantee the following versions of [Traefik] as these are the
 with at the current time:
 
 {{% supported-product product="traefik" format="* [Traefik $version](https://github.com/traefik/traefik/releases/tag/$version)" %}}
-
-## Get started
-
-It's **_strongly recommended_** that users setting up _Authelia_ for the first time take a look at our
-[Get started](../prologue/get-started.md) guide. This takes you through various steps which are essential to
-bootstrapping _Authelia_.
 
 ## Trusted Proxies and Integration Security
 
@@ -89,6 +89,34 @@ If the OpenID Connect 1.0 Provider [Mutual-TLS](../openid-connect/oauth-2.0-mutu
 removed or overwritten on every route which reaches Authelia, including the authz subrequest, and not only on the
 Mutual-TLS host. See the [Traefik](../openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md#traefik) section of the Mutual-TLS integration guide.
 {{< /callout >}}
+
+## Assumptions and Adaptation
+
+This guide makes a few assumptions. These assumptions may require adaptation in more advanced and complex scenarios. We
+can not reasonably have examples for every advanced configuration option that exists. Some of these values can
+automatically be replaced with documentation variables.
+
+{{< sitevar-preferences >}}
+
+The following are the assumptions we make:
+
+- Deployment Scenario:
+  - Single Host
+  - Authelia is deployed as a Container with the container name `{{< sitevar name="host" nojs="authelia" >}}` on port `{{< sitevar name="port" nojs="9091" >}}`
+  - Proxy is deployed as a Container on a network shared with Authelia
+- The above assumption means that Authelia should be accessible to the proxy on `{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}` and as such:
+  - You will have to adapt all instances of the above URL to be `https://` if Authelia configuration has a TLS key and
+    certificate defined
+  - You will have to adapt all instances of `{{< sitevar name="host" nojs="authelia" >}}` in the URL if:
+    - you're using a different container name
+    - you deployed the proxy to a different location
+  - You will have to adapt all instances of `{{< sitevar name="port" nojs="9091" >}}` in the URL if:
+    - you have adjusted the default port in the configuration
+  - You will have to adapt the entire URL if:
+    - Authelia is on a different host to the proxy
+- All services are part of the `{{< sitevar name="domain" nojs="example.com" >}}` domain:
+  - This domain and the subdomains will have to be adapted in all examples to match your specific domains unless you're
+    just testing or you want to use that specific domain
 
 ## Implementation
 
@@ -135,34 +163,6 @@ The below configuration looks to provide examples of running [Traefik] 3.x with 
 Please ensure that you also setup the respective [ACME configuration](https://docs.traefik.io/https/acme/) for your
 [Traefik] setup as this is not covered in the example below.
 
-## Assumptions and Adaptation
-
-This guide makes a few assumptions. These assumptions may require adaptation in more advanced and complex scenarios. We
-can not reasonably have examples for every advanced configuration option that exists. Some of these values can
-automatically be replaced with documentation variables.
-
-{{< sitevar-preferences >}}
-
-The following are the assumptions we make:
-
-- Deployment Scenario:
-  - Single Host
-  - Authelia is deployed as a Container with the container name `{{< sitevar name="host" nojs="authelia" >}}` on port `{{< sitevar name="port" nojs="9091" >}}`
-  - Proxy is deployed as a Container on a network shared with Authelia
-- The above assumption means that Authelia should be accessible to the proxy on `{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}` and as such:
-  - You will have to adapt all instances of the above URL to be `https://` if Authelia configuration has a TLS key and
-    certificate defined
-  - You will have to adapt all instances of `{{< sitevar name="host" nojs="authelia" >}}` in the URL if:
-    - you're using a different container name
-    - you deployed the proxy to a different location
-  - You will have to adapt all instances of `{{< sitevar name="port" nojs="9091" >}}` in the URL if:
-    - you have adjusted the default port in the configuration
-  - You will have to adapt the entire URL if:
-    - Authelia is on a different host to the proxy
-- All services are part of the `{{< sitevar name="domain" nojs="example.com" >}}` domain:
-  - This domain and the subdomains will have to be adapted in all examples to match your specific domains unless you're
-    just testing or you want to use that specific domain
-
 ### Docker Compose
 
 This is an example configuration using [docker compose] labels:
@@ -175,13 +175,12 @@ networks:
 services:
   traefik:
     container_name: 'traefik'
-    image: 'traefik:v3.5'
+    image: 'traefik:v3.7'
     restart: 'unless-stopped'
     command:
       - '--api=true'
       - '--api.dashboard=true'
       - '--api.insecure=false'
-      - '--pilot.dashboard=false'
       - '--global.sendAnonymousUsage=false'
       - '--global.checkNewVersion=false'
       - '--log=true'
@@ -193,18 +192,16 @@ services:
       - '--entryPoints.http.address=:8080/tcp'
       - '--entryPoints.http.http.redirections.entryPoint.to=https'
       - '--entryPoints.http.http.redirections.entryPoint.scheme=https'
-      ## Please see the Forwarded Header Trust section of the Authelia Traefik Integration documentation.
+      ## Please see the Trusted Proxies and Integration Security section.
       # - '--entryPoints.http.forwardedHeaders.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
       # - '--entryPoints.http.proxyProtocol.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
       - '--entryPoints.http.forwardedHeaders.insecure=false'
-      - '--entryPoints.http.proxyProtocol.insecure=false'
       - '--entryPoints.https=true'
       - '--entryPoints.https.address=:8443/tcp'
-      ## Please see the Forwarded Header Trust section of the Authelia Traefik Integration documentation.
+      ## Please see the Trusted Proxies and Integration Security section.
       # - '--entryPoints.https.forwardedHeaders.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
       # - '--entryPoints.https.proxyProtocol.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
       - '--entryPoints.https.forwardedHeaders.insecure=false'
-      - '--entryPoints.https.proxyProtocol.insecure=false'
     networks:
       net: {}
     ports:
@@ -249,7 +246,7 @@ services:
       traefik.http.middlewares.authelia-basic.forwardAuth.authResponseHeaders: 'Remote-User,Remote-Groups,Remote-Email,Remote-Name'
   nextcloud:
     container_name: 'nextcloud'
-    image: 'linuxserver/nextcloud'
+    image: 'lscr.io/linuxserver/nextcloud'
     restart: 'unless-stopped'
     networks:
       net: {}
@@ -268,7 +265,7 @@ services:
       traefik.http.routers.nextcloud.middlewares: 'authelia@docker'
   heimdall:
     container_name: 'heimdall'
-    image: 'linuxserver/heimdall'
+    image: 'lscr.io/linuxserver/heimdall'
     restart: 'unless-stopped'
     networks:
       net: {}
@@ -291,15 +288,22 @@ services:
 
 This example uses a `compose.yaml` similar to the one above however it has two major differences:
 
-1. A majority of the configuration is in YAML instead of the `labels` section of the `compose.yaml` file.
+1. The routing configuration is in YAML instead of the `labels` section of the `compose.yaml` file, and as such the
+   Docker provider is not used.
 2. It connects to **Authelia** over TLS with client certificates which ensures that [Traefik] is a proxy
    authorized to communicate with **Authelia**. This expects that the
    [Server TLS](../../configuration/miscellaneous/server.md#tls) section is configured correctly.
    - The client certificates can easily be disabled by commenting the `cert` and `key` options in the `http.middlewares`
      section for the `forwardAuth` middlewares and the `certificates` in the `http.serversTransports` section.
    - The TLS communication can be disabled by commenting the entire `tls` section in the `http.middlewares` section for
-     all `forwardAuth` middlewares, adjusting the `authelia` router in the `http.routers` section to use the
-     `authelia-net@docker` service, and commenting the `authelia` service in the `http.service` section.
+     all `forwardAuth` middlewares, commenting the `serversTransport` option of the `authelia` service in the
+     `http.services` section, and changing the scheme of every **Authelia** URL to `http`.
+
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+If you also enable the Docker provider, do not set the `traefik.enable` label on a container which is only routed using
+this file. Traefik creates a default router for each enabled container which has no router labels, and that router does
+not use the Authelia middleware.
+{{< /callout >}}
 
 ```yaml {title="compose.yaml"}
 ---
@@ -309,20 +313,17 @@ networks:
 services:
   traefik:
     container_name: 'traefik'
-    image: 'traefik:v3.5'
+    image: 'traefik:v3.7'
     restart: 'unless-stopped'
     command:
       - '--api=true'
       - '--api.dashboard=true'
       - '--api.insecure=false'
-      - '--pilot.dashboard=false'
       - '--global.sendAnonymousUsage=false'
       - '--global.checkNewVersion=false'
       - '--log=true'
       - '--log.level=DEBUG'
       - '--log.filepath=/config/traefik.log'
-      - '--providers.docker=true'
-      - '--providers.docker.exposedByDefault=false'
       - '--providers.file=true'
       - '--providers.file.watch=true'
       - '--providers.file.directory=/config/dynamic'
@@ -330,19 +331,22 @@ services:
       - '--entryPoints.http.address=:8080/tcp'
       - '--entryPoints.http.http.redirections.entryPoint.to=https'
       - '--entryPoints.http.http.redirections.entryPoint.scheme=https'
+      ## Please see the Trusted Proxies and Integration Security section.
+      # - '--entryPoints.http.forwardedHeaders.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
+      # - '--entryPoints.http.proxyProtocol.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
       - '--entryPoints.https=true'
       - '--entryPoints.https.address=:8443/tcp'
+      ## Please see the Trusted Proxies and Integration Security section.
+      # - '--entryPoints.https.forwardedHeaders.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
+      # - '--entryPoints.https.proxyProtocol.trustedIPs=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7'
     networks:
       net: {}
     ports:
       - '80:8080'
       - '443:8443'
     volumes:
-      - '/var/run/docker.sock:/var/run/docker.sock'
       - '${PWD}/data/traefik/config:/config'
       - '${PWD}/data/traefik/certificates:/certificates'
-    labels:
-      traefik.enable: 'true'
   authelia:
     container_name: '{{< sitevar name="host" nojs="authelia" >}}'
     image: 'authelia/authelia'
@@ -354,11 +358,9 @@ services:
       - '${PWD}/data/authelia/certificates:/certificates'
     environment:
       TZ: 'Australia/Melbourne'
-    labels:
-      traefik.enable: 'true'
   nextcloud:
     container_name: 'nextcloud'
-    image: 'linuxserver/nextcloud'
+    image: 'lscr.io/linuxserver/nextcloud'
     restart: 'unless-stopped'
     networks:
       net: {}
@@ -369,11 +371,9 @@ services:
       PUID: '1000'
       PGID: '1000'
       TZ: 'Australia/Melbourne'
-    labels:
-      traefik.enable: 'true'
   heimdall:
     container_name: 'heimdall'
-    image: 'linuxserver/heimdall'
+    image: 'lscr.io/linuxserver/heimdall'
     restart: 'unless-stopped'
     networks:
       net: {}
@@ -383,42 +383,24 @@ services:
       PUID: '1000'
       PGID: '1000'
       TZ: 'Australia/Melbourne'
-    labels:
-      traefik.enable: 'true'
   whoami:
     container_name: 'whoami'
-    image: 'traefik/whoami:latest'
+    image: 'docker.io/traefik/whoami'
     restart: 'unless-stopped'
     networks:
       net: {}
     environment:
       TZ: 'Australia/Melbourne'
-    labels:
-      traefik.enable: 'true'
 ...
 ```
 
 This file is part of the dynamic configuration and should have the path
 `${PWD}/data/traefik/config/dynamic/traefik.yaml`. Please see the [Traefik] service and the volume that mounts the
-`${PWD}/data/traefik/config` in the docker compose above.
+`${PWD}/data/traefik/config` in the docker compose above. The routers use the default certificate unless you configure one,
+for example by adding the `certResolver` option for your ACME configuration to the `tls` section of each router.
 
 ```yaml {title="traefik.yaml"}
 ---
-entryPoints:
-  web:
-    proxyProtocol:
-      insecure: false
-      trustedIPs: []
-    forwardedHeaders:
-      insecure: false
-      trustedIPs: []
-  websecure:
-    proxyProtocol:
-      insecure: false
-      trustedIPs: []
-    forwardedHeaders:
-      insecure: false
-      trustedIPs: []
 tls:
   options:
     modern:
@@ -436,10 +418,10 @@ http:
   middlewares:
     authelia:
       forwardAuth:
-        address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth'
+        address: 'https://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth'
         ## The following commented line is for configuring the Authelia URL in the proxy. We strongly suggest this is
         ## configured in the Session Cookies section of the Authelia configuration.
-        # address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth?authelia_url=https%3A%2F%2F{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}%2F'
+        # address: 'https://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth?authelia_url=https%3A%2F%2F{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}%2F'
         trustForwardHeader: true
         maxResponseBodySize: 8192
         authResponseHeaders:
@@ -454,7 +436,7 @@ http:
     ## The following middleware requires the forward-auth/basic authz endpoint, see the Basic Authentication section.
     authelia-basic:
       forwardAuth:
-        address: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth/basic'
+        address: 'https://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/api/authz/forward-auth/basic'
         trustForwardHeader: true
         maxResponseBodySize: 8192
         authResponseHeaders:
@@ -469,73 +451,65 @@ http:
   routers:
     traefik:
       rule: 'Host(`traefik.{{< sitevar name="domain" nojs="example.com" >}}`)'
-      entryPoints: 'websecure'
+      entryPoints:
+        - 'https'
       service: 'api@internal'
       middlewares:
         - 'authelia@file'
       tls:
         options: 'modern@file'
-        certResolver: 'default'
-        domains:
-          - main: '{{< sitevar name="domain" nojs="example.com" >}}'
-            sans:
-              - '*.{{< sitevar name="domain" nojs="example.com" >}}'
     whoami:
       rule: 'Host(`whoami.{{< sitevar name="domain" nojs="example.com" >}}`)'
-      entryPoints: 'websecure'
-      service: 'whoami-net@docker'
+      entryPoints:
+        - 'https'
+      service: 'whoami@file'
       middlewares:
         - 'authelia@file'
       tls:
         options: 'modern@file'
-        certResolver: 'default'
-        domains:
-          - main: '{{< sitevar name="domain" nojs="example.com" >}}'
-            sans:
-              - '*.{{< sitevar name="domain" nojs="example.com" >}}'
     nextcloud:
       rule: 'Host(`nextcloud.{{< sitevar name="domain" nojs="example.com" >}}`)'
-      entryPoints: 'websecure'
-      service: 'nextcloud-net@docker'
+      entryPoints:
+        - 'https'
+      service: 'nextcloud@file'
       middlewares:
         - 'authelia@file'
       tls:
         options: 'modern@file'
-        certResolver: 'default'
-        domains:
-          - main: '{{< sitevar name="domain" nojs="example.com" >}}'
-            sans:
-              - '*.{{< sitevar name="domain" nojs="example.com" >}}'
     heimdall:
       rule: 'Host(`heimdall.{{< sitevar name="domain" nojs="example.com" >}}`)'
-      entryPoints: 'websecure'
-      service: 'heimdall-net@docker'
+      entryPoints:
+        - 'https'
+      service: 'heimdall@file'
       middlewares:
         - 'authelia-basic@file'
       tls:
         options: 'modern@file'
-        certResolver: 'default'
-        domains:
-          - main: '{{< sitevar name="domain" nojs="example.com" >}}'
-            sans:
-              - '*.{{< sitevar name="domain" nojs="example.com" >}}'
     authelia:
       rule: 'Host(`{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}`)'
-      entryPoints: 'websecure'
+      entryPoints:
+        - 'https'
       service: 'authelia@file'
       tls:
         options: 'modern@file'
-        certResolver: 'default'
-        domains:
-          - main: '{{< sitevar name="domain" nojs="example.com" >}}'
-            sans:
-              - '*.{{< sitevar name="domain" nojs="example.com" >}}'
   services:
     authelia:
       loadBalancer:
         servers:
-          - url: '{{< sitevar name="tls" nojs="http" >}}://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/'
+          - url: 'https://{{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}/'
         serversTransport: 'autheliaMutualTLS'
+    nextcloud:
+      loadBalancer:
+        servers:
+          - url: 'http://nextcloud/'
+    heimdall:
+      loadBalancer:
+        servers:
+          - url: 'http://heimdall/'
+    whoami:
+      loadBalancer:
+        servers:
+          - url: 'http://whoami/'
   serversTransports:
     autheliaMutualTLS:
       certificates:

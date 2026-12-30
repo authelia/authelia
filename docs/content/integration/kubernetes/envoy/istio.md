@@ -78,6 +78,9 @@ meshConfig:
         pathPrefix: '/api/authz/ext-authz/'
         includeRequestHeadersInCheck:
           - 'accept'
+          - 'sec-fetch-mode'
+          - 'sec-fetch-dest'
+          - 'x-requested-with'
           - 'cookie'
           - 'authorization'
           - 'proxy-authorization'
@@ -207,7 +210,7 @@ the client. If you configure any other header using the
 also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
 it may trust it.
 
-With Istio add a `remove` entry for each header to the `request_mutations` of the [EnvoyFilter]. The
+With Istio add a `remove` entry for each header to the `request_mutations` of the [EnvoyFilter](https://istio.io/latest/docs/reference/config/networking/envoy-filter/). The
 `headersToUpstreamOnAllow` in the examples forward every header from Authelia which starts with `remote-` or
 `authelia-`, and you must add any other header to it so that the value from Authelia is forwarded to the backend.
 {{< /callout >}}
@@ -215,6 +218,141 @@ With Istio add a `remove` entry for each header to the `request_mutations` of th
 Use the same namespace and labels as the [Authorization Policy](#authorization-policy). Istio recommends checking each
 [EnvoyFilter] when upgrading. You can do this by sending a request with a `Remote-User` header to a domain with the
 `bypass` policy and confirming the backend does not receive it.
+
+### Gateway API
+
+The [Authorization Policy](#authorization-policy) and [Envoy Filter](#envoy-filter) examples above select the ingress
+gateway using the `app: istio-ingressgateway` label. When you use the [Gateway API] Istio automatically deploys a
+separate ingress gateway for each [Gateway], in the namespace of the [Gateway] and without this label, so those examples
+do not apply to it. Use the following manifests instead, which refer to the [Gateway] using `targetRefs` and require
+Istio v1.22 or higher. The [Mesh Configuration](#mesh-configuration) is the same.
+
+These examples assume the following:
+
+1. The [Gateway API] CRDs are installed.
+2. The [Gateway] is named `gateway` and is deployed to the `istio-ingress` namespace.
+3. There is a TLS Secret named `example-tls` in the `istio-ingress` namespace which is valid for the
+   `*.{{< sitevar name="domain" nojs="example.com" >}}` domain.
+4. There is a Kubernetes Service with the name `app` in the `default` namespace with TCP port `80` configured to route to
+   the application.
+
+The Service Istio deploys for the [Gateway] must preserve the address of the client. See
+[External Traffic Policy](../introduction.md#external-traffic-policy) for more information.
+
+#### Gateway and HTTP Route
+
+The Authelia portal also needs its own [HTTPRoute], which can use the same [Gateway].
+
+```yaml {title="gateway.yaml"}
+---
+apiVersion: 'gateway.networking.k8s.io/v1'
+kind: 'Gateway'
+metadata:
+  name: 'gateway'
+  namespace: 'istio-ingress'
+spec:
+  gatewayClassName: 'istio'
+  listeners:
+    - name: 'https'
+      hostname: '*.{{< sitevar name="domain" nojs="example.com" >}}'
+      port: 443
+      protocol: 'HTTPS'
+      tls:
+        mode: 'Terminate'
+        certificateRefs:
+          - name: 'example-tls'
+      allowedRoutes:
+        namespaces:
+          from: 'All'
+---
+apiVersion: 'gateway.networking.k8s.io/v1'
+kind: 'HTTPRoute'
+metadata:
+  name: 'app'
+  namespace: 'default'
+spec:
+  parentRefs:
+    - name: 'gateway'
+      namespace: 'istio-ingress'
+      sectionName: 'https'
+  hostnames:
+    - 'app.{{< sitevar name="domain" nojs="example.com" >}}'
+  rules:
+    - matches:
+        - path:
+            type: 'PathPrefix'
+            value: '/'
+      backendRefs:
+        - name: 'app'
+          port: 80
+```
+
+#### Gateway Authorization Policy
+
+The [Authorization Policy] must be in the same namespace as the [Gateway]. The `hosts` should only include the domains
+you wish to protect, and should not include the domain of the Authelia portal.
+
+```yaml {title="gateway-authorization-policy.yaml"}
+---
+apiVersion: 'security.istio.io/v1'
+kind: 'AuthorizationPolicy'
+metadata:
+  name: 'example'
+  namespace: 'istio-ingress'
+spec:
+  targetRefs:
+    - group: 'gateway.networking.k8s.io'
+      kind: 'Gateway'
+      name: 'gateway'
+  action: 'CUSTOM'
+  provider:
+    name: 'authelia'
+  rules:
+    - to:
+        - operation:
+            hosts:
+              - 'app.{{< sitevar name="domain" nojs="example.com" >}}'
+```
+
+#### Gateway Envoy Filter
+
+This removes the same headers sent by the client as the [Envoy Filter](#envoy-filter) example for the same reasons, and
+must also be in the same namespace as the [Gateway]. You should not remove these headers with a `RequestHeaderModifier`
+filter in the [HTTPRoute], as this also removes the headers returned by Authelia.
+
+```yaml {title="gateway-envoy-filter.yaml"}
+---
+apiVersion: 'networking.istio.io/v1alpha3'
+kind: 'EnvoyFilter'
+metadata:
+  name: 'authelia-client-headers'
+  namespace: 'istio-ingress'
+spec:
+  targetRefs:
+    - group: 'gateway.networking.k8s.io'
+      kind: 'Gateway'
+      name: 'gateway'
+  configPatches:
+    - applyTo: 'HTTP_FILTER'
+      match:
+        context: 'GATEWAY'
+        listener:
+          filterChain:
+            filter:
+              name: 'envoy.filters.network.http_connection_manager'
+      patch:
+        operation: 'INSERT_FIRST'
+        value:
+          name: 'envoy.filters.http.header_mutation'
+          typed_config:
+            '@type': 'type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation'
+            mutations:
+              request_mutations:
+                - remove: 'remote-user'
+                - remove: 'remote-groups'
+                - remove: 'remote-name'
+                - remove: 'remote-email'
+```
 
 ## FAQ
 
@@ -245,12 +383,16 @@ proxies.
 
 - Istio [External Authentication](https://istio.io/latest/docs/tasks/security/authorization/authz-custom/) Documentation
 - Istio [Authorization Policy] Documentation
+- Istio [Kubernetes Gateway API](https://istio.io/latest/docs/tasks/traffic-management/ingress/gateway-api/) Documentation
 - Istio [IstioOperator Options](https://istio.io/latest/docs/reference/config/istio.operator.v1alpha1/) Documentation
 - Istio [Helm Installation](https://istio.io/latest/docs/setup/install/helm/) Documentation
 - Istio [MeshConfig Extension Provider EnvoyExtAuthz HTTP Provider](https://istio.io/latest/docs/reference/config/istio.mesh.v1alpha1/#MeshConfig-ExtensionProvider-EnvoyExternalAuthorizationHttpProvider) Documentation
 
 [Authorization Policy]: https://istio.io/latest/docs/reference/config/security/authorization-policy/
 [EnvoyFilter]: https://istio.io/latest/docs/reference/config/networking/envoy-filter/
+[Gateway API]: https://gateway-api.sigs.k8s.io/
+[Gateway]: https://gateway-api.sigs.k8s.io/api-types/gateway/
+[HTTPRoute]: https://gateway-api.sigs.k8s.io/api-types/httproute/
 [MeshConfig]: https://istio.io/latest/docs/reference/config/istio.mesh.v1alpha1/
 [Network Topologies]: https://istio.io/latest/docs/ops/configuration/traffic-management/network-topologies/
 [Envoy]: https://www.envoyproxy.io/
