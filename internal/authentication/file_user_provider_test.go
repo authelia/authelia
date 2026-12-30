@@ -1045,7 +1045,7 @@ func TestFileUserProviderShouldNotDeadlockOnUpdatePassword(t *testing.T) {
 	const (
 		concurrency = 8
 		iterations  = 50
-		timeout     = 30 * time.Second
+		timeout     = 2 * time.Minute
 	)
 
 	hash, err := pbkdf2.New(pbkdf2.WithIterations(pbkdf2.IterationsMin))

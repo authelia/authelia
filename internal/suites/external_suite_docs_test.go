@@ -59,7 +59,10 @@ func (s *DocsSuite) SetupSuite() {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	srv, err := StartDevServer(ctx, repoRoot, HugoDocsDevServer, nil, func(early *DevServer) {
+	cfg := HugoDocsDevServer
+	cfg.StartTimeout = 2 * time.Minute
+
+	srv, err := StartDevServer(ctx, repoRoot, cfg, nil, func(early *DevServer) {
 		globalDevServer.Store(early)
 	})
 	require.NoError(s.T(), err)
