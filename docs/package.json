@@ -7,6 +7,7 @@
   "scripts": {
     "create": "hugo new",
     "dev": "hugo server --renderToMemory --disableFastRender --noHTTPCache",
+    "dev:versions": "./tool/versions && hugo server --config config/versions.toml --disableFastRender --noHTTPCache",
     "dev:versioning": "./tool/versions && hugo server --config config/versions.toml --disableFastRender --noHTTPCache",
     "ci": "./tool/versions && hugo server --config config/versions.toml --disableFastRender --noHTTPCache --disableLiveReload",
     "lint": "eslint --format visualstudio --no-warn-ignored --fix",

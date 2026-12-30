@@ -49,7 +49,9 @@
   }
 }
 
+// The site title otherwise shrinks when the navigation bar is full, and its text covers the space before the selector.
 .au-brand:has(+ .au-version) {
+  flex: none;
   margin-right: 0;
 }
 
@@ -61,7 +63,7 @@
 
 // The navigation bar has no room for the selector on the narrowest viewports that show it in full, so the search
 // becomes a button with no text.
-@media (min-width: map-get($grid-breakpoints, xl)) and (max-width: 1399.98px) {
+@media (min-width: map-get($grid-breakpoints, xl)) and (max-width: 1439.98px) {
   .au-navbar:has(.au-version) .au-search {
     width: auto;
 
@@ -69,5 +71,12 @@
     kbd {
       display: none;
     }
+  }
+}
+
+// There is just enough room for the search in full on slightly wider viewports when it's a little narrower.
+@media (min-width: 1440px) and (max-width: 1479.98px) {
+  .au-navbar:has(.au-version) .au-search {
+    width: 13rem;
   }
 }

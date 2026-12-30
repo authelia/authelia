@@ -39,7 +39,10 @@
   display: inline-flex;
   gap: var(--au-space-1);
   align-items: center;
-  padding: 0;
+
+  // Makes the button easier to press without moving anything around it.
+  padding: var(--au-space-3) var(--au-space-2);
+  margin: calc(-1 * var(--au-space-3)) calc(-1 * var(--au-space-2));
   font: inherit;
   color: inherit;
   background: none;

@@ -1,5 +1,7 @@
-{{- /* Badge for the version a feature arrived in, which reads as upcoming until that version is the latest release. Context: the version, i.e. "4.39" or "4.39.21". */ -}}
-{{- if partial "authelia/is-released" . -}}
+{{- /* Badge for the version a feature arrived in, which reads as upcoming until that version is the latest release. Context: the version, i.e. "4.39" or "4.39.21", or "soon" when it has no version yet. */ -}}
+{{- if eq . "soon" -}}
+<span class="au-feature-version au-feature-version-upcoming">Coming soon</span>
+{{- else if partial "authelia/is-released" . -}}
 <span class="au-feature-version">Since v{{ . }}</span>
 {{- else -}}
 <span class="au-feature-version au-feature-version-upcoming">Coming in v{{ . }}</span>

@@ -534,6 +534,11 @@
   margin-top: var(--au-space-6);
 }
 
+// Fills a whole row of the grid, for a feature which would otherwise be alone on the last one.
+.au-feature-wide {
+  grid-column: 1 / -1;
+}
+
 .au-feature-version {
   position: absolute;
   top: var(--au-space-8);

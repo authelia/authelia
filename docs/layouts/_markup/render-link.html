@@ -16,6 +16,22 @@
       {{- end -}}
       {{- with .Page.GetPage $url.Path -}}
         {{- $link = printf "%s%s" .RelPermalink $fragment -}}
+        {{- /*
+        A page which is not versioned may link to a section which is not released, i.e. it's only in vnext. Only these links
+        are checked, as pages which are versioned link to each other and checking those could wait on each other forever.
+        */ -}}
+        {{- if and $url.Fragment (partial "authelia/is-versioned.html" .) (not (partial "authelia/is-versioned.html" $.Page)) -}}
+          {{- if not (.Fragments.Identifiers.Contains $url.Fragment) -}}
+            {{- $target := .Path -}}
+            {{- range where hugo.Sites "Version.Name" "vnext" -}}
+              {{- with .GetPage $target -}}
+                {{- if .Fragments.Identifiers.Contains $url.Fragment -}}
+                  {{- $link = printf "%s%s" .RelPermalink $fragment -}}
+                {{- end -}}
+              {{- end -}}
+            {{- end -}}
+          {{- end -}}
+        {{- end -}}
       {{- else -}}
         {{- /* The page is not in this documentation version, i.e. it is in a section which is not versioned. */ -}}
         {{- with .Page.File -}}

@@ -18,9 +18,24 @@
             </svg>
           </button>
           <ul class="dropdown-menu au-menu" aria-labelledby="{{ $id }}">
+            {{- /* The space for the check is only kept when one of the items is the page being rendered. */ -}}
+            {{- $current := "" -}}
+            {{- range .Children -}}
+            {{- if eq (.URL | relURL) $.RelPermalink }}{{ $current = .URL }}{{ end -}}
+            {{- end -}}
             {{- range .Children }}
+            {{- if .Params.divider }}
+            <li><hr class="dropdown-divider"></li>
+            {{- end }}
             <li>
-              <a class="dropdown-item" href="{{ .URL | relURL }}">{{ .Name }}</a>
+              <a class="dropdown-item{{ if eq .URL $current }} current{{ end }}" href="{{ .URL | relURL }}"{{ if eq .URL $current }} aria-current="page"{{ end }}>
+                {{- if $current }}
+                <svg xmlns="http://www.w3.org/2000/svg" class="au-menu-check" width="16" height="16" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 12l5 5l10 -10"></path>
+                </svg>
+                {{- end }}
+                {{ .Name }}
+              </a>
             </li>
             {{- end }}
           </ul>

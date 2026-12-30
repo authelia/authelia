@@ -55,6 +55,12 @@
     font-weight: 600;
     color: var(--au-link);
   }
+
+  .dropdown-divider {
+    margin: var(--au-space-1-5) var(--au-space-2);
+    border-top: 1px solid var(--au-menu-border);
+    opacity: 1;
+  }
 }
 
 .au-menu-chevron {

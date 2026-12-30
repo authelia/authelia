@@ -40,6 +40,12 @@
           <h4>Intuitive User Interface</h4>
           <p>The login portal is super straight forward and the workflow is completely transparent to your users.</p>
         </div>
+        <div class="au-feature au-feature-wide">
+          <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/device-mobile" "id" "feature-device-mobile" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
+          {{ partial "authelia/feature-version.html" "soon" }}
+          <h4>Free Authentication App</h4>
+          <p>Our own app for multi-factor authentication with Authelia, free for everyone. It will complement <a href="./overview/authentication/push-notification/">Duo</a> rather than replace it, and sign its attestations with <a href="./overview/security/post-quantum-cryptography/">post-quantum cryptography</a>.</p>
+        </div>
       </div>
     </div>
     <div class="au-feature-group">
@@ -73,7 +79,7 @@
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/building-bank" "id" "feature-building-bank" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
           {{ partial "authelia/feature-version.html" "4.40" }}
           <h4>Financial-Grade Security</h4>
-          <p>Hold OpenID Connect 1.0 clients to the <a href="./integration/openid-connect/security-profiles/">FAPI security profiles</a>, designed for high-value APIs such as open banking.</p>
+          <p>Hold OpenID Connect 1.0 clients to the <a href="{{ partial "authelia/feature-url" "/integration/openid-connect/security-profiles/" }}">FAPI security profiles</a>, designed for high-value APIs such as open banking.</p>
         </div>
         <div class="au-feature">
           <div class="au-feature-icon">{{ partial "inline-svg" (dict "src" "outline/atom-2" "id" "feature-atom-2" "width" "20" "height" "20" "aria-hidden" "true") }}</div>
