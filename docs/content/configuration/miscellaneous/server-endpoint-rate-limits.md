@@ -15,7 +15,7 @@ parent: "miscellaneous"
 weight: 199210
 toc: true
 aliases:
-  - /c/authz
+  - /c/rate-limits
 seo:
   title: "" # custom title (optional)
   description: "" # custom description (recommended)
