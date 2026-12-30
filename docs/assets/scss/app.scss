@@ -6,6 +6,9 @@
 
 // Source: https://getbootstrap.com/docs/5.3/customize/sass/#importing
 
+// 0. Restore the global color functions removed in Dart Sass 2
+@import "common/functions-compat";
+
 // 1. Include functions first (so you can manipulate colors, SVGs, calc, etc)
 @import "bootstrap/scss/functions";
 
