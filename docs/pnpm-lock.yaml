@@ -193,6 +193,10 @@ overrides:
   shell-quote: 1.12.1
   tar: 8.2.3
 
+patchedDependencies:
+  '@thulite/doks-core@1.9.4': b7dc20076cea63aa72a196d6fd2ed8c634d393a63f15274f95258f279640f4c9
+  '@thulite/seo@2.4.4': 03727ea48f443b4cce840149da27b40b48d38c9a464ad8f533deabc51892f1a9
+
 importers:
 
   .:
@@ -211,7 +215,7 @@ importers:
         version: 2.0.4(yaml@2.9.1)
       '@thulite/doks-core':
         specifier: 1.9.4
-        version: 1.9.4
+        version: 1.9.4(patch_hash=b7dc20076cea63aa72a196d6fd2ed8c634d393a63f15274f95258f279640f4c9)
       '@thulite/images':
         specifier: 3.3.4
         version: 3.3.4
@@ -220,7 +224,7 @@ importers:
         version: 1.2.2
       '@thulite/seo':
         specifier: 2.4.4
-        version: 2.4.4
+        version: 2.4.4(patch_hash=03727ea48f443b4cce840149da27b40b48d38c9a464ad8f533deabc51892f1a9)
       bootstrap-icons:
         specifier: 1.13.2
         version: 1.13.2
@@ -3475,7 +3479,7 @@ snapshots:
       - tsx
       - yaml
 
-  '@thulite/doks-core@1.9.4':
+  '@thulite/doks-core@1.9.4(patch_hash=b7dc20076cea63aa72a196d6fd2ed8c634d393a63f15274f95258f279640f4c9)':
     dependencies:
       '@thulite/bootstrap': 1.2.4
       basiclightbox: 5.0.4
@@ -3486,7 +3490,7 @@ snapshots:
 
   '@thulite/inline-svg@1.2.2': {}
 
-  '@thulite/seo@2.4.4': {}
+  '@thulite/seo@2.4.4(patch_hash=03727ea48f443b4cce840149da27b40b48d38c9a464ad8f533deabc51892f1a9)': {}
 
   '@types/convert-source-map@2.0.3': {}
 

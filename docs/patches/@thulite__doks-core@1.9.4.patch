@@ -1,0 +1,118 @@
+diff --git a/layouts/blog/list.html b/layouts/blog/list.html
+index eacb1099cf787065acb05658f159256be61ccdb4..341e8e26eb9ec92631b15dc7f6d851f4b31344f3 100644
+--- a/layouts/blog/list.html
++++ b/layouts/blog/list.html
+@@ -14,7 +14,7 @@
+     {{ else -}}
+       <h1 class="text-center">{{ .Title }}</h1>
+     {{ end -}}
+-    {{ with .Params.summary -}}<p class="lead text-center">{{ . }}</p>{{ end -}}
++    {{ with .RawSummary -}}<p class="lead text-center">{{ . }}</p>{{ end -}}
+     {{ with .Content -}}<div class="text-center">{{ . }}</div>{{ end -}}
+   </div>
+ </div>
+@@ -38,8 +38,8 @@
+         {{ end -}}
+         <div class="card-body">
+           <article>
+-            <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Params.title }}</a></h2>
+-            <p>{{ .Params.summary | safeHTML }}</p>
++            <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
++            <p>{{ .RawSummary | safeHTML }}</p>
+             {{ partial "main/blog-meta.html" . -}}
+           </article>
+         </div>
+diff --git a/layouts/blog/single.html b/layouts/blog/single.html
+index c48bb1536a3c5087549f0fe50e90b02fc409ef98..f42be2518acc6e4c48d904c08ebd147e57dcc270 100644
+--- a/layouts/blog/single.html
++++ b/layouts/blog/single.html
+@@ -23,7 +23,7 @@
+     {{ end -}}
+   {{ end -}}
+   <div class="col-md-12 col-lg-9">
+-    {{ with .Params.summary -}}<p class="lead">{{ . }}</p>{{ end -}}
++    {{ with .RawSummary -}}<p class="lead">{{ . }}</p>{{ end -}}
+     {{ .Content }}
+     {{ if .Params.tags -}}
+     <div class="tag-list-single">
+@@ -54,8 +54,8 @@
+             <div class="card">
+               <div class="card-body">
+                 <article>
+-                  <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Params.title }}</a></h2>
+-                  <p>{{ .Params.summary | safeHTML }}</p>
++                  <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
++                  <p>{{ .RawSummary | safeHTML }}</p>
+                   {{ partial "main/blog-meta.html" . -}}
+                 </article>
+               </div>
+diff --git a/layouts/legal/single.html b/layouts/legal/single.html
+index 0a4bb842a109922c93d7229eedb8f6580cdd9e28..8745ab09c4fb959d69319409cfcfc09fe15eb4ea 100644
+--- a/layouts/legal/single.html
++++ b/layouts/legal/single.html
+@@ -21,7 +21,7 @@
+     </div>
+   {{ end -}}
+   <div class="col-md-12 col-lg-9">
+-    {{ with .Params.summary -}}<p class="lead">{{ . }}</p>{{ end -}}
++    {{ with .RawSummary -}}<p class="lead">{{ . }}</p>{{ end -}}
+     {{ .Content }}
+     {{ if .Params.tags -}}
+     <div class="tag-list-single">
+@@ -52,8 +52,8 @@
+             <div class="card">
+               <div class="card-body">
+                 <article>
+-                  <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Params.title }}</a></h2>
+-                  <p>{{ .Params.summary | safeHTML }}</p>
++                  <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
++                  <p>{{ .RawSummary | safeHTML }}</p>
+                   {{ partial "main/blog-meta.html" . -}}
+                 </article>
+               </div>
+diff --git a/layouts/list.html b/layouts/list.html
+index 480e100ef02030501ee3164745463558fcda2e89..aabf25019c57738b35bd668750d7bba0487b2f22 100644
+--- a/layouts/list.html
++++ b/layouts/list.html
+@@ -10,7 +10,7 @@
+ 					{{ if in (.RelPermalink | string) $currentSection.RelPermalink }}
+ 						<div class="card my-3">
+ 							<div class="card-body">
+-								<a class="stretched-link" href="{{ .RelPermalink }}">{{ .Params.title | title }} &rarr;</a>
++								<a class="stretched-link" href="{{ .RelPermalink }}">{{ .Title | title }} &rarr;</a>
+ 							</div>
+ 						</div>
+ 					{{ end }}
+diff --git a/layouts/single.markdown b/layouts/single.markdown
+index e4a3b54b572bc6e1c84ada9a6bc53970f7bf9f25..a00e0c3dac00a3f2d0643517aaac3d3eab7799b6 100644
+--- a/layouts/single.markdown
++++ b/layouts/single.markdown
+@@ -1,3 +1,3 @@
+ # {{ .Title -}}
+-{{ .Params.summary }}
++{{ .RawSummary }}
+ {{ .RawContent -}}
+diff --git a/layouts/term.html b/layouts/term.html
+index 4a318cf31c2ddd03c84bf69693a8e4afb256c1f9..0f0be158555ea280e924425453fa87e19d167a7f 100644
+--- a/layouts/term.html
++++ b/layouts/term.html
+@@ -18,7 +18,7 @@
+ 
+     <h1 class="text-center">{{ .Title }}</h1>
+   {{ end -}}
+-    {{ with .Params.summary -}}<p class="lead text-center">{{ . }}</p>{{ end -}}
++    {{ with .RawSummary -}}<p class="lead text-center">{{ . }}</p>{{ end -}}
+     {{ with .Content -}}<div class="text-center">{{ . }}</div>{{ end -}}
+   </div>
+ </div>
+@@ -42,8 +42,8 @@
+         {{ end -}}
+         <div class="card-body">
+           <article>
+-            <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Params.title }}</a></h2>
+-            <p>{{ .Params.summary | safeHTML }}</p>
++            <h2 class="h3"><a class="stretched-link text-body" href="{{ .RelPermalink }}">{{ .Title }}</a></h2>
++            <p>{{ .RawSummary | safeHTML }}</p>
+             {{ partial "main/blog-meta.html" . -}}
+           </article>
+         </div>

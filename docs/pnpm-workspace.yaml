@@ -17,3 +17,6 @@ overrides:
 minimumReleaseAgeExclude:
   - '@thulite/doks-core@1.9.4'
   - tar@8.0.5
+patchedDependencies:
+  '@thulite/doks-core@1.9.4': patches/@thulite__doks-core@1.9.4.patch
+  '@thulite/seo@2.4.4': patches/@thulite__seo@2.4.4.patch

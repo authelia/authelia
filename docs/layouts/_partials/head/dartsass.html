@@ -5,7 +5,7 @@
     "outputStyle" (cond hugo.IsDevelopment "expanded" "compressed")
     "transpiler" "dartsass"
     "includePaths" (slice "node_modules")
-    "silenceDeprecations" (slice "import" "if-function" "global-builtin" "color-functions")
+    "silenceDeprecations" (slice "import" "if-function" "global-builtin")
     "silenceDependencyDeprecations" true
   -}}
   {{ with . | css.Sass $opts -}}

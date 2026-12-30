@@ -1,0 +1,36 @@
+diff --git a/layouts/_partials/seo/description.html b/layouts/_partials/seo/description.html
+index 7f8fccffe16345fa5aa32775fd0346b5e7fa270e..b2517ff4e7c73134308c37b84fcf63c620c217b5 100644
+--- a/layouts/_partials/seo/description.html
++++ b/layouts/_partials/seo/description.html
+@@ -30,8 +30,8 @@
+ 	{{- $description = .Description }}
+ {{- else if and $summaryFallback $curPage.Summary }}
+ 	{{- $description = $curPage.Summary | plainify }}
+-{{- else if and $summaryFallback $curPage.Params.summary }}
+-	{{- $description = $curPage.Params.summary | plainify }}
++{{- else if and $summaryFallback $curPage.RawSummary }}
++	{{- $description = $curPage.RawSummary | plainify }}
+ {{- else if site.Params.seo.description.siteParamsFallback }}
+   {{- $description = site.Params.Description }}
+ {{- end }}
+diff --git a/layouts/_partials/seo/schemas/blogposting.html b/layouts/_partials/seo/schemas/blogposting.html
+index 1fe109765902630cabc762e3445f66859733e5b2..d714fe4895a0eaf45afaaf80230b3351cab1ef48 100644
+--- a/layouts/_partials/seo/schemas/blogposting.html
++++ b/layouts/_partials/seo/schemas/blogposting.html
+@@ -5,14 +5,14 @@
+ {{- if .Params.seo.title }}
+ 	{{ $title = .Params.seo.title }}
+ {{- else }}
+-  {{ $title = .Params.title }}
++  {{ $title = .Title }}
+ {{- end }}
+ 
+ {{- $description := "" }}
+ {{- if .Params.seo.description }}
+ 	{{ $description = .Params.seo.description }}
+ {{- else }}
+-	{{ $description = .Params.description }}
++	{{ $description = .Description }}
+ {{- end }}
+ 
+ <script type="application/ld+json">

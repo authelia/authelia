@@ -1,0 +1,31 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Dart Sass 2 removed these global color functions, which Bootstrap 5 and Doks still call. Without these definitions
+// the calls are emitted as plain CSS functions.
+@use "sass:color";
+@use "sass:math";
+
+// Bootstrap uses the channels as list indexes, so they must be integers.
+@function red($color) {
+  @return math.round(color.channel($color, "red", $space: rgb));
+}
+
+@function green($color) {
+  @return math.round(color.channel($color, "green", $space: rgb));
+}
+
+@function blue($color) {
+  @return math.round(color.channel($color, "blue", $space: rgb));
+}
+
+@function opacity($color) {
+  @return color.channel($color, "alpha");
+}
+
+@function darken($color, $amount) {
+  @return color.adjust($color, $lightness: -$amount, $space: hsl);
+}
