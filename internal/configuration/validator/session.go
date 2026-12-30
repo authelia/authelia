@@ -133,8 +133,12 @@ func validateSessionFederationCallbackRoutes(config *schema.Configuration, valid
 			continue
 		}
 
-		if _, ok := reserved[cookie.Federation.CallbackPath]; ok {
-			validator.Push(fmt.Errorf(errFmtSessionDomainFederationCallbackRoute, sessionDomainDescriptor(i, cookie), cookie.Federation.CallbackPath))
+		if _, ok := reserved[schema.SessionCookieFederationCallbackPath]; ok {
+			validator.Push(fmt.Errorf(
+				errFmtSessionDomainFederationCallbackRoute,
+				sessionDomainDescriptor(i, cookie),
+				schema.SessionCookieFederationCallbackPath,
+			))
 		}
 	}
 }
@@ -214,10 +218,6 @@ func validateSessionCookieFederation(i int, config *schema.Session, validator *s
 		return
 	}
 
-	if f.CallbackPath == "" {
-		f.CallbackPath = schema.DefaultSessionCookieFederationCallbackPath
-	}
-
 	if f.CodeTTL == 0 {
 		f.CodeTTL = schema.DefaultSessionCookieFederationCodeTTL
 	}
@@ -227,10 +227,6 @@ func validateSessionCookieFederation(i int, config *schema.Session, validator *s
 	if f.CodeTTL < schema.MinimumSessionCookieFederationCodeTTL ||
 		f.CodeTTL > schema.MaximumSessionCookieFederationCodeTTL {
 		validator.Push(fmt.Errorf(errFmtSessionDomainFederationCodeTTL, sessionDomainDescriptor(i, d), f.CodeTTL))
-	}
-
-	if !validSessionFederationCallbackPath(f.CallbackPath) {
-		validator.Push(fmt.Errorf(errFmtSessionDomainFederationCallbackPath, sessionDomainDescriptor(i, d), f.CallbackPath))
 	}
 
 	for _, domain := range f.AllowedRedirectDomains {
@@ -303,20 +299,6 @@ func validateSessionCookieFederationUpstream(i int, config *schema.Session, vali
 	if target.Federation != nil && target.Federation.Enabled {
 		validator.Push(fmt.Errorf(errFmtSessionDomainFederationUpstreamChain, sessionDomainDescriptor(i, d), upstream))
 	}
-}
-
-func validSessionFederationCallbackPath(value string) bool {
-	if value == "" || value == "/" || strings.HasPrefix(value, "//") || strings.ContainsAny(value, "?#") {
-		return false
-	}
-
-	if !strings.HasPrefix(value, "/") {
-		return false
-	}
-
-	u, err := url.ParseRequestURI(value)
-
-	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == value && path.Clean(value) == value
 }
 
 func normalizeSessionAutheliaURL(value *url.URL) {

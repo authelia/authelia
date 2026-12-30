@@ -83,7 +83,6 @@ func newTestFederationEnv(t *testing.T, mutate ...func(config *schema.Configurat
 		Enabled:             true,
 		AutoRedirect:        true,
 		UpstreamAutheliaURL: testFederationMustParseURL("https://login.example.com:8080"),
-		CallbackPath:        schema.DefaultSessionCookieFederationCallbackPath,
 		CodeTTL:             schema.DefaultSessionCookieFederationCodeTTL,
 	}
 

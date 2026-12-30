@@ -813,7 +813,6 @@ var Keys = []string{
 	"session.cookies[].federation",
 	"session.cookies[].federation.allowed_redirect_domains",
 	"session.cookies[].federation.auto_redirect",
-	"session.cookies[].federation.callback_path",
 	"session.cookies[].federation.code_ttl",
 	"session.cookies[].federation.enabled",
 	"session.cookies[].federation.upstream_authelia_url",

@@ -890,9 +890,7 @@ const (
 		"with value '%s' references a session cookie which also has federation enabled which would create a federation chain"
 	errFmtSessionDomainFederationCodeTTL = "session: domain config %s: option 'federation.code_ttl' must be between 5s and " +
 		"2m but it's configured as '%s'"
-	errFmtSessionDomainFederationCallbackPath = "session: domain config %s: option 'federation.callback_path' must be an " +
-		"absolute path starting with '/' without a query or fragment but it's configured as '%s'"
-	errFmtSessionDomainFederationCallbackRoute = "session: domain config %s: option 'federation.callback_path' '%s' " +
+	errFmtSessionDomainFederationCallbackRoute = "session: domain config %s: the federation callback route '%s' " +
 		"conflicts with an existing GET route"
 	errFmtSessionDomainFederationRedirectInvalid = "session: domain config %s: option 'federation.allowed_redirect_domains' " +
 		"item '%s' is not a valid hostname"

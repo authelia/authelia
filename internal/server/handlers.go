@@ -259,19 +259,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 	r.GET("/api/authz/federation/start", middlewareAPI(handlers.FederationStartGET))
 	r.GET("/api/authz/federation/authorize", middlewareAPI(handlers.FederationAuthorizeGET))
 
-	federationCallbackPaths := map[string]struct{}{
-		"/api/authz/federation/callback": {},
-	}
-
-	for _, cookie := range config.Session.Cookies {
-		if cookie.Federation != nil && cookie.Federation.Enabled && strings.HasPrefix(cookie.Federation.CallbackPath, "/") {
-			federationCallbackPaths[cookie.Federation.CallbackPath] = struct{}{}
-		}
-	}
-
-	for callbackPath := range federationCallbackPaths {
-		r.GET(callbackPath, middlewareAPI(handlers.FederationCallbackGET))
-	}
+	r.GET("/api/authz/federation/callback", middlewareAPI(handlers.FederationCallbackGET))
 
 	for name, endpoint := range config.Server.Endpoints.Authz {
 		uri := path.Join(pathAuthz, name)

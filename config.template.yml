@@ -1094,9 +1094,6 @@ session:
         ## Federation chains and self references are not permitted.
         # upstream_authelia_url: 'https://auth.example.com'
 
-        ## The absolute path on this domain's authelia_url which receives the federation callback.
-        # callback_path: '/api/authz/federation/callback'
-
         ## The lifetime of a single-use federation code. Must be between 5s and 120s.
         # code_ttl: '30s'
 

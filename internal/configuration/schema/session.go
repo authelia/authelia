@@ -47,7 +47,7 @@ type SessionCookie struct {
 	AnchorRemoteIP *SessionCookieAnchorRemoteIP `koanf:"anchor_remote_ip" yaml:"anchor_remote_ip,omitempty" toml:"anchor_remote_ip,omitempty" json:"anchor_remote_ip,omitempty" jsonschema:"title=Anchor Remote IP" jsonschema_description:"Destroys sessions for this session cookie configuration when they're used from a remote IP outside of the network they were created from."`
 
   ClearSiteData []string `koanf:"clear_site_data" yaml:"clear_site_data,omitempty" toml:"clear_site_data,omitempty" json:"clear_site_data,omitempty" jsonschema:"default=cache,uniqueItems,enum=cache,enum=cookies,enum=storage,title=Clear Site Data" jsonschema_description:"The types of data the browser is asked to clear for this session cookie configuration when the user logs out, using the Clear-Site-Data header. An empty list disables the header."`
-  
+
 	Federation *SessionCookieFederation `koanf:"federation" yaml:"federation,omitempty" toml:"federation,omitempty" json:"federation,omitempty" jsonschema:"title=Federation" jsonschema_description:"Opt-in cross-domain session federation which delegates authentication to another configured Authelia URL."`
 
   Legacy bool `yaml:"-" toml:"-" json:"-"`
@@ -60,7 +60,6 @@ type SessionCookieFederation struct {
 	Enabled                bool          `koanf:"enabled" yaml:"enabled,omitempty" toml:"enabled,omitempty" json:"enabled,omitempty" jsonschema:"default=false,title=Enabled" jsonschema_description:"Enables cross-domain session federation for this session cookie domain."`
 	AutoRedirect           bool          `koanf:"auto_redirect" yaml:"auto_redirect,omitempty" toml:"auto_redirect,omitempty" json:"auto_redirect,omitempty" jsonschema:"default=false,title=Auto Redirect" jsonschema_description:"Automatically redirects unauthenticated browsers visiting the portal root to the upstream Authelia URL instead of displaying a federation sign-in button."`
 	UpstreamAutheliaURL    *url.URL      `koanf:"upstream_authelia_url" yaml:"upstream_authelia_url,omitempty" toml:"upstream_authelia_url,omitempty" json:"upstream_authelia_url,omitempty" jsonschema:"format=uri,title=Upstream Authelia URL" jsonschema_description:"The Authelia URL of another configured session cookie domain which authenticates users for this federated domain. It must exactly match another configured authelia_url."`
-	CallbackPath           string        `koanf:"callback_path" yaml:"callback_path,omitempty" toml:"callback_path,omitempty" json:"callback_path,omitempty" jsonschema:"default=/api/authz/federation/callback,title=Callback Path" jsonschema_description:"The absolute path on this Authelia URL which receives the federation callback."`
 	CodeTTL                time.Duration `koanf:"code_ttl" yaml:"code_ttl,omitempty" toml:"code_ttl,omitempty" json:"code_ttl,omitempty" jsonschema:"default=30s,title=Code TTL" jsonschema_description:"The lifetime of a single-use federation code."`
 	AllowedRedirectDomains []string      `koanf:"allowed_redirect_domains" yaml:"allowed_redirect_domains,omitempty" toml:"allowed_redirect_domains,omitempty" json:"allowed_redirect_domains,omitempty" jsonschema:"title=Allowed Redirect Domains" jsonschema_description:"The domains which are permitted as post-federation redirection targets. Each domain must be within the cookie domain scope of this session cookie configuration."`
 }
@@ -84,8 +83,8 @@ var DefaultSessionCookieClearSiteData = []string{ClearSiteDataCache}
 
 // Defaults for cross-domain session federation.
 const (
-	// DefaultSessionCookieFederationCallbackPath is the default callback path for a federated session cookie domain.
-	DefaultSessionCookieFederationCallbackPath = "/api/authz/federation/callback"
+	// SessionCookieFederationCallbackPath is the default callback path for a federated session cookie domain.
+	SessionCookieFederationCallbackPath = "/api/authz/federation/callback"
 
 	// DefaultSessionCookieFederationCodeTTL is the default lifetime of a federation code.
 	DefaultSessionCookieFederationCodeTTL = 30 * time.Second

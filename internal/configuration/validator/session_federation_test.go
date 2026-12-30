@@ -42,7 +42,6 @@ func TestShouldValidateSessionCookieFederation(t *testing.T) {
 	require.NotNil(t, federation)
 	assert.True(t, federation.Enabled)
 	assert.False(t, federation.AutoRedirect)
-	assert.Equal(t, schema.DefaultSessionCookieFederationCallbackPath, federation.CallbackPath)
 	assert.Equal(t, schema.DefaultSessionCookieFederationCodeTTL, federation.CodeTTL)
 }
 
@@ -65,7 +64,6 @@ func TestShouldIgnoreDisabledSessionCookieFederation(t *testing.T) {
 	config.Session.Cookies[0].Federation = &schema.SessionCookieFederation{
 		Enabled:             false,
 		UpstreamAutheliaURL: MustParseURL("not-a-url"),
-		CallbackPath:        "invalid",
 		CodeTTL:             time.Second,
 		AllowedRedirectDomains: []string{
 			"not a hostname",
@@ -184,41 +182,6 @@ func TestShouldValidateSessionCookieFederationCodeTTL(t *testing.T) {
 			if tc.expected == "" {
 				assert.False(t, validator.HasErrors(), "unexpected errors: %v", validator.Errors())
 				assert.Equal(t, tc.ttl, config.Session.Cookies[1].Federation.CodeTTL)
-			} else {
-				require.Len(t, validator.Errors(), 1)
-				assert.EqualError(t, validator.Errors()[0], tc.expected)
-			}
-		})
-	}
-}
-
-func TestShouldValidateSessionCookieFederationCallbackPath(t *testing.T) {
-	testCases := []struct {
-		name     string
-		value    string
-		expected string
-	}{
-		{"ShouldAcceptCustom", "/custom/federation/callback", ""},
-		{"ShouldRejectRelative", "api/authz/federation/callback", "session: domain config #2 (domain 'example2.com'): option 'federation.callback_path' must be an absolute path starting with '/' without a query or fragment but it's configured as 'api/authz/federation/callback'"},
-		{"ShouldRejectRoot", "/", "session: domain config #2 (domain 'example2.com'): option 'federation.callback_path' must be an absolute path starting with '/' without a query or fragment but it's configured as '/'"},
-		{"ShouldRejectProtocolRelative", "//evil.example/callback", "session: domain config #2 (domain 'example2.com'): option 'federation.callback_path' must be an absolute path starting with '/' without a query or fragment but it's configured as '//evil.example/callback'"},
-		{"ShouldRejectQuery", "/callback?foo=bar", "session: domain config #2 (domain 'example2.com'): option 'federation.callback_path' must be an absolute path starting with '/' without a query or fragment but it's configured as '/callback?foo=bar'"},
-		{"ShouldRejectFragment", "/callback#fragment", "session: domain config #2 (domain 'example2.com'): option 'federation.callback_path' must be an absolute path starting with '/' without a query or fragment but it's configured as '/callback#fragment'"},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			validator := schema.NewStructValidator()
-			config := newDefaultFederationSessionConfig()
-			config.Session.Cookies[1].Federation.CallbackPath = tc.value
-
-			ValidateSession(&config, validator)
-
-			assert.False(t, validator.HasWarnings())
-
-			if tc.expected == "" {
-				assert.False(t, validator.HasErrors(), "unexpected errors: %v", validator.Errors())
-				assert.Equal(t, tc.value, config.Session.Cookies[1].Federation.CallbackPath)
 			} else {
 				require.Len(t, validator.Errors(), 1)
 				assert.EqualError(t, validator.Errors()[0], tc.expected)

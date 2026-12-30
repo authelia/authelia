@@ -525,7 +525,6 @@ session:
         enabled: true
         auto_redirect: false
         upstream_authelia_url: 'https://auth.example.com'
-        callback_path: '/api/authz/federation/callback'
         code_ttl: '30s'
         allowed_redirect_domains:
           - 'app.example2.com'
@@ -557,15 +556,6 @@ federated domain. This option is required when [enabled](#enabled) is true. It m
 2. Exactly match the `authelia_url` of another configured session cookie.
 3. Not reference this same session cookie configuration, and not reference a session cookie which itself has
    federation enabled. Federation chains are not permitted.
-
-##### callback_path
-
-{{< confkey type="string" default="/api/authz/federation/callback" required="no" >}}
-
-The absolute path on this domain's [authelia_url](#authelia_url) which receives the federation callback. It must
-start with `/` and must not contain a query string or fragment. The default is
-`/api/authz/federation/callback`. Authelia registers the callback route automatically for the default path and for
-each path configured by an enabled federation domain.
 
 ##### code_ttl
 

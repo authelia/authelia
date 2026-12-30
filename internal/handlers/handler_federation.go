@@ -463,10 +463,7 @@ func federationIssuerMatches(issuer, upstream *url.URL) bool {
 }
 
 func federationCallbackBrowserPath(config schema.SessionCookie) string {
-	callbackPath := schema.DefaultSessionCookieFederationCallbackPath
-	if config.Federation != nil && config.Federation.CallbackPath != "" {
-		callbackPath = config.Federation.CallbackPath
-	}
+	callbackPath := schema.SessionCookieFederationCallbackPath
 
 	if config.AutheliaURL == nil {
 		return callbackPath
