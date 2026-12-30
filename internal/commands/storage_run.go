@@ -1595,11 +1595,11 @@ func runStorageUserTOTPGenerate(ctx middlewares.ServiceContext, w io.Writer, sto
 	extraInfo := ""
 
 	if filename != "" {
-		if _, err = os.Stat(filename); !os.IsNotExist(err) {
-			return errors.New("image output filepath already exists")
-		}
+		if file, err = os.OpenFile(filename, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); err != nil {
+			if errors.Is(err, os.ErrExist) {
+				return errors.New("image output filepath already exists")
+			}
 
-		if file, err = os.Create(filename); err != nil {
 			return err
 		}
 
@@ -1948,7 +1948,16 @@ func runStorageUserTOTPExportPNG(ctx middlewares.ServiceContext, w io.Writer, st
 		}
 
 		for _, c := range configs {
-			if file, err = os.Create(filepath.Join(dir, fmt.Sprintf("%s.png", c.Username))); err != nil {
+			if c.Username == "" || c.Username == "." || c.Username == ".." || strings.ContainsAny(c.Username, "/\\\x00") {
+				return fmt.Errorf("invalid username '%s' for PNG export", c.Username)
+			}
+
+			pngName := fmt.Sprintf("%s.png", c.Username)
+			if filepath.Base(pngName) != pngName {
+				return fmt.Errorf("invalid username '%s' for PNG export", c.Username)
+			}
+
+			if file, err = os.OpenFile(filepath.Join(dir, pngName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600); err != nil {
 				return err
 			}
 
@@ -1964,7 +1973,9 @@ func runStorageUserTOTPExportPNG(ctx middlewares.ServiceContext, w io.Writer, st
 				return err
 			}
 
-			_ = file.Close()
+			if err = file.Close(); err != nil {
+				return err
+			}
 		}
 
 		l := len(configs)
