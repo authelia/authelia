@@ -890,8 +890,6 @@ const (
 		"with value '%s' references a session cookie which also has federation enabled which would create a federation chain"
 	errFmtSessionDomainFederationCodeTTL = "session: domain config %s: option 'federation.code_ttl' must be between 5s and " +
 		"2m but it's configured as '%s'"
-	errFmtSessionDomainFederationCallbackRoute = "session: domain config %s: the federation callback route '%s' " +
-		"conflicts with an existing GET route"
 	errFmtSessionDomainFederationRedirectInvalid = "session: domain config %s: option 'federation.allowed_redirect_domains' " +
 		"item '%s' is not a valid hostname"
 	errFmtSessionDomainFederationRedirectScope = "session: domain config %s: option 'federation.allowed_redirect_domains' " +
@@ -946,6 +944,7 @@ const (
 	errFmtServerEndpointsRateLimitsIPv6Mask              = "server: endpoints: rate_limits: %s: option 'ipv6_mask' has a value of '%d' but it must be between %d and %d"
 	errFmtServerEndpointsAuthzURIParser                  = "server: endpoints: authz: %s: option 'uri_parser' must be the name of a uri parser definition but it's configured as '%s'"
 	errFmtServerEndpointsAuthzInvalidName                = "server: endpoints: authz: %s: contains invalid characters"
+	errFmtServerEndpointsAuthzReservedRoute              = "server: endpoints: authz: %s: endpoint path '%s' conflicts with a reserved federation route"
 
 	errFmtServerEndpointsAuthzLegacyInvalidImplementation = "server: endpoints: authz: %s: option 'implementation' is invalid: the endpoint with the name 'legacy' must use the 'Legacy' implementation"
 )

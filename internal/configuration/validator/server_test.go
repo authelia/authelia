@@ -909,6 +909,21 @@ func TestServerAuthzEndpointErrors(t *testing.T) {
 			},
 		},
 		{
+			"ShouldErrorOnReservedFederationRoutes",
+			map[string]schema.ServerEndpointsAuthz{
+				"federation/start":     {Implementation: "ForwardAuth"},
+				"federation/authorize": {Implementation: "AuthRequest"},
+				"federation/callback":  {Implementation: "ExtAuthz"},
+				"federation/./start":   {Implementation: "ForwardAuth"},
+			},
+			[]string{
+				"server: endpoints: authz: federation/./start: endpoint path '/api/authz/federation/start' conflicts with a reserved federation route",
+				"server: endpoints: authz: federation/authorize: endpoint path '/api/authz/federation/authorize' conflicts with a reserved federation route",
+				"server: endpoints: authz: federation/callback: endpoint path '/api/authz/federation/callback' conflicts with a reserved federation route",
+				"server: endpoints: authz: federation/start: endpoint path '/api/authz/federation/start' conflicts with a reserved federation route",
+			},
+		},
+		{
 			"ShouldErrorOnEndpointsWithDuplicatePrefix",
 			map[string]schema.ServerEndpointsAuthz{
 				"apple":         {Implementation: "ForwardAuth"},

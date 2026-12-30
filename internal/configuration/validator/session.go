@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"path"
 	"slices"
 	"strings"
 
@@ -85,62 +84,6 @@ func validateSession(config *schema.Configuration, validator *schema.StructValid
 	}
 
 	validateSessionCookieDomains(&config.Session, validator)
-	validateSessionFederationCallbackRoutes(config, validator)
-}
-
-func validateSessionFederationCallbackRoutes(config *schema.Configuration, validator *schema.StructValidator) {
-	reserved := map[string]struct{}{
-		"/manifest.json":         {},
-		"/robots.txt":            {},
-		"/favicon.ico":           {},
-		"/static/media/logo.png": {},
-		"/static/{filepath:*}":   {},
-		"/locales":               {},
-		"/locales/{language:[a-z]{1,3}}-{variant:[a-zA-Z0-9-]+}/{namespace:[a-z]+}.json": {},
-		"/locales/{language:[a-z]{1,3}}/{namespace:[a-z]+}.json":                         {},
-		"/api":                                 {},
-		"/api/index.html":                      {},
-		"/api/openapi.yml":                     {},
-		"/api/favicon-16x16.png":               {},
-		"/api/favicon-32x32.png":               {},
-		"/api/index.css":                       {},
-		"/api/oauth2-redirect.html":            {},
-		"/api/swagger-ui-bundle.js":            {},
-		"/api/swagger-ui-standalone-preset.js": {},
-		"/api/swagger-ui.css":                  {},
-		"/api/health":                          {},
-		"/api/authz/federation/start":          {},
-		"/api/authz/federation/authorize":      {},
-		"/api/state":                           {},
-		"/api/configuration":                   {},
-		"/api/configuration/password-policy":   {},
-	}
-
-	if config.Server.Endpoints.Health.Verbose {
-		reserved["/api/health/verbose"] = struct{}{}
-	}
-
-	for name := range config.Server.Endpoints.Authz {
-		reserved[path.Join("/api/authz", name)] = struct{}{}
-		if name == "legacy" {
-			reserved["/api/verify"] = struct{}{}
-			reserved["/api/verify/{extauthz:*}"] = struct{}{}
-		}
-	}
-
-	for i, cookie := range config.Session.Cookies {
-		if cookie.Federation == nil || !cookie.Federation.Enabled {
-			continue
-		}
-
-		if _, ok := reserved[schema.SessionCookieFederationCallbackPath]; ok {
-			validator.Push(fmt.Errorf(
-				errFmtSessionDomainFederationCallbackRoute,
-				sessionDomainDescriptor(i, cookie),
-				schema.SessionCookieFederationCallbackPath,
-			))
-		}
-	}
 }
 
 func validateSessionStorage(config *schema.Configuration, validator *schema.StructValidator) {
