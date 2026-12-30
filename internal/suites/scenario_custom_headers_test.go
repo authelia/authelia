@@ -9,10 +9,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -121,6 +124,40 @@ func (s *CustomHeadersScenario) TestShouldForwardCustomHeaderForAuthenticatedUse
 
 	for _, group := range expectedGroups {
 		s.Assert().Contains(groups, group)
+	}
+}
+
+func verifyForgedRemoteHeadersRemoved(t *testing.T) {
+	t.Helper()
+
+	req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/headers", PublicBaseURL), nil)
+	require.NoError(t, err)
+
+	forged := []string{"Remote-User", "Remote-Groups", "Remote-Name", "Remote-Email"}
+
+	for _, name := range forged {
+		req.Header.Set(name, "forged")
+	}
+
+	// This header is not removed, which proves the backend received the headers of this request.
+	req.Header.Set("X-Forged-Control", "forged")
+
+	resp, err := NewHTTPClient().Do(req)
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	body := struct {
+		Headers map[string][]string `json:"headers"`
+	}{}
+
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	require.Equal(t, []string{"forged"}, body.Headers["X-Forged-Control"])
+
+	for _, name := range forged {
+		assert.NotContains(t, body.Headers, name)
 	}
 }
 

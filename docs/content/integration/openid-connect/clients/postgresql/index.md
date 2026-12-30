@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Device Authorization', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'PostgreSQL'
+      version: 'v18.7'
+      url: 'https://www.postgresql.org/docs/release/18.7/'
+    - name: 'pg_oidc_validator'
+      version: 'v1.1.0'
+      url: 'https://github.com/percona/pg_oidc_validator/tree/1.1.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,20 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [PostgreSQL]
-  - [v18.7](https://www.postgresql.org/docs/release/18.7/)
-- [pg_oidc_validator]
-  - [v1.1.0](https://github.com/percona/pg_oidc_validator/tree/1.1.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `postgresql.{{< sitevar name="domain" nojs="example.com" >}}`
   - This option is the hostname of the [PostgreSQL] server. The [OAuth 2.0 Device Authorization Grant] is used which
@@ -43,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `postgresql`
 - **Client Secret:** This client is a public client and does not have a client secret.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [PostgreSQL] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -141,7 +151,6 @@ psql "host=postgresql.{{< sitevar name="domain" nojs="example.com" >}} dbname=po
 - [PostgreSQL OAuth Support in libpq Documentation](https://www.postgresql.org/docs/18/libpq-oauth.html)
 - [pg_oidc_validator Configuration Documentation](https://github.com/percona/pg_oidc_validator#configuration)
 
-[Authelia]: https://www.authelia.com
 [PostgreSQL]: https://www.postgresql.org/
 [pg_oidc_validator]: https://github.com/percona/pg_oidc_validator
 [OAuth 2.0 Device Authorization Grant]: https://datatracker.ietf.org/doc/html/rfc8628

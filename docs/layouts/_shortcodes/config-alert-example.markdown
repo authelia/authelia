@@ -1,0 +1,1 @@
+{{- partial "authelia/markdown-quote.html" (dict "title" "Example Configuration" "text" "This is an example of the layout of this section and may not be a valid configuration. See the options below for what each one does.") -}}

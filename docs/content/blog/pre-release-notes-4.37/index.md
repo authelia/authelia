@@ -43,7 +43,7 @@ with all major proxies supported excluding Microsoft IIS.
 
 ## OpenID Connect 1.0 Improvements
 
-Several items from the [OpenID Connect 1.0 Roadmap](../../roadmap/active/openid-connect.md) are being checked off in this
+Several items from the [OpenID Connect 1.0 Roadmap](../../roadmap/active/openid-connect-1.0-provider.md) are being checked off in this
 release.
 
 ### Hashed Client Secrets

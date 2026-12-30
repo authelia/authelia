@@ -4,17 +4,16 @@
 
 import docsearch from "@docsearch/js";
 
-docsearch({
-  container: "#docsearch",
-  appId: "BIQ7DDWR39",
-  indices: ["Production"],
-  apiKey: "27590c872bf247526427720080358240",
-  insights: true,
+const version = document.getElementById("docsearch").dataset.version;
+
+const search = docsearch({
+    container: "#docsearch",
+    appId: "BIQ7DDWR39",
+    indices: [
+        version ? { name: "Production", searchParameters: { facetFilters: [`version:${version}`] } } : "Production",
+    ],
+    apiKey: "27590c872bf247526427720080358240",
+    insights: true,
 });
 
-const onClick = function () {
-  document.getElementsByClassName("DocSearch-Button")[0].click();
-};
-
-document.getElementById("searchToggleMobile").onclick = onClick;
-document.getElementById("searchToggleDesktop").onclick = onClick;
+document.getElementById("docsearch").addEventListener("search:open", () => search.open());

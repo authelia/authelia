@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Pinepods'
+      version: '0.9.2'
+      url: 'https://github.com/madeofpendletonwool/PinePods/releases/tag/0.9.2'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Pinepods]
-  - [0.9.2](https://github.com/madeofpendletonwool/PinePods/releases/tag/0.9.2)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://pinepods.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **User Group Name:** `pinepods-users`
 - **Admin Group Name:** `pinepods-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -56,7 +65,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Pinepods] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -115,7 +124,7 @@ OIDC_ADMIN_ROLE=pinepods-admins
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   pinepods:
     environment:
@@ -171,7 +180,6 @@ To configure [Pinepods] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 - [Pinepods OIDC Setup Documentation](https://www.pinepods.online/docs/tutorial-extras/OIDC-setup)
 - [Pinepods Environment Variables Documentation](https://www.pinepods.online/docs/tutorial-basics/environment-variables#oidc-openid-connect-configuration)
 
-[Authelia]: https://www.authelia.com
 [Pinepods]: https://www.pinepods.online/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

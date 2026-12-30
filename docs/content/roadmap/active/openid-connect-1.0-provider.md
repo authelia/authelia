@@ -38,7 +38,7 @@ issues.
 
 Authelia is [OpenID Certified™] to conform to the [OpenID Connect™ protocol].
 
-{{< figure src="/images/oid-certification.jpg" class="center" sizes="100px" >}}
+{{< figure src="/images/oid-certification.jpg" width="240" class="center" >}}
 
 For more information read the
 [Integration Documentation](../../integration/openid-connect/introduction.md#openid-certified).
@@ -192,13 +192,66 @@ See [OpenID Connect Core 1.0 (Mandatory to Implement Features for All OpenID Pro
 
 {{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
+{{< callout context="danger" title="Important Notes" icon="outline/alert-octagon" >}}
+This version will contain one or more breaking changes per our
+[Versioning Policy](../../policies/versioning.md#experimental-features).
+{{< /callout >}}
+
 Breaking Changes:
 
 - Removal of plaintext passwords except in cases that explicitly require them (HMAC-based client auth methods)
+- Client Configuration:
+  - Removal of the `pushed_authorization_request_endpoint_auth_method` and
+    `pushed_authorization_request_endpoint_auth_signing_alg` options, the Pushed Authorization Request Endpoint now uses
+    the [token_endpoint_auth_method] and [token_endpoint_auth_signing_alg] options
+  - The [request_object_signing_alg] option requires the matching keys or plaintext client secret to be configured
+  - The signing algorithm options must match the algorithm of the key when the relevant key ID option is configured,
+    where previously the algorithm was ignored
+- Redirect URIs:
+  - Loopback redirect URIs with the `http` scheme require the `native` [application_type], which is only the default for
+    public clients
+  - Loopback redirect URIs must exactly match the registered port unless the client is a `native` application
+  - Redirect URIs must not include authorization response parameters such as `code`, `state`, or `iss` in the query
+- [RFC7636: Proof Key for Code Exchange (PKCE)] is required for `native` applications by default, including confidential
+  clients
+- Client Assertions:
+  - The `typ` header must be `client-authentication+jwt` unless [other types are allowed]
+  - The `aud` claim must only contain the issuer unless the [legacy audience is enabled]
+- The `resource` parameter is validated against the [resource] option instead of the [audience] option, and must match
+  exactly by default
+- Clients can only introspect the tokens issued to them unless the [introspection_audience] option is configured
+- Disabled by default:
+  - [Access Tokens in the URI query]
+  - The [RSA1_5 key management algorithm]
+  - The [verification_uri_complete] value in the Device Authorization Response
+- Removal of [Cross Origin Resource Sharing] (CORS) support from the Authorization Endpoint
+- Refresh tokens can be used for at most 90 days after the authorization by default
+- Unsigned request objects are refused unless the [request_object_signing_alg] option is configured as `none`
 
 Feature List:
 
+- [OAuth 2.0 Token Exchange](#oauth-20-token-exchange) including Transaction Tokens
+- [Identity Assertion JWT Authorization Grant](#identity-assertion-jwt-authorization-grant)
+- Sender-Constrained Tokens:
+  - [OAuth 2.0 Demonstrating Proof of Possession](#oauth-20-demonstrating-proof-of-possession)
+  - [OAuth 2.0 Mutual-TLS](#oauth-20-mutual-tls)
+- FAPI Security Profiles:
+  - [FAPI 1.0](#openid-connect-10-fapi-10)
+  - [FAPI 2.0 Security Profile](#openid-connect-10-fapi-20-security-profile)
+  - [FAPI 2.0 Message Signing](#openid-connect-10-fapi-20-message-signing)
+- [OpenID Connect Session Management 1.0](#openid-connect-session-management-10)
+- [OpenID Connect Back-Channel Logout 1.0](#openid-connect-back-channel-logout-10)
+- [OpenID Connect Front-Channel Logout 1.0](#openid-connect-front-channel-logout-10)
 - [OpenID Connect RP-Initiated Logout 1.0](#openid-connect-rp-initiated-logout-10)
+- [Ending Sessions and Offline Access](#ending-sessions-and-offline-access)
+- Refresh Tokens:
+  - Grace period for a client which retries a refresh
+  - Maximum duration since the authorization
+- Option to require signed request objects globally or per client
+- Client logo on the consent page
+- Rate limit for the authorization endpoints
+
+See also the [OpenID Connect 1.0 Relying Party](openid-connect-1.0-relying-party.md) which is part of the same release.
 
 ### Beta 9
 
@@ -218,7 +271,7 @@ Feature List:
 - In-Storage Configuration:
   - [JSON Web Key Rotation](https://openid.net/specs/openid-connect-messages-1_0-20.html#rotate.sig.keys)
   - [Multi-Issuer Configuration](#multi-issuer-configuration) (require one per Issuer URL)
-  - Dynamic Client Registration:
+  - [Dynamic Client Registration](#openid-connect-dynamic-client-registration-10):
     - Specification Based with Special Opaque Tokens (authelia_dcrt_*) as per
       [OpenID Connect Dynamic Client Registration 1.0], [RFC7591: OAuth 2.0 Dynamic Client Registration Protocol], and
       [RFC7592: OAuth 2.0 Dynamic Client Registration Management Protocol]
@@ -232,12 +285,18 @@ Feature List:
 - Subject Sectoring:
   - Pairwise Pseudonymous Identifier (PPID)
   - Sector Identifier validation.
-- OAuth 2.0 Demonstrating Proof of Possession
+- [OAuth 2.0 Rich Authorization Requests](#oauth-20-rich-authorization-requests)
+- [OAuth 2.0 Client ID Metadata Document](#oauth-20-client-id-metadata-document)
 
 Potential Feature List:
 
 - Injecting Bearer JSON Web Tokens into Requests (backend authentication)
-- Revoke Tokens on User Logout or Expiration
+- [RFC9728: OAuth 2.0 Protected Resource Metadata], so a client such as an AI agent can discover which authorization server
+  protects a resource
+- [RFC9470: OAuth 2.0 Step Up Authentication Challenge Protocol], so a resource can require a stronger or more recent
+  authentication
+- [OpenID Shared Signals Framework 1.0] including the [OpenID Continuous Access Evaluation Profile 1.0] (CAEP), so
+  applications are told about security events such as a session being revoked
 
 ### Beta 10
 
@@ -245,15 +304,11 @@ Potential Feature List:
 
 Feature List:
 
-- [OpenID Connect Session Management 1.0](#openid-connect-session-management-10)
-- [OpenID Connect Back-Channel Logout 1.0](#openid-connect-back-channel-logout-10)
-- [OpenID Connect Front-Channel Logout 1.0](#openid-connect-front-channel-logout-10)
 - [OpenID Connect Client-Initiated Backchannel Authentication Flow 1.0 (CIBA)](#openid-connect-client-initiated-backchannel-authentication-flow-10-ciba)
 
 Potential Feature List:
 
 - Injecting Bearer JSON Web Tokens into Requests (backend authentication)
-- Revoke Tokens on User Logout or Expiration
 
 ### General Availability
 
@@ -283,9 +338,32 @@ carefully consider the implications of this and force users to configure a issue
 
 For more information see the [RFC8414: OAuth 2.0 Authorization Server Metadata] specification.
 
+#### OAuth 2.0 Demonstrating Proof of Possession
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+Tokens can be bound to a key held by the client, so a token which is stolen can't be used without that key.
+
+For more information see the [RFC9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)] specification.
+
+See also [Beta 8](#beta-8).
+
+#### OAuth 2.0 Mutual-TLS
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+Clients can authenticate using a TLS certificate, and access tokens can be bound to the certificate of the client. See
+the [integration guide](../../integration/openid-connect/oauth-2.0-mutual-tls-client-authentication-and-binding.md) for
+more information.
+
+For more information see the
+[RFC8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens] specification.
+
+See also [Beta 8](#beta-8).
+
 #### OAuth 2.0 Token Exchange
 
-{{< roadmap-status stage="in-progress" >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 Support for exchanging a `subject_token` (optionally with an `actor_token`) for a new token is implemented, but only
 for tokens previously issued by Authelia itself: the `access_token`, `refresh_token`, and `id_token` subject and actor
@@ -298,9 +376,11 @@ optionally permits their replacement.
 For more information see the [RFC8693: OAuth 2.0 Token Exchange] and
 [Transaction Tokens](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-transaction-tokens-11) specifications.
 
+See also [Beta 8](#beta-8).
+
 #### Identity Assertion JWT Authorization Grant
 
-{{< roadmap-status stage="in-progress" >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 Both roles of the Identity Assertion JWT Authorization Grant (ID-JAG) are implemented: issuing a grant for a configured
 Resource Authorization Server via token exchange with the `urn:ietf:params:oauth:token-type:id-jag` requested token
@@ -310,9 +390,33 @@ type, and redeeming a grant from a configured trusted issuer via the `urn:ietf:p
 
 For more information see the [Identity Assertion JWT Authorization Grant] specification.
 
+See also [Beta 8](#beta-8).
+
+#### OAuth 2.0 Rich Authorization Requests
+
+{{< roadmap-status version="v4.41.0" >}}
+
+Clients can use the `authorization_details` parameter to request fine-grained access, such as a single action on a
+single resource, which can't be expressed using a scope.
+
+For more information see the [RFC9396: OAuth 2.0 Rich Authorization Requests] specification.
+
+See also [Beta 9](#beta-9).
+
+#### OAuth 2.0 Client ID Metadata Document
+
+{{< roadmap-status version="v4.41.0" >}}
+
+Clients can use an HTTPS URL as their client identifier, which is where their metadata is published. This allows a
+client to be used without registering it first, which is useful for clients such as AI agents which can't be known in advance.
+
+For more information see the [OAuth 2.0 Client ID Metadata Document] specification.
+
+See also [Beta 9](#beta-9).
+
 #### OAuth 2.0 Dynamic Client Registration Protocol
 
-{{< roadmap-status >}}
+{{< roadmap-status version="v4.41.0" >}}
 
 For more information see the [OAuth 2.0] website for the [RFC7591: OAuth 2.0 Dynamic Client Registration Protocol]
 specification; and see both
@@ -323,7 +427,7 @@ See also [Beta 9](#beta-9).
 
 #### OAuth 2.0 Dynamic Client Registration Management Protocol
 
-{{< roadmap-status >}}
+{{< roadmap-status version="v4.41.0" >}}
 
 For more information see the [OAuth 2.0] website for the
 [RFC7592: OAuth 2.0 Dynamic Client Registration Management Protocol] specification; and see both
@@ -334,7 +438,7 @@ See also [Beta 9](#beta-9).
 
 #### OpenID Connect Dynamic Client Registration 1.0
 
-{{< roadmap-status >}}
+{{< roadmap-status version="v4.41.0" >}}
 
 For more information see the [OpenID Connect 1.0] website for the [OpenID Connect Dynamic Client Registration 1.0]
 specification; and see both
@@ -353,7 +457,7 @@ The `check_session_iframe` endpoint and provider discovery metadata, and the `se
 parameter are implemented. They are not enabled by default as browsers which block third-party cookies prevent the
 mechanism from functioning for clients on a different site to Authelia.
 
-See also [Beta 10](#beta-10).
+See also [Beta 8](#beta-8).
 
 #### OpenID Connect Back-Channel Logout 1.0
 
@@ -364,10 +468,12 @@ specification.
 
 The provider discovery metadata, the `backchannel_logout_uri` and `backchannel_logout_session_required` client
 metadata, and the delivery of signed Logout Tokens including the `sid` claim to every client which participated in a
-session and has a `backchannel_logout_uri` configured when the End-User logs out are implemented. Sessions which end by
-expiring or through inactivity do not yet notify the participating clients.
+session and has a `backchannel_logout_uri` configured when the session ends are implemented. This includes sessions which
+end by expiring or through inactivity, for which the clients are notified within a few minutes. See the
+[OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md#back-channel-logout) guide
+for more information.
 
-See also [Beta 10](#beta-10).
+See also [Beta 8](#beta-8).
 
 #### OpenID Connect Front-Channel Logout 1.0
 
@@ -382,13 +488,27 @@ iframes when the End-User signs out in the browser are implemented. Sessions whi
 or by being revoked have no browser to load the iframes and are not notified by this mechanism, see
 [OpenID Connect Back-Channel Logout 1.0](#openid-connect-back-channel-logout-10).
 
-See also [Beta 10](#beta-10).
+See also [Beta 8](#beta-8).
 
 #### OpenID Connect RP-Initiated Logout 1.0
 
-{{< roadmap-status >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 See the [OpenID Connect 1.0] website for the [OpenID Connect RP-Initiated Logout 1.0] specification.
+
+See also [Beta 8](#beta-8).
+
+#### Ending Sessions and Offline Access
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+What was issued to a client ends consistently with the session of the user or their access:
+
+- When a session ends for any reason the refresh tokens which belong to it are revoked. The refresh tokens of a client
+  with offline access are retained, as working while the user is signed out is their purpose.
+- Users can sign out their other sessions, or sign out everywhere which also ends offline access. Administrators can do
+  the same for a user.
+- Users who are disabled, removed, or deleted are signed out and lose offline access.
 
 See also [Beta 8](#beta-8).
 
@@ -401,9 +521,21 @@ See the [OpenID Connect 1.0] website for the [OpenID Connect Client-Initiated Ba
 
 See also [Beta 10](#beta-10).
 
+#### OpenID Connect 1.0 FAPI 1.0
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+The Baseline and Advanced profiles, which are the predecessors of the
+[FAPI 2.0 Security Profile](#openid-connect-10-fapi-20-security-profile). See the
+[Security Profiles](../../integration/openid-connect/security-profiles.md) guide for how to configure them.
+
+See the [OpenID Connect 1.0] website for the [FAPI 1.0 Baseline] and [FAPI 1.0 Advanced] specifications.
+
+See also [Beta 8](#beta-8).
+
 #### OpenID Connect 1.0 FAPI 2.0 Security Profile
 
-{{< roadmap-status stage="in-progress" >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 This profile is a suite of security focused features and settings which comply with several financial requirements in
 various jurisdictions. While we're not expressly targeting these financial institutions the security profile itself
@@ -411,6 +543,19 @@ has many security-enhancing measures which everyone can benefit from.
 
 See the [OpenID Connect 1.0] website for the [FAPI 2.0 Security Profile] specification, and the
 [FAPI 2.0 Attacker Model].
+
+See also [Beta 8](#beta-8).
+
+#### OpenID Connect 1.0 FAPI 2.0 Message Signing
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+This profile extends the [FAPI 2.0 Security Profile](#openid-connect-10-fapi-20-security-profile) with signed
+authorization requests, authorization responses, and introspection responses.
+
+See the [OpenID Connect 1.0] website for the [FAPI 2.0 Message Signing] specification.
+
+See also [Beta 8](#beta-8).
 
 #### End-User Scope Grants
 
@@ -444,6 +589,18 @@ Allow enhancing the existing custom authorization policies to include networks.
 
 The `preferred_username` claim was missing and was fixed.
 
+[token_endpoint_auth_method]: ../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_method
+[token_endpoint_auth_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_signing_alg
+[request_object_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#request_object_signing_alg
+[application_type]: ../../configuration/identity-providers/openid-connect/clients.md#application_type
+[other types are allowed]: ../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_types
+[legacy audience is enabled]: ../../configuration/identity-providers/openid-connect/provider.md#enable_client_assertion_legacy_audience
+[resource]: ../../configuration/identity-providers/openid-connect/clients.md#resource
+[audience]: ../../configuration/identity-providers/openid-connect/clients.md#audience
+[introspection_audience]: ../../configuration/identity-providers/openid-connect/clients.md#introspection_audience
+[Access Tokens in the URI query]: ../../configuration/identity-providers/openid-connect/provider.md#enable_access_token_uri_query_parameter
+[RSA1_5 key management algorithm]: ../../configuration/identity-providers/openid-connect/provider.md#enable_rsa1_5_key_management
+[verification_uri_complete]: ../../configuration/identity-providers/openid-connect/provider.md#enable_device_code_verification_uri_complete
 [ID Token]: https://openid.net/specs/openid-connect-core-1_0.html#IDToken
 [Cross Origin Resource Sharing]: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
 [RFC8176]: https://datatracker.ietf.org/doc/html/rfc8176
@@ -479,5 +636,16 @@ The `preferred_username` claim was missing and was fixed.
 [Identity Assertion JWT Authorization Grant]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-identity-assertion-authz-grant
 [JWT Secured Authorization Response Mode for OAuth 2.0 (JARM)]: https://openid.net/specs/oauth-v2-jarm.html
 [JWT Response for OAuth Token Inspection]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-jwt-introspection-response
-[OpenID Certified™]: https://openid.net/certification/
+[OpenID Certified™]: https://openid.net/certification/certified-openid-providers-profiles/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/
+[RFC8705: OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens]: https://datatracker.ietf.org/doc/html/rfc8705
+[RFC9449: OAuth 2.0 Demonstrating Proof of Possession (DPoP)]: https://datatracker.ietf.org/doc/html/rfc9449
+[FAPI 1.0 Baseline]: https://openid.net/specs/openid-financial-api-part-1-1_0.html
+[FAPI 1.0 Advanced]: https://openid.net/specs/openid-financial-api-part-2-1_0.html
+[FAPI 2.0 Message Signing]: https://openid.bitbucket.io/fapi/fapi-2_0-message-signing.html
+[RFC9396: OAuth 2.0 Rich Authorization Requests]: https://datatracker.ietf.org/doc/html/rfc9396
+[OAuth 2.0 Client ID Metadata Document]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document
+[RFC9728: OAuth 2.0 Protected Resource Metadata]: https://datatracker.ietf.org/doc/html/rfc9728
+[RFC9470: OAuth 2.0 Step Up Authentication Challenge Protocol]: https://datatracker.ietf.org/doc/html/rfc9470
+[OpenID Shared Signals Framework 1.0]: https://openid.net/specs/openid-sharedsignals-framework-1_0-ID3.html
+[OpenID Continuous Access Evaluation Profile 1.0]: https://openid.net/specs/openid-caep-1_0-ID2.html

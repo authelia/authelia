@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Home and personal'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.18'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.18'
+    - name: 'Homarr'
+      version: '1.59.0'
+      url: 'https://github.com/homarr-labs/homarr/releases/tag/v1.59.0'
+logo: ~
 aliases:
   - '/integration/openid-connect/homarr/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.18](https://github.com/authelia/authelia/releases/tag/v4.39.18)
-- [Homarr]
-  - [1.59.0](https://github.com/homarr-labs/homarr/releases/tag/v1.59.0)
-
 {{% oidc-common bugs="claims-hydration" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://homarr.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `homarr`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -53,7 +62,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Homarr] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -114,7 +123,7 @@ AUTH_LOGOUT_REDIRECT_URL=https://{{< sitevar name="subdomain-authelia" nojs="aut
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   homarr:
     environment:
@@ -136,7 +145,6 @@ To assign users to Homarr groups, refer to the [Homarr] SSO Documentation on the
 
 - [Homarr SSO Documentation](https://homarr.dev/docs/advanced/single-sign-on/)
 
-[Authelia]: https://www.authelia.com
 [Homarr]: https://homarr.dev
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

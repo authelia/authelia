@@ -1,0 +1,28 @@
+{{- /*
+Returns the URL for a site relative path to documentation which may be unreleased. The version being rendered is used when
+it has both the page and the section named by the fragment, otherwise vnext is. This means a link to an unreleased feature
+moves to the release by itself once the feature is in it. The build fails when neither version has it.
+
+@param {string} .  The site relative path, optionally with a fragment, i.e. "/configuration/methods/secrets/#security".
+
+@returns {string}
+*/ -}}
+{{- $parsed := urls.Parse . -}}
+{{- $path := strings.TrimSuffix "/" $parsed.Path -}}
+{{- $fragment := $parsed.Fragment -}}
+{{- $url := "" -}}
+{{- range slice site | append (where hugo.Sites "Version.Name" "vnext") -}}
+  {{- if not $url -}}
+    {{- with .GetPage $path -}}
+      {{- if not $fragment -}}
+        {{- $url = .RelPermalink -}}
+      {{- else if .Fragments.Identifiers.Contains $fragment -}}
+        {{- $url = printf "%s#%s" .RelPermalink $fragment -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if not $url -}}
+  {{- errorf "feature-url: no documentation version has %q" . -}}
+{{- end -}}
+{{- return $url -}}

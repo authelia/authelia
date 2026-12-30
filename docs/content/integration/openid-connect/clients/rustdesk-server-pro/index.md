@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'RustDesk Server Pro'
+      version: 'v1.3.9'
+      url: 'https://github.com/rustdesk/rustdesk/releases/tag/1.3.9'
+logo: ~
 aliases:
   - '/integration/openid-connect/rustdesk-server-pro/'
 support:
@@ -24,23 +36,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [RustDesk Server Pro]
-  - [v1.3.9](https://github.com/rustdesk/rustdesk/releases/tag/1.3.9)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://rustdesk.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `rustdesk`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -53,7 +62,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [RustDesk Server Pro] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -109,7 +118,6 @@ To configure [RustDesk Server Pro] to utilize Authelia as an [OpenID Connect 1.0
 
 - [RustDesk Server Pro OIDC documentation](https://rustdesk.com/docs/en/self-host/rustdesk-server-pro/oidc/)
 
-[Authelia]: https://www.authelia.com
 [RustDesk Server Pro]: https://rustdesk.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

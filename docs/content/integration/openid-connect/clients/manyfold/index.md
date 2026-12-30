@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Media'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Manyfold'
+      version: 'v0.154.1'
+      url: 'https://github.com/manyfold3d/manyfold/releases/tag/v0.154.1'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Manyfold]
-  - [v0.154.1](https://github.com/manyfold3d/manyfold/releases/tag/v0.154.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://manyfold.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -42,6 +49,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `manyfold`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -54,7 +63,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Manyfold] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -111,7 +120,7 @@ OIDC_NAME=Authelia
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   manyfold:
     environment:
@@ -130,7 +139,6 @@ Optionally `FORCE_OIDC=enabled` can be set to disable logging in with local acco
 
 - [Manyfold Configuration Documentation](https://manyfold.app/sysadmin/configuration.html)
 
-[Authelia]: https://www.authelia.com
 [Manyfold]: https://manyfold.app
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

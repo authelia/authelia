@@ -44,9 +44,9 @@ can manually create a secret like this with `kubectl apply -f`.
 
 ##### String Data Example
 
-##### secret.yml
+##### secret.yaml
 
-```yaml {title="secret.yml"}
+```yaml {title="secret.yaml"}
 ---
 kind: Secret
 apiVersion: v1
@@ -84,7 +84,7 @@ stringData:
 
 This is the same manifest as above but encoded in base64.
 
-```yaml {title="secret.yml"}
+```yaml {title="secret.yaml"}
 ---
 kind: Secret
 apiVersion: v1
@@ -150,7 +150,7 @@ provider. Only set the variables for the cache provider you have configured, suc
 `AUTHELIA_CACHE_REDIS_CLUSTER_PASSWORD_FILE` for [Redis Cluster](../../configuration/cache/redis-cluster.md), as a
 variable for another provider also configures that provider and only one cache provider can be configured.
 
-```yaml {title="deployment.yml"}
+```yaml {title="deployment.yaml"}
 ---
 spec:
   containers:

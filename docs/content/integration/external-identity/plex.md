@@ -9,7 +9,7 @@ summary: ""
 date: 2026-09-13T18:00:00+10:00
 draft: false
 images: []
-weight: 655
+weight: 657
 toc: true
 seo:
   title: "Plex | External Identity | Integration"
@@ -48,7 +48,7 @@ authelia crypto rand --length 32 --charset alphanumeric
 The following YAML configuration is an example **Authelia** [external identity configuration] for use with [Plex],
 where the `client_id` is the value generated above:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   identity_providers:
     clients:

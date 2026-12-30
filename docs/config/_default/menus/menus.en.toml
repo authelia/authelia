@@ -79,31 +79,31 @@
   weight     = 10
 
 [[footer]]
-  name   = "Security Policy"
+  name   = "Security"
   url    = "/policies/security/"
   parent = "policies"
   weight = 10
 
 [[footer]]
-  name   = "Privacy Policy"
+  name   = "Privacy"
   url    = "/policies/privacy/"
   parent = "policies"
   weight = 20
 
 [[footer]]
-  name   = "Governance Policy"
+  name   = "Governance"
   url    = "/policies/governance/"
   parent = "policies"
   weight = 30
 
 [[footer]]
-  name   = "Versioning Policy"
+  name   = "Versioning"
   url    = "/policies/versioning/"
   parent = "policies"
   weight = 40
 
 [[footer]]
-  name   = "Artificial Intelligence Policy"
+  name   = "Artificial Intelligence"
   url    = "/policies/artificial-intelligence/"
   parent = "policies"
   weight = 50
@@ -113,3 +113,5 @@
   url    = "/policies/code-of-conduct/"
   parent = "policies"
   weight = 90
+  [footer.params]
+    divider = true

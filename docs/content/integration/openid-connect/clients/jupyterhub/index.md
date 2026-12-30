@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'JupyterHub'
+      version: 'v6.2.0'
+      url: 'https://github.com/jupyterhub/jupyterhub/releases/tag/6.2.0'
+    - name: 'OAuthenticator'
+      version: 'v17.5.0'
+      url: 'https://github.com/jupyterhub/oauthenticator/releases/tag/17.5.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,20 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [JupyterHub]
-  - [v6.2.0](https://github.com/jupyterhub/jupyterhub/releases/tag/6.2.0)
-- [OAuthenticator]
-  - [v17.5.0](https://github.com/jupyterhub/oauthenticator/releases/tag/17.5.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://jupyterhub.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -46,6 +54,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **Allowed Group:** `jupyterhub-users`
 - **Admin Group:** `jupyterhub-admins`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -58,7 +68,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [JupyterHub] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -120,7 +130,6 @@ c.OIDCOAuthenticator.admin_groups = {"jupyterhub-admins"}
 - [OAuthenticator OpenID Connect (OIDC) Setup Documentation](https://oauthenticator.readthedocs.io/en/latest/tutorials/provider-specific-setup/providers/oidc.html)
 - [OAuthenticator GenericOAuthenticator Setup Documentation](https://oauthenticator.readthedocs.io/en/latest/tutorials/provider-specific-setup/providers/generic.html)
 
-[Authelia]: https://www.authelia.com
 [JupyterHub]: https://jupyter.org/hub
 [OAuthenticator]: https://github.com/jupyterhub/oauthenticator
 [OpenID Connect 1.0]: ../../introduction.md

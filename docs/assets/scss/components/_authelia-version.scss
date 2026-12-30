@@ -1,0 +1,93 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+.au-version {
+  position: relative;
+  flex: none;
+
+  .au-menu {
+    top: calc(100% + var(--au-space-1));
+    right: 0;
+    left: auto;
+    min-width: 13rem;
+  }
+}
+
+.au-version-toggle {
+  display: inline-flex;
+  gap: var(--au-space-1-5);
+  align-items: center;
+  padding: var(--au-space-1) var(--au-space-2);
+  font-size: var(--au-text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--au-ink);
+  white-space: nowrap;
+  background: var(--au-bg);
+  border: 1px solid var(--au-border);
+  border-radius: var(--au-radius-md);
+
+  &:hover,
+  &:focus-visible,
+  &.show {
+    background: var(--au-hover);
+  }
+}
+
+.au-version-prefix {
+  display: none;
+  font-weight: 400;
+  color: var(--au-muted);
+}
+
+// The sidebar is what scrolls, so this keeps the selector above the section navigation.
+.au-version-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--au-space-3);
+  margin-inline: calc(-0.5 * var(--bs-gutter-x));
+  padding-inline: calc(0.5 * var(--bs-gutter-x) + var(--au-space-2));
+  background: var(--au-bg2);
+  border-bottom: 1px solid var(--au-border);
+
+  .au-version-toggle {
+    width: 100%;
+    padding: var(--au-space-2) var(--au-space-3);
+  }
+
+  .au-version-prefix {
+    display: inline;
+  }
+
+  .au-menu-chevron {
+    margin-left: auto;
+  }
+
+  .au-menu {
+    top: calc(100% - var(--au-space-2));
+    right: calc(0.5 * var(--bs-gutter-x) + var(--au-space-2));
+    left: calc(0.5 * var(--bs-gutter-x) + var(--au-space-2));
+  }
+}
+
+// Fallback locations: the breadcrumbs when the sidebar is hidden, and the title of a page which has neither.
+.au-breadcrumb-row,
+.au-page-title-row {
+  display: flex;
+  gap: var(--au-space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+// The breadcrumbs have a margin above and below them, and can wrap.
+.au-breadcrumb-row {
+  align-items: flex-end;
+
+  .au-version {
+    margin-bottom: var(--au-space-2);
+  }
+}

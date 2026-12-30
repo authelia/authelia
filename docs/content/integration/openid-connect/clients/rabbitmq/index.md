@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code', 'PKCE', 'Public Client']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'RabbitMQ'
+      version: 'v4.4.0'
+      url: 'https://github.com/rabbitmq/rabbitmq-server/releases/tag/v4.4.0'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [RabbitMQ]
-  - [v4.4.0](https://github.com/rabbitmq/rabbitmq-server/releases/tag/v4.4.0)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://rabbitmq.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -46,6 +53,8 @@ This example makes the following assumptions:
   - `rabbitmq-administrator`: Users in this group are granted full administrator access.
   - `rabbitmq-monitoring`: Users in this group are granted read-only monitoring access.
 
+</div>
+
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
 {{< sitevar-preferences >}}
@@ -57,7 +66,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [RabbitMQ] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -148,7 +157,6 @@ To configure [RabbitMQ] to utilize Authelia as an [OpenID Connect 1.0] Provider,
 - [RabbitMQ OAuth 2.0 Authentication Backend Documentation](https://www.rabbitmq.com/docs/oauth2)
 - [RabbitMQ Management Plugin Documentation](https://www.rabbitmq.com/docs/management)
 
-[Authelia]: https://www.authelia.com
 [RabbitMQ]: https://www.rabbitmq.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

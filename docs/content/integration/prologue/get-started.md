@@ -99,7 +99,7 @@ The important sections to consider in initial configuration are as follows:
 6. [access_control](../../configuration/security/access-control.md) is also important but should be configured with a
    very basic policy to begin with. Something like:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 access_control:
   default_policy: deny
   rules:

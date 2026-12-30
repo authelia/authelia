@@ -11,6 +11,15 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Cloud and SaaS'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+logo: ~
 support:
   level: community
   versions: true
@@ -21,13 +30,6 @@ seo:
   canonical: "" # custom canonical URL (optional)
   noindex: false # false (default) or true
 ---
-
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Vercel]
-  - Not Applicable
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 [Vercel] single sign-on requires the Enterprise plan or the Pro plan with the SAML SSO add-on, and must be configured
@@ -40,9 +42,13 @@ by a team owner. The Authelia instance must be reachable from the public interne
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `vercel`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +61,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Vercel] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -116,7 +122,6 @@ Team members can sign in using the `Continue with SAML SSO` button on the Vercel
 
 - [Vercel SAML Single Sign-On Documentation](https://vercel.com/docs/saml)
 
-[Authelia]: https://www.authelia.com
 [Vercel]: https://vercel.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

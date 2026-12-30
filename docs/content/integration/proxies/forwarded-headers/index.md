@@ -34,6 +34,18 @@ header. This header is expected to have a true representation of the client's ac
 If this is not removed from non-trusted proxies a user could theoretically hijack any rule that contains this criteria
 to potentially skip an authentication criteria depending on how it is configured.
 
+## Bans and Rate Limits
+
+The [X-Forwarded-For] header also determines the IP address used by [Regulation](../../../configuration/security/regulation.md)
+when the `ip` mode is enabled, and by the
+[Server Endpoint Rate Limits](../../../configuration/miscellaneous/server-endpoint-rate-limits.md). By default this is the
+left most value of the header. If a client can choose this value they can avoid both of these protections by using a
+different value for each request, or have the IP address of someone else banned.
+
+Every proxy must either overwrite this header, or if a proxy must append to it, the
+[walk_x_forwarded_for](../../../configuration/miscellaneous/server.md#walk_x_forwarded_for) option should be enabled with
+every proxy included in the trusted [networks](../../../configuration/miscellaneous/server.md#networks).
+
 ## Cloud Proxies
 
 In addition to configuring your own proxies to remove this header from untrusted sources, when using a cloud proxy like
@@ -119,8 +131,7 @@ Create a Request Header Transform Rule as described in Method 2 above, matching 
 `X-Forwarded-Host`, `X-Forwarded-URI`, `X-Forwarded-Method`, `X-Forwarded-Prefix`, `X-Original-URL`,
 `X-Original-Method`, and `X-Real-IP` headers, as well as any other `X-Forwarded-*`, `X-Original-*`, or `X-Real-*`
 header used by your proxies, except `X-Forwarded-For` which is handled by the methods above. Test the result using the
-[Validating Destination Rules](../../../reference/guides/validating-forwarded-authentication.md#validating-destination-rules)
-steps.
+[Validation Steps](../../../reference/guides/validating-forwarded-authentication.md#validation-steps).
 
 [X-Forwarded-For]: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Forwarded-For
 [Cloudflare]: https://www.cloudflare.com

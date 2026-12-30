@@ -33,7 +33,7 @@ password longer than 256 bytes are unable to use it and must reset their passwor
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 password_policy:
   standard:
     enabled: false

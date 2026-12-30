@@ -28,7 +28,7 @@ Authelia performs this process by issuing a HMAC signed JWT. The JWT is serializ
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_validation:
   reset_password:
     jwt_secret: ''

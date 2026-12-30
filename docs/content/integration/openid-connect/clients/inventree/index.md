@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Business'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'InvenTree'
+      version: '1.7.1'
+      url: 'https://github.com/inventree/InvenTree/releases/tag/1.7.1'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [InvenTree]
-  - [1.7.1](https://github.com/inventree/InvenTree/releases/tag/1.7.1)
-
 {{% oidc-common bugs="client-credentials-encoding" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://inventree.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -47,6 +54,8 @@ This example makes the following assumptions:
     `https://inventree.{{< sitevar name="domain" nojs="example.com" >}}/accounts/oidc/authelia/login/callback/`.
     This means if you change this value, you need to update the redirect URI.
 
+</div>
+
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
 {{< sitevar-preferences >}}
@@ -58,7 +67,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [InvenTree] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -134,7 +143,7 @@ INVENTREE_SOCIAL_PROVIDERS={"openid_connect":{"SCOPE":["openid","profile","email
 
 ##### Docker Compose
 
-```yaml {title="compose.yml"}
+```yaml {title="compose.yaml"}
 services:
   inventree-server:
     environment:
@@ -162,7 +171,6 @@ To enable single sign-on in [InvenTree], use the following instructions:
 - [InvenTree Single Sign On Documentation](https://docs.inventree.org/en/latest/settings/SSO/)
 - [django-allauth OpenID Connect Provider Documentation](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html)
 
-[Authelia]: https://www.authelia.com
 [InvenTree]: https://inventree.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

@@ -1,0 +1,9 @@
+{{- /*
+Returns true when the page is in a versioned section, i.e. one which exists in more than one documentation version, or
+is in a version other than the default one.
+
+@param {page} .  The page currently being rendered.
+
+@returns {bool}
+*/ -}}
+{{- return or (and (in (slice "page" "section") .Kind) (gt (len (.FirstSection.Rotate "version")) 1)) (not site.Version.IsDefault) -}}

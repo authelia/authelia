@@ -47,7 +47,7 @@ for more details.
 
 #### Pod Example
 
-```yaml {title="pod.yml"}
+```yaml {title="pod.yaml"}
 ---
 apiVersion: v1
 kind: Pod

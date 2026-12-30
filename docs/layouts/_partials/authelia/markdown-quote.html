@@ -1,0 +1,4 @@
+{{- /* Returns a Markdown block quote. Args: title (optional), text. */ -}}
+{{- $text := strings.TrimSpace (string .text) -}}
+{{- with .title }}{{ $text = printf "**%s**\n\n%s" . $text }}{{ end -}}
+{{- return (replaceRE `(?m)^> $` ">" (replaceRE `(?m)^` "> " $text)) -}}

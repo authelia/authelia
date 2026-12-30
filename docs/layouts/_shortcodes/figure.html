@@ -1,0 +1,9 @@
+{{- /* Figure from the theme. The optional dark param is the image to show instead of src in dark mode. */ -}}
+{{- with .Get "dark" -}}
+{{- $params := dict -}}
+{{- range $k, $v := $.Params }}{{ if ne $k "dark" }}{{ $params = merge $params (dict $k $v) }}{{ end }}{{ end -}}
+<div class="au-light-only">{{ partial "authelia/sized-image.html" (dict "partial" "figure" "params" $params "page" $.Page) }}</div>
+<div class="au-dark-only">{{ partial "authelia/sized-image.html" (dict "partial" "figure" "params" (merge $params (dict "src" .)) "page" $.Page) }}</div>
+{{- else -}}
+{{- partial "authelia/sized-image.html" (dict "partial" "figure" "params" .Params "page" .Page) -}}
+{{- end -}}

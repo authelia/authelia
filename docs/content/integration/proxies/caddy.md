@@ -27,10 +27,12 @@ seo:
 officially support any plugin that supports this though we don't specifically prevent such plugins working and there may
 be plugins that work fine provided they support the forward authentication specification correctly.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## Get started
 
@@ -42,7 +44,14 @@ bootstrapping _Authelia_.
 
 You need the following to run **Authelia** with [Caddy]:
 
-- [Caddy] [v2.5.1](https://github.com/caddyserver/caddy/releases/tag/v2.5.1) or greater
+- [Caddy] [v2.11.4](https://github.com/caddyserver/caddy/releases/tag/v2.11.4) or greater
+
+{{< callout context="danger" title="Security Note" icon="outline/alert-octagon" >}}
+Earlier versions of [Caddy](https://caddyserver.com) contain vulnerabilities which allow a client to supply the identity
+headers such as `Remote-User` to the backend, see [CVE-2026-30851](https://nvd.nist.gov/vuln/detail/CVE-2026-30851) and
+[CVE-2026-52845](https://nvd.nist.gov/vuln/detail/CVE-2026-52845). The examples also explicitly remove these headers
+before the authorization request.
+{{< /callout >}}
 
 ## Trusted Proxies and Integration Security
 
@@ -52,13 +61,17 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
-_**Important:** The included example is **NOT** meant for production use. It's used expressly as an example to showcase
+{{< callout context="caution" title="Important: Non-Production Example" icon="outline/alert-triangle" >}}
+The included example is **NOT** meant for production use. It's used expressly as an example to showcase
 how you can configure multiple IP ranges. You should customize this example to fit your specific architecture and needs.
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
-trust entire subnets unless that subnet only has trusted proxies and no other services._
+trust entire subnets unless that subnet only has trusted proxies and no other services.
+{{< /callout >}}
 
 [Caddy] by default doesn't trust any other proxies and removes potentially fabricated headers that are likely to lead
 to security issues, and it is difficult to configure this incorrectly. This is an important security feature that is
@@ -67,7 +80,8 @@ common with proxies with good security practices.
 You should read the [Caddy Trusted Proxies Documentation] as part of configuring this. It's important to ensure you take
 the time to configure this carefully and correctly.
 
-In the example, we have a commented [trusted_proxies] directive, which shows an example of adding the following networks
+In the example, we have a commented [trusted_proxies] option within the global options block, which must be the first
+block in the file. It shows an example of adding the following networks
 to the trusted proxy list in [Caddy]:
 
 - 10.0.0.0/8
@@ -118,7 +132,7 @@ The examples below assume you are using the default
 [Authz Endpoints Configuration](../../configuration/miscellaneous/server-endpoints-authz.md) or one similar to the
 following minimal configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:
@@ -126,33 +140,17 @@ server:
         implementation: 'ForwardAuth'
 ```
 
-The examples below also assume you are using the modern
+The examples below also assume you are using a
 [Session Configuration](../../configuration/session/introduction.md) which includes the `domain`, `authelia_url`, and
-`default_redirection_url` as a subkey of the `session.cookies` key as a list item. Below is an example of the modern
-configuration as well as the legacy configuration for context.
+`default_redirection_url` as a subkey of the `session.cookies` key as a list item, similar to the following example:
 
-{{< sessionTabs "Generate Random Password" >}}
-{{< sessionTab "Modern" >}}
-
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
-    - domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-      authelia_url: 'https://{{</* sitevar name="subdomain-authelia" nojs="auth" */>}}.{{</* sitevar name="domain" nojs="example.com" */>}}'
-      default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
+    - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
+      authelia_url: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'
+      default_redirection_url: 'https://www.{{< sitevar name="domain" nojs="example.com" >}}'
 ```
-
-{{< /sessionTab >}}
-{{< sessionTab "Legacy" >}}
-
-```yaml {title="configuration.yml"}
-default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
-session:
-  domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-```
-
-{{< /sessionTab >}}
-{{< /sessionTabs >}}
 
 ## Configuration
 
@@ -161,19 +159,34 @@ Below you will find commented examples of the following configuration:
 - Authelia Portal
 - Protected Endpoint (Nextcloud)
 
+{{< callout context="caution" title="Important: Custom Response Headers" icon="outline/alert-triangle" >}}
+The examples only remove the default `Remote-User`, `Remote-Groups`, `Remote-Name`, and `Remote-Email` headers sent by
+the client. If you configure any other header using the
+[headers](../../configuration/miscellaneous/server-endpoints-authz.md#headers) option of the authz endpoint, you must
+also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
+it may trust it.
+
+With [Caddy](https://caddyserver.com) add a `request_header` line which removes each header, and add the header to the
+`copy_headers` line so that the value from Authelia is forwarded to the backend.
+{{< /callout >}}
+
 ### Basic examples
 
-This example is the preferred example for integration with [Caddy]. There is an [advanced example](#advanced-example)
+This example is the preferred example for integration with [Caddy]. There is an [advanced example](#advanced-examples)
 but we _**strongly urge**_ anyone who needs to use this for a particular reason to either reach out to us or Caddy for
 support to ensure the basic example covers your use case in a secure way.
 
 #### Subdomain
 
 ```caddyfile
-## Uncomment & adjust the following line to configure specific ranges which should be considered as trustworthy.
+## Uncomment & adjust the following global options block to configure specific ranges which should be considered as trustworthy.
 ## It is important to read the following document before enabling this section:
 ##     https://www.authelia.com/integration/proxies/caddy/#trusted-proxies-and-integration-security
-# trusted_proxies 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+# {
+#         servers {
+#                 trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+#         }
+# }
 
 # Authelia Portal.
 {{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}} {
@@ -182,30 +195,46 @@ support to ensure the basic example covers your use case in a secure way.
 
 # Protected Endpoint.
 nextcloud.{{< sitevar name="domain" nojs="example.com" >}} {
-        forward_auth {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}} {
-                uri /api/authz/forward-auth
-                ## The following commented line is for configuring the Authelia URL in the proxy. We strongly suggest
-                ## this is configured in the Session Cookies section of the Authelia configuration.
-                # uri /api/authz/forward-auth?authelia_url=https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/
-                copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-        }
+        ## The route block ensures the directives run in the order they are written.
+        route {
+                ## Remove the identity headers sent by the client. This must be before the authorization request, as
+                ## Authelia does not return these headers for anonymous users, such as when the policy is bypass.
+                request_header -Remote-User
+                request_header -Remote-Groups
+                request_header -Remote-Email
+                request_header -Remote-Name
 
-        reverse_proxy nextcloud:80
+                forward_auth {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}} {
+                        uri /api/authz/forward-auth
+                        ## The following commented line is for configuring the Authelia URL in the proxy. We strongly suggest
+                        ## this is configured in the Session Cookies section of the Authelia configuration.
+                        # uri /api/authz/forward-auth?authelia_url=https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/
+                        copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+                }
+
+                reverse_proxy nextcloud:80
+        }
 }
 ```
 
 #### Subpath
 
-_**Important:** In order to use a subpath, you must also update your Authelia
-[server address configuration](../../configuration/miscellaneous/server.md#address) to listen on the new endpoint._
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+In order to use a subpath, you must also update your Authelia
+[server address configuration](../../configuration/miscellaneous/server.md#address) to listen on the new endpoint.
+{{< /callout >}}
 
 {{< details "Caddyfile" >}}
 
 ```caddyfile
-## Uncomment & adjust the following line to configure specific ranges which should be considered as trustworthy.
+## Uncomment & adjust the following global options block to configure specific ranges which should be considered as trustworthy.
 ## It is important to read the following document before enabling this section:
 ##     https://www.authelia.com/integration/proxies/caddy/#trusted-proxies-and-integration-security
-# trusted_proxies 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+# {
+#         servers {
+#                 trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+#         }
+# }
 
 {{</* sitevar name="domain" nojs="example.com" */>}} {
         # Authelia Portal.
@@ -217,12 +246,22 @@ _**Important:** In order to use a subpath, you must also update your Authelia
         # Protected Endpoint.
         @nextcloud path /nextcloud /nextcloud/*
         handle @nextcloud {
-                forward_auth {{</* sitevar name="host" nojs="authelia" */>}}:{{</* sitevar name="port" nojs="9091" */>}} {
-                        uri /api/authz/forward-auth?authelia_url=https://{{</* sitevar name="domain" nojs="example.com" */>}}/authelia/
-                        copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-                }
+                ## The route block ensures the directives run in the order they are written.
+                route {
+                        ## Remove the identity headers sent by the client. This must be before the authorization request, as
+                        ## Authelia does not return these headers for anonymous users, such as when the policy is bypass.
+                        request_header -Remote-User
+                        request_header -Remote-Groups
+                        request_header -Remote-Email
+                        request_header -Remote-Name
 
-                reverse_proxy nextcloud:80
+                        forward_auth {{</* sitevar name="host" nojs="authelia" */>}}:{{</* sitevar name="port" nojs="9091" */>}} {
+                                uri /api/authz/forward-auth?authelia_url=https://{{</* sitevar name="domain" nojs="example.com" */>}}/authelia/
+                                copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+                        }
+
+                        reverse_proxy nextcloud:80
+                }
         }
 }
 ```
@@ -241,13 +280,23 @@ results in an authorization cookie named `__Secure-authelia_session_authz`:
 
 ```Caddyfile
 nextcloud.{{< sitevar name="domain" nojs="example.com" >}} {
-        forward_auth {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}} {
-                uri /api/authz/forward-auth
-                copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
-        }
+        ## The route block ensures the directives run in the order they are written.
+        route {
+                ## Remove the identity headers sent by the client. This must be before the authorization request, as
+                ## Authelia does not return these headers for anonymous users, such as when the policy is bypass.
+                request_header -Remote-User
+                request_header -Remote-Groups
+                request_header -Remote-Email
+                request_header -Remote-Name
 
-        reverse_proxy nextcloud:80 {
-                header_up Cookie "__Secure-authelia_session_authz=[^;]+" "__Secure-authelia_session_authz=_"
+                forward_auth {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}} {
+                        uri /api/authz/forward-auth
+                        copy_headers Remote-User Remote-Groups Remote-Email Remote-Name
+                }
+
+                reverse_proxy nextcloud:80 {
+                        header_up Cookie "__Secure-authelia_session_authz=[^;]+" "__Secure-authelia_session_authz=_"
+                }
         }
 }
 ```
@@ -257,15 +306,21 @@ nextcloud.{{< sitevar name="domain" nojs="example.com" >}} {
 The advanced example allows for more flexible customization, however the [basic example](#basic-examples) should be
 preferred in _most_ situations. If you are unsure of what you're doing please don't use this method.
 
-_**Important:** Making a mistake when configuring the advanced example could lead to authentication bypass or errors._
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+Making a mistake when configuring the advanced example could lead to authentication bypass or errors.
+{{< /callout >}}
 
 {{< details "Caddyfile" >}}
 
 ```caddyfile
-## Uncomment & adjust the following line to configure specific ranges which should be considered as trustworthy.
+## Uncomment & adjust the following global options block to configure specific ranges which should be considered as trustworthy.
 ## It is important to read the following document before enabling this section:
 ##     https://www.authelia.com/integration/proxies/caddy/#trusted-proxies-and-integration-security
-# trusted_proxies 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+# {
+#         servers {
+#                 trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+#         }
+# }
 
 # Authelia Portal.
 {{</* sitevar name="subdomain-authelia" nojs="auth" */>}}.{{</* sitevar name="domain" nojs="example.com" */>}} {
@@ -274,6 +329,13 @@ _**Important:** Making a mistake when configuring the advanced example could lea
 
 # Protected Endpoint.
 nextcloud.{{</* sitevar name="domain" nojs="example.com" */>}} {
+        ## Remove the identity headers sent by the client. This must be before the authorization request, as
+        ## Authelia does not return these headers for anonymous users, such as when the policy is bypass.
+        request_header -Remote-User
+        request_header -Remote-Groups
+        request_header -Remote-Email
+        request_header -Remote-Name
+
         reverse_proxy {{</* sitevar name="host" nojs="authelia" */>}}:{{</* sitevar name="port" nojs="9091" */>}} {
                 method GET
                 rewrite "/api/authz/forward-auth?authelia_url=https://{{</* sitevar name="subdomain-authelia" nojs="auth" */>}}.{{</* sitevar name="domain" nojs="example.com" */>}}/"
@@ -285,13 +347,20 @@ nextcloud.{{</* sitevar name="domain" nojs="example.com" */>}} {
                 ##   1. Responds with a status code IN the 200-299 range.
                 ## Then:
                 ##   1. Proxy the request to the backend.
-                ##   2. Copy the relevant headers from the auth request and provide them to the backend.
+                ##   2. Copy the relevant headers which are present in the auth response and provide them to the backend.
                 @good status 2xx
                 handle_response @good {
-                        request_header Remote-User {http.reverse_proxy.header.Remote-User}
-                        request_header Remote-Groups {http.reverse_proxy.header.Remote-Groups}
-                        request_header Remote-Email {http.reverse_proxy.header.Remote-Email}
-                        request_header Remote-Name {http.reverse_proxy.header.Remote-Name}
+                        @user not vars {http.reverse_proxy.header.Remote-User} ""
+                        request_header @user Remote-User {http.reverse_proxy.header.Remote-User}
+
+                        @groups not vars {http.reverse_proxy.header.Remote-Groups} ""
+                        request_header @groups Remote-Groups {http.reverse_proxy.header.Remote-Groups}
+
+                        @email not vars {http.reverse_proxy.header.Remote-Email} ""
+                        request_header @email Remote-Email {http.reverse_proxy.header.Remote-Email}
+
+                        @name not vars {http.reverse_proxy.header.Remote-Name} ""
+                        request_header @name Remote-Name {http.reverse_proxy.header.Remote-Name}
                 }
         }
 

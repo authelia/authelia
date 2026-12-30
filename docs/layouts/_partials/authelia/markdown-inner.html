@@ -1,0 +1,2 @@
+{{- /* Returns the inner content of a shortcode for the Markdown version. Variables are escaped where the HTML version renders the inner content a second time, so they are replaced here. Arg: the inner content. */ -}}
+{{- return (replaceRE `\{\{< sitevar [^>]*?nojs="([^"]*)"[^>]*>\}\}` "$1" (strings.TrimSpace (string .))) -}}

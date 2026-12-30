@@ -45,7 +45,7 @@ validation are unchanged.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_validation:
   elevated_session:
     code_lifespan: '5 minutes'

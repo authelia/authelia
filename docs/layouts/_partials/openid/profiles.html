@@ -1,0 +1,5 @@
+<ul class="au-profiles" aria-label="Certified profiles">
+  {{- range (partialCached "authelia/data" site site.Version.Name).openid.conformance.certified }}
+  <li class="au-profile au-profile-certified">{{ . }}</li>
+  {{- end }}
+</ul>

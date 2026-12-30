@@ -23,10 +23,12 @@ seo:
 
 [HAProxy] is a reverse proxy supported by **Authelia**.
 
-_**Important:** When using these guides, it's important to recognize that we cannot provide a guide for every possible
+{{< callout context="caution" title="Important" icon="outline/alert-triangle" >}}
+When using these guides, it's important to recognize that we cannot provide a guide for every possible
 method of deploying a proxy. These guides show a suggested setup only, and you need to understand the proxy
 configuration and customize it to your needs. To-that-end, we include links to the official proxy documentation
-throughout this documentation and in the [See Also](#see-also) section._
+throughout this documentation and in the [See Also](#see-also) section.
+{{< /callout >}}
 
 ## Get started
 
@@ -38,11 +40,11 @@ bootstrapping _Authelia_.
 
 You need the following to run **Authelia** with [HAProxy]:
 
-- [HAProxy] 1.8.4+ (2.2.0+ recommended)
+- [HAProxy] 2.2.0 or greater
   \-`USE_LUA=1` set at compile time
   - [haproxy-lua-http](https://github.com/haproxytech/haproxy-lua-http) must be available within the Lua path
     - A `json` library within the Lua path (dependency of haproxy-lua-http, usually found as OS package `lua-json`)
-    - With [HAProxy] 2.1.3+ you can use the `lua-prepend-path` configuration option to specify the search path
+    - You can use the `lua-prepend-path` configuration option to specify the search path
   - [haproxy-auth-request](https://github.com/TimWolla/haproxy-auth-request/blob/master/auth-request.lua)
 
 ## Trusted Proxies and Integration Security
@@ -53,13 +55,17 @@ In addition to this section which is important to read, you should read the
 and perform the validation steps as part of your regular security validation routine when using this integration.
 {{< /callout >}}
 
-_**Important:** You should read the [Forwarded Headers] section and this section as part of any proxy configuration.
-Especially if you have never read it before._
+{{< callout context="caution" title="Important: Forwarded Headers" icon="outline/alert-triangle" >}}
+You should read the [Forwarded Headers](forwarded-headers) section and this section as part of any proxy configuration.
+Especially if you have never read it before.
+{{< /callout >}}
 
-_**Important:** The included example is **NOT** meant for production use. It's used expressly as an example to showcase
+{{< callout context="caution" title="Important: Non-Production Example" icon="outline/alert-triangle" >}}
+The included example is **NOT** meant for production use. It's used expressly as an example to showcase
 how you can configure multiple IP ranges. You should customize this example to fit your specific architecture and needs.
 You should only include the specific IP address ranges of the trusted proxies within your architecture and should not
-trust entire subnets unless that subnet only has trusted proxies and no other services._
+trust entire subnets unless that subnet only has trusted proxies and no other services.
+{{< /callout >}}
 
 With [HAProxy] the most convenient method to configure trusted proxies is to create a src ACL from the contents of a
 file. The example utilizes this method and trusted proxies can then easily be added or removed from the ACL file.
@@ -121,7 +127,7 @@ The examples below assume you are using the default
 [Authz Endpoints Configuration](../../configuration/miscellaneous/server-endpoints-authz.md) or one similar to the
 following minimal configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   endpoints:
     authz:
@@ -129,33 +135,17 @@ server:
         implementation: 'ForwardAuth'
 ```
 
-The examples below also assume you are using the modern
+The examples below also assume you are using a
 [Session Configuration](../../configuration/session/introduction.md) which includes the `domain`, `authelia_url`, and
-`default_redirection_url` as a subkey of the `session.cookies` key as a list item. Below is an example of the modern
-configuration as well as the legacy configuration for context.
+`default_redirection_url` as a subkey of the `session.cookies` key as a list item, similar to the following example:
 
-{{< sessionTabs "Generate Random Password" >}}
-{{< sessionTab "Modern" >}}
-
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 session:
   cookies:
-    - domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-      authelia_url: 'https://{{</* sitevar name="subdomain-authelia" nojs="auth" */>}}.{{</* sitevar name="domain" nojs="example.com" */>}}'
-      default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
+    - domain: '{{< sitevar name="domain" nojs="example.com" >}}'
+      authelia_url: 'https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}'
+      default_redirection_url: 'https://www.{{< sitevar name="domain" nojs="example.com" >}}'
 ```
-
-{{< /sessionTab >}}
-{{< sessionTab "Legacy" >}}
-
-```yaml {title="configuration.yml"}
-default_redirection_url: 'https://www.{{</* sitevar name="domain" nojs="example.com" */>}}'
-session:
-  domain: '{{</* sitevar name="domain" nojs="example.com" */>}}'
-```
-
-{{< /sessionTab >}}
-{{< /sessionTabs >}}
 
 ## Configuration
 
@@ -166,11 +156,11 @@ Below you will find commented examples of the following configuration:
 
 With this configuration you can protect your virtual hosts with Authelia, by following the steps below:
 
-1. Add host(s) to the `protected-frontends` ACLs to support protection with Authelia. You can separate each subdomain
-   with a `|` in the regex, for example:
+1. Add host(s) to the `protected-frontends` ACLs to support protection with Authelia. You can separate each host with a
+   space, for example:
 
    ```text
-   acl protected-frontends hdr(host) -m reg -i ^(?i)(jenkins|nextcloud|phpmyadmin)\.example\.com
+   acl protected-frontends hdr(host) -i jenkins.{{< sitevar name="domain" nojs="example.com" >}} nextcloud.{{< sitevar name="domain" nojs="example.com" >}} phpmyadmin.{{< sitevar name="domain" nojs="example.com" >}}
    ```
 
 2. Add host ACL(s) in the form of `host-service`, this will be utilized to route to the correct
@@ -205,6 +195,18 @@ With this configuration you can protect your virtual hosts with Authelia, by fol
        server heimdall heimdall:443 ssl verify none
    ```
 
+{{< callout context="caution" title="Important: Custom Response Headers" icon="outline/alert-triangle" >}}
+The examples only remove the default `Remote-User`, `Remote-Groups`, `Remote-Name`, and `Remote-Email` headers sent by
+the client. If you configure any other header using the
+[headers](../../configuration/miscellaneous/server-endpoints-authz.md#headers) option of the authz endpoint, you must
+also remove that header before the authorization request, otherwise the value sent by a client can reach the backend and
+it may trust it.
+
+With [HAProxy](https://www.haproxy.org/) add a `http-request del-header` line for each header before the `lua.auth-intercept` line, and add the
+header to the list of headers in the `lua.auth-intercept` line so that the value from Authelia is forwarded to the
+backend.
+{{< /callout >}}
+
 ### Common
 
 ```text {title="trusted_proxies.src.acl"}
@@ -235,7 +237,7 @@ frontend fe_http
     ## Trusted Proxies.
     http-request del-header X-Forwarded-For
 
-    ## Comment the above directive and the two directives below to enable the trusted proxies ACL.
+    ## Comment the above directive and uncomment the two directives below to enable the trusted proxies ACL.
     # acl src-trusted_proxies src -f trusted_proxies.src.acl
     # http-request del-header X-Forwarded-For if !src-trusted_proxies
 
@@ -245,7 +247,7 @@ frontend fe_http
     option forwardfor
 
     # Host ACLs
-    acl protected-frontends hdr(Host) -m reg -i ^(?i)(nextcloud|heimdall)\.example\.com
+    acl protected-frontends hdr(Host) -i nextcloud.{{< sitevar name="domain" nojs="example.com" >}} heimdall.{{< sitevar name="domain" nojs="example.com" >}}
     acl host-authelia hdr(Host) -i {{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}
     acl host-nextcloud hdr(Host) -i nextcloud.{{< sitevar name="domain" nojs="example.com" >}}
     acl host-heimdall hdr(Host) -i heimdall.{{< sitevar name="domain" nojs="example.com" >}}
@@ -260,10 +262,28 @@ frontend fe_http
     http-request set-header X-Forwarded-Host   %[req.hdr(Host)]
     http-request set-header X-Forwarded-URI    %[path]%[var(req.questionmark)]%[query]
 
+    http-request del-header Remote-User
+    http-request del-header Remote-Groups
+    http-request del-header Remote-Name
+    http-request del-header Remote-Email
+
     # Protect endpoints with haproxy-auth-request and Authelia
     http-request lua.auth-intercept be_authelia /api/authz/forward-auth HEAD * remote-user,remote-groups,remote-name,remote-email - if protected-frontends
     http-request deny if protected-frontends !{ var(txn.auth_response_successful) -m bool } { var(txn.auth_response_code) -m int 403 }
+
+    ## Respond with 401 when Authelia does, such as for requests made by a web application using fetch, and include the
+    ## location of the portal when there is one.
+    http-request return status 401 hdr Location %[var(req.auth_response_header.location)] if protected-frontends !{ var(txn.auth_response_successful) -m bool } { var(txn.auth_response_code) -m int 401 } { var(req.auth_response_header.location) -m found }
+    http-request deny deny_status 401 if protected-frontends !{ var(txn.auth_response_successful) -m bool } { var(txn.auth_response_code) -m int 401 }
+
+    ## Respond with 503 when Authelia returns an error or cannot be reached, as there is no location to redirect to.
+    http-request deny deny_status 503 if protected-frontends !{ var(txn.auth_response_successful) -m bool } !{ var(txn.auth_response_location) -m found }
     http-request redirect location %[var(txn.auth_response_location)] if protected-frontends !{ var(txn.auth_response_successful) -m bool }
+
+    ## Pass the Set-Cookie header from Authelia to the user in addition to any from the backend. The value must be copied to
+    ## the txn scope as variables in the req scope are not available when processing the response.
+    http-request set-var(txn.authelia_set_cookie) var(req.auth_response_header.set_cookie) if protected-frontends
+    http-response add-header Set-Cookie %[var(txn.authelia_set_cookie)] if { var(txn.authelia_set_cookie) -m found }
 
     # Authelia backend route
     use_backend be_authelia if host-authelia
@@ -276,17 +296,9 @@ backend be_authelia
     server authelia {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}
 
 backend be_nextcloud
-    ## Pass the Set-Cookie response headers to the user.
-    acl set_cookie_exist var(req.auth_response_header.set_cookie) -m found
-    http-response set-header Set-Cookie %[var(req.auth_response_header.set_cookie)] if set_cookie_exist
-
     server nextcloud nextcloud:443 ssl verify none
 
 backend be_heimdall
-    ## Pass the Set-Cookie response headers to the user.
-    acl set_cookie_exist var(req.auth_response_header.set_cookie) -m found
-    http-response set-header Set-Cookie %[var(req.auth_response_header.set_cookie)] if set_cookie_exist
-
     server heimdall heimdall:443 ssl verify none
 ```
 
@@ -312,7 +324,7 @@ frontend fe_http
     ## Trusted Proxies.
     http-request del-header X-Forwarded-For
 
-    ## Comment the above directive and the two directives below to enable the trusted proxies ACL.
+    ## Comment the above directive and uncomment the two directives below to enable the trusted proxies ACL.
     # acl src-trusted_proxies src -f trusted_proxies.src.acl
     # http-request del-header X-Forwarded-For if !src-trusted_proxies
 
@@ -322,8 +334,8 @@ frontend fe_http
     option forwardfor
 
     # Host ACLs
-    acl protected-frontends hdr(Host) -m reg -i ^(?i)(nextcloud|heimdall)\.example\.com
-    acl host-authelia hdr(Host) -i auth.{{< sitevar name="domain" nojs="example.com" >}}
+    acl protected-frontends hdr(Host) -i nextcloud.{{< sitevar name="domain" nojs="example.com" >}} heimdall.{{< sitevar name="domain" nojs="example.com" >}}
+    acl host-authelia hdr(Host) -i {{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}
     acl host-nextcloud hdr(Host) -i nextcloud.{{< sitevar name="domain" nojs="example.com" >}}
     acl host-heimdall hdr(Host) -i heimdall.{{< sitevar name="domain" nojs="example.com" >}}
 
@@ -337,10 +349,28 @@ frontend fe_http
     http-request set-header X-Forwarded-Host   %[req.hdr(Host)]
     http-request set-header X-Forwarded-URI    %[path]%[var(req.questionmark)]%[query]
 
+    http-request del-header Remote-User
+    http-request del-header Remote-Groups
+    http-request del-header Remote-Name
+    http-request del-header Remote-Email
+
     # Protect endpoints with haproxy-auth-request and Authelia
     http-request lua.auth-intercept be_authelia_proxy /api/authz/forward-auth HEAD * remote-user,remote-groups,remote-name,remote-email - if protected-frontends
     http-request deny if protected-frontends !{ var(txn.auth_response_successful) -m bool } { var(txn.auth_response_code) -m int 403 }
+
+    ## Respond with 401 when Authelia does, such as for requests made by a web application using fetch, and include the
+    ## location of the portal when there is one.
+    http-request return status 401 hdr Location %[var(req.auth_response_header.location)] if protected-frontends !{ var(txn.auth_response_successful) -m bool } { var(txn.auth_response_code) -m int 401 } { var(req.auth_response_header.location) -m found }
+    http-request deny deny_status 401 if protected-frontends !{ var(txn.auth_response_successful) -m bool } { var(txn.auth_response_code) -m int 401 }
+
+    ## Respond with 503 when Authelia returns an error or cannot be reached, as there is no location to redirect to.
+    http-request deny deny_status 503 if protected-frontends !{ var(txn.auth_response_successful) -m bool } !{ var(txn.auth_response_location) -m found }
     http-request redirect location %[var(txn.auth_response_location)] if protected-frontends !{ var(txn.auth_response_successful) -m bool }
+
+    ## Pass the Set-Cookie header from Authelia to the user in addition to any from the backend. The value must be copied to
+    ## the txn scope as variables in the req scope are not available when processing the response.
+    http-request set-var(txn.authelia_set_cookie) var(req.auth_response_header.set_cookie) if protected-frontends
+    http-response add-header Set-Cookie %[var(txn.authelia_set_cookie)] if { var(txn.authelia_set_cookie) -m found }
 
     # Authelia backend route
     use_backend be_authelia if host-authelia
@@ -350,7 +380,7 @@ frontend fe_http
     use_backend be_heimdall if host-heimdall
 
 backend be_authelia
-    server authelia {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}}
+    server authelia {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}} ssl verify none
 
 backend be_authelia_proxy
     mode http
@@ -362,17 +392,9 @@ listen authelia_proxy
     server authelia {{< sitevar name="host" nojs="authelia" >}}:{{< sitevar name="port" nojs="9091" >}} ssl verify none
 
 backend be_nextcloud
-    ## Pass the Set-Cookie response headers to the user.
-    acl set_cookie_exist var(req.auth_response_header.set_cookie) -m found
-    http-response set-header Set-Cookie %[var(req.auth_response_header.set_cookie)] if set_cookie_exist
-
     server nextcloud nextcloud:443 ssl verify none
 
 backend be_heimdall
-    ## Pass the Set-Cookie response headers to the user.
-    acl set_cookie_exist var(req.auth_response_header.set_cookie) -m found
-    http-response set-header Set-Cookie %[var(req.auth_response_header.set_cookie)] if set_cookie_exist
-
     server heimdall heimdall:443 ssl verify none
 ```
 

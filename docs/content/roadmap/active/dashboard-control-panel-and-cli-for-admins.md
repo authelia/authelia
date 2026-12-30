@@ -33,6 +33,16 @@ This feature should not be confused with the [Dashboard / Control Panel for User
 which is the dashboard for the user self-managing their own settings, as this feature is for managing the system
 settings instead of the user settings.
 
+{{< callout context="danger" title="Experimental Feature" icon="outline/alert-octagon" >}}
+The parts of this feature which are already implemented are experimental and may have breaking changes per our
+[Versioning Policy](../../policies/versioning.md#experimental-features). See the
+[configuration documentation](../../configuration/miscellaneous/administration.md) for the options which are currently
+available, as the example below only describes the intended design.
+
+A breaking change is planned as part of [segregation](#design-element-segregation), please check this page before each
+upgrade.
+{{< /callout >}}
+
 ## Broad Concepts: Optional, Explicit, and Modular
 
 This general idea is about making it as secure and flexible as possible. Reasonably in any security solution like
@@ -55,20 +65,14 @@ it is or is not enabled, and even make it possible that it can be configured in 
 admin account will not know they are an admin or that any admin UI exists. This can realistically be achieved by
 configuration similar to the example below.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 server:
   address: 'tcp://:{{< sitevar name="port" nojs="9091" >}}'
 
 administration:
-  ## Explicitly enable Dynamic Configuration, either via CLI only or CLI and UI via enable_ui.
-  enable: false
-
-  ## Explicitly enable the Admin UI on this Authelia instance. If 'enable' is configured another process could also be
-  ## separately configured with this enabled.
-  enable_ui: false
-
-  ## Configure the listener address for the UI. If it's exactly the same host and port component as above with a
-  ## different path, listen on the same listener as above. If it's exactly the same, error.
+  ## Configure the listener address for the UI. The UI is not served unless this is configured. If it's exactly the same
+  ## host and port component as above with a different path, listen on the same listener as above. If it's exactly the
+  ## same, error.
   address: 'tcp://:9092'
 
   ## URL enabling the button/link in the portal for the UI.
@@ -117,6 +121,13 @@ Implement the pivotal elements of the design.
 Allow the admin UI to be run as a separate process, on a different port, and at a different URL to Authelia itself.
 Alternatively allow it to run as part of the main process and port for minimal configurations.
 
+This will be an intentional breaking change to the experimental administration features:
+
+- The listeners will not serve the admin portal by default. Administrators will have to explicitly configure which
+  listeners serve the user portal, the admin portal, or both.
+- The [enabled](../../configuration/miscellaneous/administration.md#enabled) option will be removed, as the
+  configuration of the listeners will determine if the admin portal is available.
+
 ### Session Management
 
 {{< roadmap-status version="v4.40.0" >}}
@@ -137,7 +148,11 @@ Manage Access Control rules.
 
 ### User Management
 
-{{< roadmap-status >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 Manage user accounts with either the internal or LDAP authentication backends. Allow for creation, modification, and
 deletion.
+
+This is implemented as an experimental feature. See the
+[configuration documentation](../../configuration/miscellaneous/administration.md#enable_user_management) for how to
+enable it.

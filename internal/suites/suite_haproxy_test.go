@@ -42,6 +42,10 @@ func (s *HAProxySuite) TestMutualTLSHeadersScenario() {
 	suite.Run(s.T(), NewMutualTLSHeadersScenario(schema.MTLSImplementationHAProxy, false))
 }
 
+func (s *HAProxySuite) TestShouldRemoveForgedRemoteHeaders() {
+	verifyForgedRemoteHeadersRemoved(s.T())
+}
+
 func TestHAProxySuite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping suite test in short mode")

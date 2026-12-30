@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Infrastructure'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Proxmox Mail Gateway'
+      version: 'v9.1'
+      url: 'https://pmg.proxmox.com/wiki/Roadmap'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Proxmox Mail Gateway]
-  - [v9.1](https://pmg.proxmox.com/wiki/Roadmap)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://pmg.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -47,6 +54,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **Realm:** `authelia`
 
+</div>
+
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
 {{< sitevar-preferences >}}
@@ -58,7 +67,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with
 [Proxmox Mail Gateway] which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -125,7 +134,6 @@ pmgsh create /access/auth-realm --realm authelia --type oidc --issuer-url 'https
 
 - [Proxmox Mail Gateway Administration Guide: OpenID Connect](https://pmg.proxmox.com/pmg-docs/pmg-admin-guide.html#user_oidc)
 
-[Authelia]: https://www.authelia.com
 [Proxmox Mail Gateway]: https://www.proxmox.com/en/products/proxmox-mail-gateway
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

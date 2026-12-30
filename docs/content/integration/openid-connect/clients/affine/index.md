@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Productivity and wikis'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.13'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.13'
+    - name: 'AFFiNE'
+      version: 'v0.26.3'
+      url: 'https://github.com/toeverything/AFFiNE/releases/tag/v0.26.3'
+logo: ~
 aliases: []
 support:
   level: community
@@ -23,23 +35,20 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.13](https://github.com/authelia/authelia/releases/tag/v4.39.13)
-- [AFFiNE]
-  - [v0.26.3](https://github.com/toeverything/AFFiNE/releases/tag/v0.26.3)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
 
+<div class="au-facts">
+
 - **Application Root URL:** `https://affine.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `affine`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -52,7 +61,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [AFFiNE] which will
 operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -104,6 +113,5 @@ To configure [AFFiNE] to utilize Authelia as an [OpenID Connect 1.0] Provider, u
 - [AFFiNE OAuth Authentication Documentation](https://docs.affine.pro/self-host-affine/administer/oauth-2-0)
 
 [AFFiNE]: https://affine.pro
-[Authelia]: https://www.authelia.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

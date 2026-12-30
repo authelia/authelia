@@ -35,7 +35,7 @@ retrieve content of a file, and `nindent` can be used to add a new line and inde
 
 Take the following example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   ldap:
     address: 'ldap://{{ env "SERVICES_SERVER" }}'

@@ -113,3 +113,4 @@ Notable examples:
 
 - [OpenID Connect 1.0](../configuration/identity-providers/openid-connect/provider.md)
 - [File Filters](../configuration/methods/files.md#file-filters)
+- [Administration](../configuration/miscellaneous/administration.md)

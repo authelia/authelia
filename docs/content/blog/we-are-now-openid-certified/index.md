@@ -39,7 +39,7 @@ certification process; and for promptly fixing an issue with the conformance sui
 completely floored seeing the time between the issue being reported, a pull request being drafted, the fix being
 released, and the new release being published; was no more than 24 hours.
 
-{{< figure src="/images/oid-certification.jpg" class="center" sizes="50dvh" >}}
+{{< figure src="/images/oid-certification.jpg" width="320" class="center" >}}
 
 We fully intend to pursue conformance for the remaining outstanding profiles; 3rd Party-Init OP, Dynamic OP,
 Session OP, Front-Channel OP, Back-Channel OP, and RP-Initiated OP; as soon as we implement the necessary underlying
@@ -146,5 +146,5 @@ or in one of our many [Chat Methods](../../information/contact.md#chat).
 
 You can show your support for the Authelia project by giving us a star on [GitHub](https://www.github.com/authelia/authelia).
 
-[OpenID Certified™]: https://openid.net/certification/
+[OpenID Certified™]: https://openid.net/certification/certified-openid-providers-profiles/
 [OpenID Connect™ protocol]: https://openid.net/developers/how-connect-works/

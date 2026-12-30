@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Business'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.38.8'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.38.8'
+    - name: 'EspoCRM'
+      version: 'v9.0.1'
+      url: 'https://github.com/espocrm/espocrm/releases/tag/9.0.1'
+logo: ~
 aliases:
   - '/integration/openid-connect/espocrm/'
 support:
@@ -24,18 +36,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.38.8](https://github.com/authelia/authelia/releases/tag/v4.38.8)
-- [EspoCRM]
-  - [v9.0.1](https://github.com/espocrm/espocrm/releases/tag/9.0.1)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://espocrm.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -44,6 +51,8 @@ This example makes the following assumptions:
 - **Authelia Root URL:** `https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/`
 - **Client ID:** `espocrm`
 - **Client Secret:** `insecure_secret`
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -55,7 +64,7 @@ Some of the values presented in this guide can automatically be replaced with do
 
 The following YAML configuration is an example **Authelia** [client configuration] for use with [EspoCRM] which will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -113,7 +122,6 @@ instructions:
 - [EspoCRM]
 - [OpenID Connect (OIDC) Authentication Documentation](https://docs.espocrm.com/administration/oidc/)
 
-[Authelia]: https://www.authelia.com
 [EspoCRM]: https://www.espocrm.com/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

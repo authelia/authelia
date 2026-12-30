@@ -11,6 +11,18 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Security and secrets'
+  popular: false
+  flows: ['Authorization Code']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Psono'
+      version: 'v7.5.9'
+      url: 'https://gitlab.com/psono/psono-server/-/tags/v7.5.9'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,18 +34,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Psono]
-  - [v7.5.9](https://gitlab.com/psono/psono-server/-/tags/v7.5.9)
-
 {{% oidc-common %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://psono.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -47,6 +54,8 @@ This example makes the following assumptions:
     `https://psono.{{< sitevar name="domain" nojs="example.com" >}}/server/oidc/1/callback/`.
     This means if you change this value, you need to update the redirect URI.
 
+</div>
+
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
 {{< sitevar-preferences >}}
@@ -58,7 +67,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Psono] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -136,7 +145,6 @@ To configure [Psono] to utilize Authelia as an [OpenID Connect 1.0] Provider, us
 - [Psono Keycloak as OIDC IDP for SSO Documentation](https://doc.psono.com/admin/configuration/oidc-keycloak.html)
 - [Psono OIDC Group Mapping Documentation](https://doc.psono.com/admin/configuration/oidc-group-mapping.html)
 
-[Authelia]: https://www.authelia.com
 [Psono]: https://psono.com
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

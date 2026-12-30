@@ -1,0 +1,214 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Authelia
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+:root[data-bs-theme] .expressive-code.au-code {
+  --ec-brdRad: var(--au-radius-md);
+  --ec-brdWd: 1px;
+  --ec-brdCol: var(--au-code-border);
+  --ec-codeBg: var(--au-code-bg);
+  --ec-codeFg: #dbe4f3;
+  --ec-codeFontFml: #{$font-family-monospace};
+  --ec-codeFontSize: var(--au-text-sm);
+  --ec-codeLineHt: 1.65;
+  --ec-codePadBlk: var(--au-space-3);
+  --ec-codePadInl: var(--au-space-4);
+  --ec-uiFontFml: #{$font-family-monospace};
+  --ec-uiFontSize: var(--au-text-xs);
+  --ec-uiPadBlk: var(--au-space-2);
+  --ec-uiPadInl: var(--au-space-4);
+  --ec-focusBrd: #3f51b4;
+  --ec-sbThumbCol: rgba(255, 255, 255, 0.12);
+  --ec-sbThumbHoverCol: rgba(255, 255, 255, 0.28);
+  --ec-frm-edActTabBg: var(--au-code-bar);
+  --ec-frm-edActTabFg: #aebbd2;
+  --ec-frm-edActTabIndTopCol: transparent;
+  --ec-frm-edTabBarBg: var(--au-code-bar);
+  --ec-frm-edTabBarBrdCol: var(--au-code-border);
+  --ec-frm-edTabBarBrdBtmCol: rgba(255, 255, 255, 0.08);
+  --ec-frm-edBg: var(--au-code-bg);
+  --ec-frm-trmTtbBg: var(--au-code-bar);
+  --ec-frm-trmTtbFg: #aebbd2;
+  --ec-frm-trmTtbBrdBtmCol: rgba(255, 255, 255, 0.08);
+  --ec-frm-trmTtbDotsFg: #aebbd2;
+  --ec-frm-trmBg: var(--au-code-bg);
+  --ec-frm-inlBtnFg: #a3b2cc;
+  --ec-frm-inlBtnBg: #ffffff;
+  --ec-frm-inlBtnBrd: rgba(255, 255, 255, 0.2);
+}
+
+.au-code {
+  margin: var(--au-space-4) 0;
+
+  .frame {
+    overflow: hidden;
+    border: 1px solid var(--au-code-border);
+    border-radius: var(--au-radius-md);
+  }
+
+  .frame pre {
+    padding-block: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .frame.has-title:not(.is-terminal) .header {
+    padding: 0;
+  }
+
+  .frame.has-title:not(.is-terminal) .title {
+    padding: var(--au-space-2) var(--au-space-4);
+  }
+
+  .frame .header .title {
+    font-family: $font-family-monospace;
+    font-size: var(--au-text-xs);
+    color: #aebbd2;
+  }
+
+  .frame.has-title .copy {
+    inset-block-start: 0;
+    inset-inline-end: var(--au-space-1);
+  }
+
+  .frame.has-title .copy .btn-copy {
+    width: 2.25rem;
+    height: 2.1rem;
+    background: transparent;
+  }
+
+  .btn-copy {
+    color: #a3b2cc;
+  }
+}
+
+.expressive-code.au-code .copy button {
+  opacity: 0.85;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
+
+.au-code {
+  .chroma {
+    color: #dbe4f3;
+    background: transparent;
+  }
+
+  .chroma .line {
+    display: block;
+  }
+
+  .chroma .hl {
+    display: block;
+    margin: 0 -16px;
+    padding: 0 var(--au-space-4);
+    background: rgba(232, 51, 95, 0.18);
+    box-shadow: inset 3px 0 0 #e8335f;
+  }
+
+  .chroma .nt {
+    color: #8fb4ff;
+  }
+
+  .chroma .na {
+    color: #8fb4ff;
+  }
+
+  .chroma .nb {
+    color: #8fb4ff;
+  }
+
+  .chroma .nf {
+    color: #8fb4ff;
+  }
+
+  .chroma .k {
+    color: #8fb4ff;
+  }
+
+  .chroma .kd {
+    color: #8fb4ff;
+  }
+
+  .chroma .kn {
+    color: #8fb4ff;
+  }
+
+  .chroma .s {
+    color: #ffb4c4;
+  }
+
+  .chroma .s1 {
+    color: #ffb4c4;
+  }
+
+  .chroma .s2 {
+    color: #ffb4c4;
+  }
+
+  .chroma .sb {
+    color: #ffb4c4;
+  }
+
+  .chroma .se {
+    color: #ffb4c4;
+  }
+
+  .chroma .si {
+    color: #ffb4c4;
+  }
+
+  .chroma .c {
+    color: #8a9cc0;
+  }
+
+  .chroma .c1 {
+    color: #8a9cc0;
+  }
+
+  .chroma .cm {
+    color: #8a9cc0;
+  }
+
+  .chroma .ch {
+    color: #8a9cc0;
+  }
+
+  .chroma .kc {
+    color: #b6e3a6;
+  }
+
+  .chroma .kt {
+    color: #b6e3a6;
+  }
+
+  .chroma .m {
+    color: #b6e3a6;
+  }
+
+  .chroma .mi {
+    color: #b6e3a6;
+  }
+
+  .chroma .mf {
+    color: #b6e3a6;
+  }
+
+  .chroma .no {
+    color: #b6e3a6;
+  }
+
+  .chroma .nv {
+    color: #f6c97a;
+  }
+
+  .chroma .p,
+  .chroma .o {
+    color: #dbe4f3;
+  }
+}

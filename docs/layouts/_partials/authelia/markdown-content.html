@@ -1,0 +1,19 @@
+{{- /* Returns the content of a page for the Markdown version of it. The shortcodes use their own Markdown templates, i.e. _shortcodes/*.markdown, and only fall back to HTML when there is not one. Arg: the page. */ -}}
+{{- $page := . -}}
+{{- $content := string .RenderShortcodes -}}
+{{- $content = replaceRE `\{\{__hugo_ctx[^}]*\}\}\n?` "" $content -}}
+{{- if findRE `(?m)^<div class="au-` $content 1 -}}
+  {{- $content = replaceRE `(?m)^[ \t]*(?:<div class="au-[^"]*">|</div>)[ \t]*\n+` "" $content -}}
+{{- end -}}
+{{- /* Links to source files only work in the repository. */ -}}
+{{- $links := slice -}}
+{{- range findRESubmatch `\]\(([^)\s:]+\.md/?(?:#[^)\s]*)?)[)\s]` $content }}{{ $links = $links | append (index . 1) }}{{ end -}}
+{{- range findRESubmatch `(?m)^\[[^\]\n]+\]:[ \t]*([^\s:]+\.md/?(?:#\S*)?)[ \t]*$` $content }}{{ $links = $links | append (index . 1) }}{{ end -}}
+{{- range uniq $links -}}
+  {{- $url := absURL (partial "authelia/resolve-link.html" (dict "Destination" . "Page" $page)) -}}
+  {{- $content = replace $content (printf "](%s)" .) (printf "](%s)" $url) -}}
+  {{- $content = replace $content (printf "](%s " .) (printf "](%s " $url) -}}
+  {{- $content = replaceRE (printf `(?m)^(\[[^\]\n]+\]:[ \t]*)%s[ \t]*$` (replaceRE `([.+()\[\]?*$^|{}\\])` `\$1` .)) (printf "${1}%s" $url) $content -}}
+{{- end -}}
+{{- $content = replaceRE `\n{3,}` "\n\n" $content -}}
+{{- return strings.TrimSpace $content -}}

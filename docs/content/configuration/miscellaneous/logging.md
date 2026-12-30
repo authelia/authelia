@@ -26,7 +26,7 @@ The logging section tunes the logging settings.
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   level: 'info'
   format: 'text'
@@ -47,7 +47,7 @@ Defines the level of logs used by Authelia. This level can be set to `trace`, `d
 setting level to `trace`, you will generate a large amount of log entries and expose the `/debug/vars` and
 `/debug/pprof/` endpoints which should not be enabled in production.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   level: 'debug'
 ```
@@ -58,7 +58,7 @@ log:
 
 Defines the format of the logs written by Authelia. This format can be set to `json` or `text`.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   format: 'json'
 ```
@@ -111,21 +111,21 @@ application, so log rotation configurations must be updated to send `SIGUSR1` in
 
 **Standard Example:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   file_path: '/config/authelia.log'
 ```
 
 **Date Time Example:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   file_path: '/config/authelia.%d.log'
 ```
 
 **Date Time Example (with custom layout):**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   file_path: '/config/authelia.{datetime:Mon Jan 2 15:04:05 MST 2006}.log'
 ```
@@ -137,7 +137,7 @@ log:
 Overrides the behavior to redirect logging only to the `file_path`. If set to `true` logs will be written to both
 standard output, and the defined logging location.
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   keep_stdout: true
 ```

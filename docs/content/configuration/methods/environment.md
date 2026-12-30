@@ -46,7 +46,7 @@ Configuration options are mapped by their name. Levels of indentation / subkeys 
 
 For example this YAML configuration:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 log:
   level: 'info'
 server:

@@ -1,5 +1,5 @@
 |    Language    |    Locale     |        Override Path         |
 |:--------------:|:-------------:|:----------------------------:|
-{{- range hugo.Data.languages.languages }}
+{{- range (partialCached "authelia/data" site site.Version.Name).languages.languages }}
 | {{ .display }} | {{ .locale }} | locales/{{ .locale }}/*.json |
 {{- end }}

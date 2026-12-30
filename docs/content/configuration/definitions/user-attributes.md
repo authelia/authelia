@@ -38,7 +38,7 @@ The following extensions are enabled by default:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 definitions:
   user_attributes:
     # Boolean attribute example
@@ -57,7 +57,7 @@ definitions:
 ## Options
 
 This section describes the individual configuration options. Currently, these attribute definitions are used in the
-[OpenID Connect 1.0 Provider](../identity-providers/openid-connect/provider.md#pol).
+[OpenID Connect 1.0 Provider](../identity-providers/openid-connect/provider.md#claims_policies).
 
 The key name is the name of the resulting attribute. It is important to note that this attribute name must not conflict
 with extra attributes defined within the authentication backend, or with the common attributes we have defined.

@@ -1,0 +1,17 @@
+{{- /* Returns the paths of the pages in the order of the sidebar. This must match the order of sidebar/render-section-menu.html. */ -}}
+{{- $paths := slice -}}
+{{- range . -}}
+  {{- if .Pages -}}
+    {{- if eq .Layout "clients" -}}
+      {{- $paths = $paths | append .Path -}}
+      {{- $paths = $paths | append (partial "sidebar/page-order.html" .Pages.ByTitle) -}}
+    {{- else -}}
+      {{- range .Pages.GroupBy "Weight" "asc" -}}
+        {{- $paths = $paths | append (partial "sidebar/page-order.html" .Pages.ByTitle) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- else -}}
+    {{- $paths = $paths | append .Path -}}
+  {{- end -}}
+{{- end -}}
+{{- return $paths -}}

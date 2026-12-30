@@ -11,6 +11,21 @@ draft: false
 images: []
 weight: 620
 toc: true
+client:
+  category: 'Data and AI'
+  popular: false
+  flows: ['Authorization Code', 'PKCE']
+  tested_versions:
+    - name: 'Authelia'
+      version: 'v4.39.28'
+      url: 'https://github.com/authelia/authelia/releases/tag/v4.39.28'
+    - name: 'Apache Airflow'
+      version: '3.4.0'
+      url: 'https://github.com/apache/airflow/releases/tag/3.4.0'
+    - name: 'FAB Provider'
+      version: '3.11.0'
+      url: 'https://pypi.org/project/apache-airflow-providers-fab/3.11.0/'
+logo: ~
 support:
   level: community
   versions: true
@@ -22,19 +37,13 @@ seo:
   noindex: false # false (default) or true
 ---
 
-## Tested Versions
-
-- [Authelia]
-  - [v4.39.28](https://github.com/authelia/authelia/releases/tag/v4.39.28)
-- [Apache Airflow]
-  - [3.4.0](https://github.com/apache/airflow/releases/tag/3.4.0)
-  - [FAB Provider 3.11.0](https://pypi.org/project/apache-airflow-providers-fab/3.11.0/)
-
 {{% oidc-common bugs="client-credentials-encoding" %}}
 
 ### Assumptions
 
 This example makes the following assumptions:
+
+<div class="au-facts">
 
 - **Application Root URL:** `https://airflow.{{< sitevar name="domain" nojs="example.com" >}}/`
   - This option determines the redirect URI in the format of
@@ -45,6 +54,8 @@ This example makes the following assumptions:
 - **Client Secret:** `insecure_secret`
 - **Groups:** The `airflow-admins` and `airflow-users` groups are mapped to the `Admin` and `User` [Apache Airflow]
   roles respectively.
+
+</div>
 
 Some of the values presented in this guide can automatically be replaced with documentation variables.
 
@@ -57,7 +68,7 @@ Some of the values presented in this guide can automatically be replaced with do
 The following YAML configuration is an example **Authelia** [client configuration] for use with [Apache Airflow] which
 will operate with the application example:
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 identity_providers:
   oidc:
     ## The other portions of the mandatory OpenID Connect 1.0 configuration go here.
@@ -138,7 +149,6 @@ OAUTH_PROVIDERS = [
 
 - [Apache Airflow FAB Auth Manager Webserver Authentication Documentation](https://airflow.apache.org/docs/apache-airflow-providers-fab/stable/auth-manager/webserver-authentication.html)
 
-[Authelia]: https://www.authelia.com
 [Apache Airflow]: https://airflow.apache.org/
 [OpenID Connect 1.0]: ../../introduction.md
 [client configuration]: ../../../../configuration/identity-providers/openid-connect/clients.md

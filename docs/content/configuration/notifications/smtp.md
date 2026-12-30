@@ -31,7 +31,7 @@ Some of the values within this page can automatically be replaced with documenta
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 notifier:
   disable_startup_check: false
   smtp:
@@ -81,13 +81,13 @@ use a standard TCP transport and typically enforce StartTLS.
 
 **Examples:**
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 notifier:
   smtp:
     address: 'smtp://127.0.0.1:25'
 ```
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 notifier:
   smtp:
     address: 'submissions://[fd00:1111:2222:3333::1]:465'
@@ -199,7 +199,7 @@ this.
 You need to generate an app password in order to use Gmail SMTP servers. The process is described
 [here](https://support.google.com/accounts/answer/185833?hl=en).
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 notifier:
   smtp:
     address: 'submission://smtp.gmail.com:587'

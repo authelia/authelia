@@ -1,0 +1,16 @@
+{{ define "main" }}
+<div class="au-page">
+  <h1>{{ .Title }}</h1>
+  {{ with .Params.summary }}<p class="au-lead">{{ . }}</p>{{ end }}
+  {{ .Content }}
+  <div class="au-card-grid">
+    {{- range .Paginator.Pages }}
+    <article class="au-card">
+      <h2><a class="stretched-link" href="{{ .RelPermalink }}">{{ .Title | title }}</a></h2>
+      <p>{{ len .Pages }} {{ cond (eq (len .Pages) 1) "post" "posts" }}</p>
+    </article>
+    {{- end }}
+  </div>
+  {{ template "_internal/pagination.html" . }}
+</div>
+{{ end }}

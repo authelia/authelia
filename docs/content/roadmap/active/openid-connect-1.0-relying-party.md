@@ -28,7 +28,7 @@ See the [configuration documentation](../../configuration/first-factor/external-
 
 ## Anchoring Implementation
 
-{{< roadmap-status stage="complete" >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 For the [OpenID Connect 1.0] Relying Party implementation to operate users must be able to anchor their Provider account
 to their Relying Party account (i.e. Authelia).
@@ -56,7 +56,7 @@ for an explainer on why we've chosen these claims.
 
 ## Authorization Implementation
 
-{{< roadmap-status stage="complete" >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 The user is identified on an authorization attempt by the pairwise `iss` and `sub` claims, i.e. the issuer and subject
 identifier respectively as previously [anchored](#anchoring-implementation).
@@ -70,10 +70,60 @@ observe the authentication the user performed at the Provider.
 
 ## Authentication Methods Reference Values
 
-{{< roadmap-status stage="complete" >}}
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
 The Authentication Methods Reference Values could theoretically be used to derive the effective authentication level of
 the user in combination with [Granular Authorization](granular-authorization.md). This is implemented as an opt-in
 setting per Provider which trusts the Provider's `amr` claim and merges its values into the session.
+
+## Supported Providers
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+Any [OpenID Connect 1.0] Provider can be configured, and Discord, GitHub, and Plex which don't support it are
+implemented individually. The claims of a Provider can be mapped using expressions when they differ from those Authelia
+expects.
+
+## Flows and Client Authentication
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+- The Authorization Code Flow, with the Implicit Flow and Hybrid Flow for a Provider which requires them
+- The `query`, `form_post`, and `fragment` response modes
+- Proof Key for Code Exchange (PKCE)
+- [OAuth 2.0 Pushed Authorization Requests](https://datatracker.ietf.org/doc/html/rfc9126)
+- The `private_key_jwt` client authentication method, so a secret is never shared with the Provider
+
+## Logout
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+Signing out at either side can end the session at the other:
+
+- [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html): a user who
+  signs out of Authelia is also signed out of the Provider they signed in with.
+- [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) and
+  [OpenID Connect Front-Channel Logout 1.0](https://openid.net/specs/openid-connect-frontchannel-1_0.html): a user who
+  signs out of the Provider is also signed out of Authelia, and the applications which used that session are notified.
+
+See the [OpenID Connect 1.0 Provider](openid-connect-1.0-provider.md#ending-sessions-and-offline-access) roadmap for
+what happens to the access of those applications.
+
+## Login Initiated by a Provider
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+A Provider or another site can send a user to Authelia to sign in with that Provider, for example from a list of
+applications, as per
+[OpenID Connect Core 1.0 Section 4](https://openid.net/specs/openid-connect-core-1_0.html#ThirdPartyInitiatedLogin). This
+is disabled by default.
+
+## Authentication Time
+
+{{< roadmap-status stage="in-progress" version="v4.40.0" >}}
+
+The time a Provider says it authenticated the user is what Authelia reports to applications. A user can also
+authenticate again with their Provider, rather than their password, when an application requires a recent
+authentication.
 
 [OpenID Connect 1.0]: https://openid.net/connect/

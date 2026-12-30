@@ -1,0 +1,15 @@
+{{- /*
+Returns the URL for a site relative path to a page, in the documentation version being rendered when the page exists in
+that version, otherwise the path as it is. Use it instead of hard coding a path to a versioned section.
+
+@param {string} .  The site relative path, optionally with a fragment, i.e. "/configuration/methods/secrets/".
+
+@returns {string}
+*/ -}}
+{{- $url := . -}}
+{{- $parsed := urls.Parse . -}}
+{{- with site.GetPage (strings.TrimSuffix "/" $parsed.Path) -}}
+  {{- $url = .RelPermalink -}}
+  {{- with $parsed.Fragment }}{{ $url = printf "%s#%s" $url . }}{{ end -}}
+{{- end -}}
+{{- return $url -}}

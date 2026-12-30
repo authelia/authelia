@@ -25,7 +25,7 @@ seo:
 
 {{< config-alert-example >}}
 
-```yaml {title="configuration.yml"}
+```yaml {title="configuration.yaml"}
 authentication_backend:
   file:
     path: '/config/users.yml'
@@ -79,9 +79,9 @@ This section describes the individual configuration options.
 The path to the file with the user details list. The format is determined by the extension of the file, the supported
 file types are:
 
-- [YAML File](../../reference/guides/passwords.md#yaml-format) (`.yml`, `.yaml`, or any other extension)
-- [TOML File](../../reference/guides/passwords.md#toml-format) (`.toml`)
-- [JSON File](../../reference/guides/passwords.md#json-format) (`.json`)
+- [YAML File](../../reference/guides/passwords.md#format) (`.yml`, `.yaml`, or any other extension)
+- [TOML File](../../reference/guides/passwords.md#format) (`.toml`)
+- [JSON File](../../reference/guides/passwords.md#format) (`.json`)
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 Authelia writes this file back in the same format it reads it in, for example when a user resets their password. You
@@ -143,7 +143,7 @@ configuration.
 In the example below, we load the directory server attribute `example_file_attribute` into the _Authelia_ attribute
 `example_file_attribute`, treat it as a single valued attribute which has an underlying type of `integer`.
 
-```yaml
+```yaml {title="configuration.yaml"}
 authentication_backend:
   file:
     extra_attributes:
@@ -167,9 +167,9 @@ This indicates the underlying type can have multiple values.
 
 ### user_management
 
-These options configure how users are created when
-[administration and user management](../miscellaneous/administration.md) are enabled. They are validated at startup
-only when both are enabled.
+These options configure how users are created when the experimental
+[administration and user management](../miscellaneous/administration.md) features are enabled. They are validated at
+startup only when both are enabled.
 
 #### required_attributes
 
@@ -185,7 +185,7 @@ The valid values are the user attribute names `username`, `password`, `display_n
 [extra attribute](#extra_attributes) prefixed with `extra.`, i.e. `extra.example_file_attribute`. Any other value is a
 startup error.
 
-```yaml
+```yaml {title="configuration.yaml"}
 authentication_backend:
   file:
     user_management:
