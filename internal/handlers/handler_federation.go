@@ -372,6 +372,10 @@ func initiateFederation(ctx *middlewares.AutheliaCtx) bool {
 		return false
 	}
 
+	if string(ctx.QueryArgs().Peek(queryArgFlow)) == flowNameOpenIDConnect {
+		return false
+	}
+
 	userSession, err := ctx.GetSession()
 	if err != nil {
 		ctx.GetLogger().WithError(err).Error("Unable to retrieve session for federation initiation")

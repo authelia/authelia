@@ -474,7 +474,7 @@ func TestFederationCallbackPropagatesAuthnTimestampsAndAMRs(t *testing.T) {
 		loginTime := env.clock.Now()
 		primaryCtx := env.request(testFederationPrimaryHost, "/", nil)
 		primarySession := strategy.New("carol")
-		primarySession.SetOneFactorExternalIdentity(loginTime, true)
+		primarySession.SetOneFactorExternalIdentity(loginTime, loginTime, true)
 		require.NoError(t, strategy.Save(primaryCtx, &primarySession))
 
 		primaryJar := map[string]string{}
@@ -719,6 +719,54 @@ func TestFederationPortalRootDoesNothingWhenDisabled(t *testing.T) {
 	assert.True(t, called)
 	assert.Equal(t, fasthttp.StatusNoContent, ctx.Response.StatusCode())
 	assert.Empty(t, string(ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+}
+
+func TestFederationPortalRootSkipsOpenIDConnectFlow(t *testing.T) {
+	env := newTestFederationEnv(t)
+
+	t.Run("ShouldDelegateForOpenIDConnectAuthorizationFlow", func(t *testing.T) {
+		ctx := env.request(testFederationSecondaryHost, "/?flow=openid_connect&flow_id=00000000-0000-0000-0000-000000000001", nil)
+
+		called := false
+		FederationPortalRootGET(func(ctx *middlewares.AutheliaCtx) {
+			called = true
+			ctx.SetStatusCode(fasthttp.StatusOK)
+		})(ctx)
+
+		assert.True(t, called)
+		assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+		assert.Empty(t, string(ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		assert.Empty(t, ctx.Response.Header.PeekCookie(federation.StateCookieName))
+	})
+
+	t.Run("ShouldDelegateForOpenIDConnectDeviceAuthorizationFlow", func(t *testing.T) {
+		ctx := env.request(testFederationSecondaryHost, "/?flow=openid_connect&subflow=device_authorization&user_code=ABCDEFGH", nil)
+
+		called := false
+		FederationPortalRootGET(func(ctx *middlewares.AutheliaCtx) {
+			called = true
+			ctx.SetStatusCode(fasthttp.StatusOK)
+		})(ctx)
+
+		assert.True(t, called)
+		assert.Equal(t, fasthttp.StatusOK, ctx.Response.StatusCode())
+		assert.Empty(t, string(ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		assert.Empty(t, ctx.Response.Header.PeekCookie(federation.StateCookieName))
+	})
+
+	t.Run("ShouldAutoRedirectForNonOpenIDConnectFlow", func(t *testing.T) {
+		ctx := env.request(testFederationSecondaryHost, "/?flow=login&rd="+url.QueryEscape("https://app.example2.com/dashboard"), nil)
+
+		called := false
+		FederationPortalRootGET(func(ctx *middlewares.AutheliaCtx) {
+			called = true
+		})(ctx)
+
+		assert.False(t, called)
+		assert.Equal(t, fasthttp.StatusFound, ctx.Response.StatusCode())
+		assert.NotEmpty(t, string(ctx.Response.Header.Peek(fasthttp.HeaderLocation)))
+		assert.NotEmpty(t, ctx.Response.Header.PeekCookie(federation.StateCookieName))
+	})
 }
 
 func TestFederationCallbackRedirectHasNoSensitiveQuery(t *testing.T) {
