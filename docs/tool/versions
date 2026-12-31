@@ -17,6 +17,10 @@
 # Only the paths in VERSIONED_PATHS are versioned. A change is applied file by file, and a file which does not apply
 # cleanly is left alone.
 #
+# A fix made after the first feature can be included in the release by adding it as a patch to tool/patches/<version>/,
+# i.e. tool/patches/v4.39/example.patch. The patches are applied last, in the order of their names, and have to be made
+# against the generated content in .versions/release rather than the working tree.
+#
 # Usage: tool/versions [--force] [--verbose]
 
 set -euo pipefail
@@ -77,6 +81,10 @@ fi
 
 HEAD_SHA="$(git rev-parse HEAD)"
 
+shopt -s nullglob
+PATCHES=("${DOCS}/tool/patches/${VERSION}"/*.patch)
+shopt -u nullglob
+
 CUTOFF=""
 COMMITS=()
 
@@ -88,7 +96,7 @@ while IFS=$'\t' read -r sha subject; do
 
   COMMITS+=("${sha}")
 done < <(git log --reverse --topo-order --no-merges --format='%H%x09%s' "${TAG}..HEAD")
-STAMP_VALUE="${TAG} ${HEAD_SHA} ${VERSIONED_PATHS[*]} $(git hash-object "${DOCS}/tool/versions")"
+STAMP_VALUE="${TAG} ${HEAD_SHA} ${VERSIONED_PATHS[*]} $(git hash-object "${DOCS}/tool/versions" "${PATCHES[@]}" | tr '\n' ' ')"
 
 if [[ "${FORCE}" == "false" && -d "${OUT}" && -f "${STAMP}" && "$(cat "${STAMP}")" == "${STAMP_VALUE}" ]]; then
   echo "versions: ${VERSION} is up to date (${TAG} + commits before the first feature)"
@@ -204,6 +212,18 @@ for sha in "${COMMITS[@]}"; do
   done < <(git diff --name-only -z --no-renames "${sha}^" "${sha}" -- "${VERSIONED_PATHS[@]}")
 done
 
+patched=0
+
+for patch in "${PATCHES[@]}"; do
+  if git apply --whitespace=nowarn "${patch}" 2>/dev/null; then
+    patched=$((patched + 1))
+  elif git apply --reverse --check "${patch}" 2>/dev/null; then
+    echo "versions: tool/patches/${VERSION}/${patch##*/} is already in the release and can be removed" >&2
+  else
+    echo "versions: tool/patches/${VERSION}/${patch##*/} does not apply and has been left out" >&2
+  fi
+done
+
 for file in "${!mtimes[@]}"; do
   if [[ -f "${OUT}/${file}" ]]; then
     touch -d "@${mtimes[${file}]}" "${OUT}/${file}"
@@ -212,7 +232,7 @@ done
 
 echo "${STAMP_VALUE}" > "${STAMP}"
 
-echo "versions: ${VERSION} is ${TAG} + ${commits} documentation commits before the first feature: ${applied} file changes applied, ${partial} partially applied, ${skipped} skipped (run with --verbose to list them)"
+echo "versions: ${VERSION} is ${TAG} + ${commits} documentation commits before the first feature: ${applied} file changes applied, ${partial} partially applied, ${skipped} skipped (run with --verbose to list them), and ${patched} of ${#PATCHES[@]} patches applied"
 
 if [[ -n "${CUTOFF}" ]]; then
   echo "versions: everything from ${CUTOFF} is only in vnext"

@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+The server endpoint rate limits page used the same short link as the server authz endpoints page.
+
+diff --git a/docs/content/configuration/miscellaneous/server-endpoint-rate-limits.md b/docs/content/configuration/miscellaneous/server-endpoint-rate-limits.md
+--- a/docs/content/configuration/miscellaneous/server-endpoint-rate-limits.md
++++ b/docs/content/configuration/miscellaneous/server-endpoint-rate-limits.md
+@@ -15,7 +15,7 @@
+ weight: 199210
+ toc: true
+ aliases:
+-  - /c/authz
++  - /c/rate-limits
+ seo:
+   title: "" # custom title (optional)
+   description: "" # custom description (recommended)

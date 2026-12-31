@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+The Envoy Gateway page used the same alias as the Istio page.
+
+diff --git a/docs/content/integration/kubernetes/envoy/gateway.md b/docs/content/integration/kubernetes/envoy/gateway.md
+--- a/docs/content/integration/kubernetes/envoy/gateway.md
++++ b/docs/content/integration/kubernetes/envoy/gateway.md
+@@ -14,8 +14,6 @@
+ parent: "kubernetes"
+ weight: 552
+ toc: true
+-aliases:
+-  - '/kubernetes/istio/'
+ seo:
+   title: "" # custom title (optional)
+   description: "" # custom description (recommended)
