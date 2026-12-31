@@ -5,8 +5,8 @@
 FROM --platform=${BUILDPLATFORM} maven:3.10.3-eclipse-temurin-21@sha256:f730a52ec8fe6a7d1de467e7e06f5dc002691ef6c631ef6b7fb166f56b6e1ba2 AS builder
 
 ARG CONFORMANCE_SUITE_REPO=https://gitlab.com/openid/conformance-suite.git
-ARG CONFORMANCE_SUITE_REF=release-v5.3.6
-ARG CONFORMANCE_SUITE_COMMIT=20a8e959e9502c3a48a04c895b06f17afcf9c02e
+ARG CONFORMANCE_SUITE_REF=release-v5.3.7
+ARG CONFORMANCE_SUITE_COMMIT=5390a9158ef7b34a3e623e705e2101d11bd43d9c
 
 WORKDIR /src
 
@@ -20,7 +20,7 @@ git apply /tmp/authelia-login.patch
 mvn -B package -DskipTests=true
 EOF
 
-FROM registry.gitlab.com/openid/conformance-suite:release-v5.3.6@sha256:d138e9c6001468a676446ae817573203f824788b85cda968b7a998428f887510
+FROM registry.gitlab.com/openid/conformance-suite:release-v5.3.7@sha256:3cd41969bc11b874619c7750988c4ace7ec9d8b9dc985c2533a63aeaf62dd713
 
 COPY --link --from=builder /src/target/fapi-test-suite.jar /server/fapi-test-suite.jar
 
