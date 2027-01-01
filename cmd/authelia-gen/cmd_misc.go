@@ -155,8 +155,6 @@ func miscOIDCConformance(version, token, consent, policy, brand string, authelia
 			return err
 		}
 
-		defer f.Close()
-
 		buf = bytes.NewBuffer(nil)
 
 		encoder := json.NewEncoder(io.MultiWriter(f, buf))
@@ -164,6 +162,11 @@ func miscOIDCConformance(version, token, consent, policy, brand string, authelia
 		encoder.SetIndent("", "  ")
 
 		if err = encoder.Encode(&suite.Plan); err != nil {
+			_ = f.Close()
+			return err
+		}
+
+		if err = f.Close(); err != nil {
 			return err
 		}
 
