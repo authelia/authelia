@@ -28,15 +28,15 @@ The same rules apply to both options except where noted in [Post Logout Redirect
 URI which does not follow these rules is a configuration error, so Authelia will not start. Which URIs are permitted
 depends on the [application_type] of the client:
 
-|                              URI                              |                 `web`                 |             `native`            |
-|:-------------------------------------------------------------:|:-------------------------------------:|:-------------------------------:|
-|                         `https` scheme                        |                  Yes                  |               Yes               |
+|                              URI                              |                 `web`                 |            `native`             |
+| :-----------------------------------------------------------: | :-----------------------------------: | :-----------------------------: |
+|                        `https` scheme                         |                  Yes                  |               Yes               |
 | `https` scheme with a [loopback address](#loopback-addresses) | Yes, unless it uses the implicit flow |               Yes               |
-|  `http` scheme with a [loopback address](#loopback-addresses) |                   No                  |               Yes               |
-|               `http` scheme with any other host               |                   No                  |                No               |
-|       [Private-use URI scheme](#private-use-uri-schemes)      |                   No                  |               Yes               |
-|                  [Out-of-band](#out-of-band)                  |                   No                  | Yes, if it is a [public] client |
-|            [Forbidden schemes](#forbidden-schemes)            |                   No                  |                No               |
+| `http` scheme with a [loopback address](#loopback-addresses)  |                  No                   |               Yes               |
+|               `http` scheme with any other host               |                  No                   |               No                |
+|      [Private-use URI scheme](#private-use-uri-schemes)       |                  No                   |               Yes               |
+|                  [Out-of-band](#out-of-band)                  |                  No                   | Yes, if it is a [public] client |
+|            [Forbidden schemes](#forbidden-schemes)            |                  No                   |               No                |
 
 Every URI must also:
 
@@ -76,12 +76,12 @@ A `native` application is installed on the device of the user, such as a desktop
 also required for a web application which shares a client with a mobile application or command line tool. These clients
 can use any of the following URIs in addition to any other `https` URI:
 
-|                         URI                          |              Example              |                        Port                       |
-|:----------------------------------------------------:|:---------------------------------:|:-------------------------------------------------:|
+|                         URI                          |              Example              |                       Port                        |
+| :--------------------------------------------------: | :-------------------------------: | :-----------------------------------------------: |
 | [Loopback address](#loopback-addresses) with `http`  |    `http://127.0.0.1/callback`    | Any port for a loopback IP address or `localhost` |
-| [Loopback address](#loopback-addresses) with `https` | `https://127.0.0.1:8443/callback` |           Must match the registered port          |
-|  [Private-use URI scheme](#private-use-uri-schemes)  |    `com.example.app:/callback`    |                   Not applicable                  |
-|             [Out-of-band](#out-of-band)              |    `urn:ietf:wg:oauth:2.0:oob`    |                   Not applicable                  |
+| [Loopback address](#loopback-addresses) with `https` | `https://127.0.0.1:8443/callback` |          Must match the registered port           |
+|  [Private-use URI scheme](#private-use-uri-schemes)  |    `com.example.app:/callback`    |                  Not applicable                   |
+|             [Out-of-band](#out-of-band)              |    `urn:ietf:wg:oauth:2.0:oob`    |                  Not applicable                   |
 
 A `native` client can not use the implicit flow, and must use PKCE unless the [enforce_pkce] option is `never`.
 

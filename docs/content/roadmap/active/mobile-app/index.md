@@ -107,8 +107,8 @@ the app on a genuine device. This is required by default.
 
 Users can choose to use [post-quantum](../../../overview/security/post-quantum-cryptography.md) ML-DSA keys for new
 registrations. Both the phone and Authelia then use them to sign everything they exchange after the registration has
-started. This needs a phone which can create these keys in its secure hardware, which requires at least iOS 26 or Android
-17. Other phones use ECDSA with the P-256 curve.
+started. This needs a phone which can create these keys in its secure hardware, which requires at least iOS 26 or
+Android 17. Other phones use ECDSA with the P-256 curve.
 
 This doesn't apply to the attestation, which uses the algorithms chosen by Apple and Google.
 

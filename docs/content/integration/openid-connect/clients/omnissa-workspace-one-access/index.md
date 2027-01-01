@@ -72,7 +72,6 @@ identity_providers:
         pkce_challenge_method: ''
         redirect_uris:
           - ''  # See step 4 below.
-          - 'awgb://oauth2'  # Used by the Workspace ONE mobile applications.
         scopes:
           - 'openid'
           - 'email'
