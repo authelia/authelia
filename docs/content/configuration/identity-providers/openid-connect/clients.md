@@ -340,6 +340,11 @@ When this option is not configured it is `native` if the client is a [public](#p
 `implicit` [grant type](#grant_types) and has a [redirect URI](#redirect_uris) which is a loopback redirect URI using
 the `http` scheme, uses a private-use URI scheme, or is `urn:ietf:wg:oauth:2.0:oob`. Otherwise it is `web`.
 
+Only a `native` application can use a loopback address with the `http` scheme, a private-use URI scheme, or the special
+value `urn:ietf:wg:oauth:2.0:oob` as a [redirect URI](#redirect_uris). Using one of these with a `web` application is a
+configuration error. See the
+[Redirect URIs](../../../integration/openid-connect/redirect-uris.md#application-types) guide for more information.
+
 The following additional rules apply to `native` applications:
 
 1. [PKCE](provider.md#enforce_pkce) is required unless the [enforce_pkce](provider.md#enforce_pkce) option is `never`,
@@ -349,14 +354,10 @@ The following additional rules apply to `native` applications:
    `id_token` or `token` from the authorization endpoint, is not permitted as the implicit flow can not be protected by
    PKCE as described by [RFC8252 Section 8.2](https://datatracker.ietf.org/doc/html/rfc8252#section-8.2).
 3. When this option is explicitly configured as `native` a warning is logged at startup for a loopback
-   [redirect URI](#redirect_uris) which uses a name such as `localhost` instead of the `127.0.0.1` or `[::1]` loopback
-   IP address as described by [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3), and for
-   a private-use URI scheme which is not a domain name under the control of the application expressed in reverse order
-   such as `com.example.app` as described by
-   [RFC8252 Section 7.1](https://datatracker.ietf.org/doc/html/rfc8252#section-7.1).
-
-A warning is logged at startup for a `web` application with a [redirect URI](#redirect_uris) which uses a private-use URI
-scheme, as only native applications receive the authorization response this way.
+   [redirect URI](#redirect_uris) with the `http` scheme which uses a name such as `localhost` instead of the `127.0.0.1`
+   or `[::1]` loopback IP address as described by
+   [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3). This is a configuration error when
+   the [security_profile](#security_profile) is `fapi2`.
 
 ### redirect_uris
 
@@ -372,19 +373,29 @@ their redirect URIs are as follows:
 1. If a client attempts to authorize with Authelia and its redirect URI is not listed in the client configuration the
    attempt to authorize will fail and an error will be generated.
 2. The redirect URIs are case-sensitive.
-3. The URI must include a scheme. Any scheme other than `http` or `https` is a private-use URI scheme which is only
-   expected for a `native` [application_type](#application_type).
+3. The URI must include a scheme, must include a host if the scheme is `http` or `https`, and must not include a
+   fragment component. Any scheme other than `http` or `https` is a private-use URI scheme which is only permitted for a
+   `native` [application_type](#application_type).
 4. The `http` scheme may only be used when the [application_type](#application_type) is `native` and the host is a
    loopback address such as `127.0.0.1` or `[::1]`, or is `localhost` or a name ending in `.localhost`, as required by
    [RFC9700 Section 2.6](https://datatracker.ietf.org/doc/html/rfc9700#section-2.6) and
-   [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3). Authorization requests using any
-   other `http` redirect URI will be rejected. A loopback `http` redirect URI on a client which is not `native` is a
-   configuration error, and a warning is logged at startup for each other `http` redirect URI.
+   [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3).
 5. The port of a loopback redirect URI must match the registered port exactly unless the
-   [application_type](#application_type) is `native`, in which case any port is permitted.
+   [application_type](#application_type) is `native`, the scheme is `http`, and the host is a loopback IP address or
+   `localhost`, in which case any port is permitted. A loopback redirect URI with the `https` scheme, or with a name
+   ending in `.localhost`, must always match the registered port exactly.
 6. The query must not include a parameter of the authorization response such as `code`, `state`, or `iss`, as required
-   by the [OAuth 2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1) draft, which is a configuration
-   error.
+   by the [OAuth 2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1) draft.
+7. The special value `urn:ietf:wg:oauth:2.0:oob`, which is used by installed applications which can not receive a
+   redirect, may only be used when the client is a [public](#public) client and the
+   [application_type](#application_type) is `native`.
+8. The URI must not use a scheme which evaluates content rather than directing the user to an application, i.e.
+   `javascript`, `vbscript`, `data`, `blob`, or `file`.
+9. The host must not be a loopback address when the [application_type](#application_type) is `web` and the
+   [grant_types](#grant_types) include `implicit`.
+
+A redirect URI which does not follow these rules is a configuration error. See the
+[Redirect URIs](../../../integration/openid-connect/redirect-uris.md) guide for more information.
 
 ### request_uris
 
@@ -414,18 +425,23 @@ Some restrictions that have been placed on clients and their post logout redirec
 
 1. If a client attempts to perform an end session request with Authelia and its redirect URI is not listed in the client
    configuration the attempt to perform the end session will fail and an error will be generated.
-2. The URI must be absolute i.e. it must include a scheme.
-3. The URI must not include a fragment component.
-4. The URI must not use the `http` scheme when the client is a [public](#public) client, as
-   [OpenID Connect RP-Initiated Logout 1.0 Section 3.1](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ClientMetadata)
-   only permits it when the client type is confidential. This includes a loopback address such as `127.0.0.1`, `[::1]`,
-   or `localhost`, which unlike the [redirect_uris](#redirect_uris) is not an exception for a native application. The
-   `https` scheme is recommended for all clients.
-5. The URI must not use a scheme which evaluates content rather than directing the user to an application, i.e.
-   `javascript`, `vbscript`, `data`, `blob`, or `file`. Private-use schemes which identify a callback into a native
-   application such as `com.example.app:/logged-out` are permitted, as described in
-   [OpenID Connect RP-Initiated Logout 1.0 Section 2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout),
-   and are how a public native application returns from a logout.
+2. The URI must follow the same rules as the [redirect_uris](#redirect_uris), except:
+   1. The URI must not use the `http` scheme when the client is a [public](#public) client, as
+      [OpenID Connect RP-Initiated Logout 1.0 Section 3.1](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ClientMetadata)
+      only permits it when the client type is confidential. This includes a loopback address such as `127.0.0.1`,
+      `[::1]`, or `localhost`, which is not an exception for a `native` application. The `https` scheme is recommended
+      for all clients.
+   2. The port must always match the registered port exactly.
+   3. The only parameter the query must not include is `state`.
+   4. The special value `urn:ietf:wg:oauth:2.0:oob` is not permitted.
+
+Private-use schemes which identify a callback into a `native` application such as `com.example.app:/logged-out` are how
+a public native application returns from a logout, as described in
+[OpenID Connect RP-Initiated Logout 1.0 Section 2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout).
+
+A post logout redirect URI which does not follow these rules is a configuration error. See the
+[Redirect URIs](../../../integration/openid-connect/redirect-uris.md#post-logout-redirect-uris) guide for more
+information.
 
 ### backchannel_logout_uri
 

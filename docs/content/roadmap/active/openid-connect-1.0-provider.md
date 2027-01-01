@@ -212,6 +212,9 @@ Breaking Changes:
     public clients
   - Loopback redirect URIs must exactly match the registered port unless the client is a `native` application
   - Redirect URIs must not include authorization response parameters such as `code`, `state`, or `iss` in the query
+  - Redirect URIs and post logout redirect URIs which are not permitted by the [Redirect URIs] guide are a configuration
+    error, including the `http` scheme with a host which is not a loopback address, and a private-use URI scheme for a
+    `web` application
 - [RFC7636: Proof Key for Code Exchange (PKCE)] is required for `native` applications by default, including confidential
   clients
 - Client Assertions:
@@ -592,6 +595,7 @@ The `preferred_username` claim was missing and was fixed.
 [token_endpoint_auth_method]: ../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_method
 [token_endpoint_auth_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#token_endpoint_auth_signing_alg
 [request_object_signing_alg]: ../../configuration/identity-providers/openid-connect/clients.md#request_object_signing_alg
+[Redirect URIs]: ../../integration/openid-connect/redirect-uris.md
 [application_type]: ../../configuration/identity-providers/openid-connect/clients.md#application_type
 [other types are allowed]: ../../configuration/identity-providers/openid-connect/clients.md#client_assertion_jwt_validation_header_allow_types
 [legacy audience is enabled]: ../../configuration/identity-providers/openid-connect/provider.md#enable_client_assertion_legacy_audience
