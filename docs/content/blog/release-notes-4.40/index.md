@@ -54,7 +54,7 @@ The [4.40.0 upgrade guide](../../configuration/prologue/migration.md#4400) expla
 
 ## Sign In With External Accounts
 
-Users can sign in to Authelia with an account from any OpenID Connect 1.0 provider, or from Discord, GitHub, or Plex. This was
+Users can sign in to Authelia with an account from any OpenID Connect 1.0 provider, or from Discord or GitHub. This was
 one of our most requested features.
 
 Each user links their external account to their existing Authelia account once. Authelia never creates users this way, and never

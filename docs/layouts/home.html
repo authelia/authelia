@@ -9,7 +9,7 @@
         <a class="au-hero-news" href="#ai-agents">{{ if partial "authelia/is-released" "4.40" }}New{{ else }}Coming{{ end }} in v4.40: secure access for AI agents
           {{ partial "inline-svg" (dict "src" "outline/arrow-down" "id" "hero-news-arrow" "width" "14" "height" "14" "aria-hidden" "true") }}</a>
       </div>
-      <h1>{{ site.Params.heroTitle | default .Title }}</h1>
+      <h1>{{ replace (site.Params.heroTitle | default .Title) "multi-factor" `<span class="au-nowrap">multi-factor</span>` | safeHTML }}</h1>
       <p class="au-hero-lead">{{ (.Site.Params.lead | default .Params.lead) | safeHTML }}</p>
       <div class="au-hero-actions">
         <a class="btn btn-primary btn-lg" href="{{ "integration/prologue/get-started/" | relURL }}" role="button">{{ i18n "get_started" }}
@@ -51,7 +51,8 @@
       <li><a href="{{ printf "integration/%s/" (index . 2) | relURL }}"><img src="/images/logos/{{ index . 1 }}.png" alt="" width="26" height="26" loading="lazy">{{ index . 0 }}</a></li>
       {{- end }}
     </ul>
-    <a class="au-proxy-all" href="{{ "integration/proxies/support/" | relURL }}">All supported proxies →</a>
+    <a class="au-proxy-all" href="{{ "integration/proxies/support/" | relURL }}">All supported proxies
+      {{ partial "inline-svg" (dict "src" "outline/arrow-right" "id" "proxies-arrow" "width" "16" "height" "16" "aria-hidden" "true") }}</a>
   </div>
 </div>
 {{ .Content }}

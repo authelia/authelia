@@ -53,6 +53,10 @@
     letter-spacing: -0.025em;
     text-wrap: balance;
     color: var(--au-heading);
+
+    .au-nowrap {
+      white-space: nowrap;
+    }
   }
 }
 
@@ -387,8 +391,15 @@
 }
 
 .au-proxy-all {
+  display: inline-flex;
+  gap: var(--au-space-1-5);
+  align-items: center;
   font-size: var(--au-text-md);
   font-weight: 600;
+
+  .svg-inline {
+    margin: 0;
+  }
 }
 
 .au-features,

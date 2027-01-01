@@ -80,9 +80,16 @@ setting per Provider which trusts the Provider's `amr` claim and merges its valu
 
 {{< roadmap-status stage="in-progress" version="v4.40.0" >}}
 
-Any [OpenID Connect 1.0] Provider can be configured, and Discord, GitHub, and Plex which don't support it are
+Any [OpenID Connect 1.0] Provider can be configured, and Discord and GitHub which don't support it are
 implemented individually. The claims of a Provider can be mapped using expressions when they differ from those Authelia
 expects.
+
+{{< callout context="note" title="Why Plex was removed" icon="outline/info-circle" >}}
+Signing in with Plex was implemented during development, but was removed before it was included in a release. Plex doesn't
+support [OpenID Connect 1.0] or OAuth 2.0 for third parties, and doesn't tell Authelia which browser approved a sign in.
+Someone could start a sign in, convince another user to approve it, and be signed in as that user. Authelia has no way to
+prevent this.
+{{< /callout >}}
 
 ## Flows and Client Authentication
 

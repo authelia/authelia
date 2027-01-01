@@ -19,7 +19,7 @@ seo:
 ---
 
 Authelia can sign users in with an account they hold at an external identity provider, such as an
-[OpenID Connect 1.0] Provider like GitLab, or Discord, GitHub, or Plex, which each have a provider type of their own.
+[OpenID Connect 1.0] Provider like GitLab, or Discord or GitHub, which each have a provider type of their own.
 This section contains guides for integrating specific external identity providers. See the
 [External Identity configuration] for a reference of every option and how signing in with an external identity provider
 works.
@@ -36,7 +36,6 @@ the configured user provider, and must have linked their external account to the
 - [GitLab](gitlab.md)
 - [Google](google.md)
 - [Microsoft Entra ID](microsoft-entra-id.md)
-- [Plex](plex.md)
 
 ## Common Steps
 
@@ -93,7 +92,7 @@ Features marked as coming soon are in development, see the
 | [OpenID Connect Back-Channel Logout 1.0]  | All                                      | {{< spec-support level="coming" version="v4.40.0" >}} |
 | [OpenID Connect Front-Channel Logout 1.0] | All                                      | {{< spec-support level="coming" version="v4.40.0" >}} |
 
-Discord, GitHub, and Plex aren't [OpenID Connect 1.0] Providers, so this chart doesn't apply to them.
+Discord and GitHub aren't [OpenID Connect 1.0] Providers, so this chart doesn't apply to them.
 
 [OpenID Connect Core 1.0]: https://openid.net/specs/openid-connect-core-1_0.html
 [OpenID Connect Discovery 1.0]: https://openid.net/specs/openid-connect-discovery-1_0.html
