@@ -53,6 +53,12 @@ Some of the values presented in this guide can automatically be replaced with do
 
 ### Authelia
 
+{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
+This configuration requires [KitchenOwl] v0.9.0 or later, which is the first version to support PKCE. For an earlier
+version the `application_type` must be `web`, the `require_pkce` option must be `false`, and the `pkce_challenge_method`
+option must be empty.
+{{< /callout >}}
+
 The following YAML configuration is an example **Authelia** [client configuration] for use with [KitchenOwl] which
 will operate with the application example:
 
@@ -66,10 +72,10 @@ identity_providers:
         client_name: 'KitchenOwl'
         client_secret: '$pbkdf2-sha512$310000$c8p78n7pUMln0jzvd4aK4Q$JNRBzwAo0ek5qKn50cFzzvE9RXV88h1wJn5KGiHrD0YKtZaR/nCb2CJPOsKaPK0hjf.9yHxzQGZziziccp6Yng'  # The digest of 'insecure_secret'.
         public: false
-        application_type: 'web'
+        application_type: 'native'
         authorization_policy: 'two_factor'
-        require_pkce: false
-        pkce_challenge_method: ''
+        require_pkce: true
+        pkce_challenge_method: 'S256'
         redirect_uris:
           - 'https://kitchenowl.{{< sitevar name="domain" nojs="example.com" >}}/signin/redirect'
           - 'kitchenowl:/signin/redirect'

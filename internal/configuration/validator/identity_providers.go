@@ -1537,10 +1537,12 @@ func validateOIDCClient(ctx *ValidateCtx, c int, config *schema.IdentityProvider
 	validateOIDCClientGrantTypes(c, config, validator, setDefaults, errDeprecatedFunc)
 	validateOIDCClientTokenExchange(c, config, validator)
 	validateOIDCClientIDJAG(c, config, validator)
-	validateOIDCClientRedirectURIs(c, config, validator, errDeprecatedFunc)
-	validateOIDCClientApplicationType(c, config, validator)
+
+	explicitApplicationType := validateOIDCClientApplicationType(c, config, validator)
+
+	validateOIDCClientRedirectURIs(c, config, validator, attrOIDCRedirectURIs, config.Clients[c].RedirectURIs, explicitApplicationType, errDeprecatedFunc)
+	validateOIDCClientRedirectURIs(c, config, validator, attrOIDCPostLogoutRedirectURIs, config.Clients[c].PostLogoutRedirectURIs, explicitApplicationType, errDeprecatedFunc)
 	validateOIDCClientRefreshTokenRotation(c, config, validator)
-	validateOIDCClientPostLogoutRedirectURIs(c, config, validator, errDeprecatedFunc)
 	validateOIDCClientBackChannelLogoutURI(c, config, validator)
 	validateOIDCClientFrontChannelLogoutURI(c, config, validator)
 	validateOIDCClientRequestURIs(c, config, validator)
@@ -2779,49 +2781,124 @@ func validateOIDCClientTokenExchangeClients(c int, config *schema.IdentityProvid
 	}
 }
 
-func validateOIDCClientRedirectURIs(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, errDeprecatedFunc func()) {
-	var (
-		parsedRedirectURI *url.URL
-		err               error
-	)
-
-	for _, redirectURI := range config.Clients[c].RedirectURIs {
-		if redirectURI == oidc.RedirectURISpecialOAuth2InstalledApp {
-			if config.Clients[c].Public {
-				continue
-			}
-
-			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIPublic, config.Clients[c].ID, oidc.RedirectURISpecialOAuth2InstalledApp))
-
-			continue
-		}
-
-		if parsedRedirectURI, err = url.Parse(redirectURI); err != nil {
-			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURICantBeParsed, config.Clients[c].ID, redirectURI, err))
-			continue
-		}
-
-		if !parsedRedirectURI.IsAbs() || (!config.Clients[c].Public && parsedRedirectURI.Scheme == "") {
-			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIAbsolute, config.Clients[c].ID, redirectURI))
-
-			continue
-		}
-
-		if parsedRedirectURI.Scheme == schemeHTTP && !oauthelia2.IsLocalhost(parsedRedirectURI) {
-			validator.PushWarning(fmt.Errorf(errFmtOIDCClientRedirectURIInsecure, config.Clients[c].ID, redirectURI))
-		}
-
-		if name, found := oauthelia2.GetRedirectURIAuthorizationResponseParameter(parsedRedirectURI); found {
-			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIAuthorizationResponseParameter, config.Clients[c].ID, redirectURI, name))
-		}
+func validateOIDCClientRedirectURIs(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, option string, uris []string, explicit bool, errDeprecatedFunc func()) {
+	for _, uri := range uris {
+		validateOIDCClientRedirectURI(c, config, validator, option, uri, explicit)
 	}
 
-	_, duplicates := validateList(config.Clients[c].RedirectURIs, nil, true)
+	_, duplicates := validateList(uris, nil, true)
 
 	if len(duplicates) != 0 {
 		errDeprecatedFunc()
 
-		validator.PushWarning(fmt.Errorf(errFmtOIDCClientInvalidEntryDuplicates, config.Clients[c].ID, attrOIDCRedirectURIs, utils.StringJoinAnd(duplicates)))
+		validator.PushWarning(fmt.Errorf(errFmtOIDCClientInvalidEntryDuplicates, config.Clients[c].ID, option, utils.StringJoinAnd(duplicates)))
+	}
+}
+
+func validateOIDCClientRedirectURI(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, option, uri string, explicit bool) {
+	client := config.Clients[c]
+
+	if uri == oidc.RedirectURISpecialOAuth2InstalledApp {
+		switch {
+		case option != attrOIDCRedirectURIs:
+			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIInstalledAppOption, client.ID, option, uri, attrOIDCRedirectURIs))
+		case !client.Public:
+			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIPublic, client.ID, option, uri))
+		case client.ApplicationType == oidc.ApplicationTypeWeb:
+			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIWebInstalledApp, client.ID, option, uri))
+		}
+
+		return
+	}
+
+	parsed, err := url.Parse(uri)
+
+	switch {
+	case err != nil:
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURICantBeParsed, client.ID, option, uri, err))
+
+		return
+	case !parsed.IsAbs():
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIAbsolute, client.ID, option, uri))
+
+		return
+	case utils.IsStringInSlice(parsed.Scheme, validOIDCClientRedirectURIForbiddenSchemes):
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIScheme, client.ID, option, uri, parsed.Scheme))
+
+		return
+	}
+
+	if strings.Contains(uri, "#") {
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIFragment, client.ID, option, uri))
+	}
+
+	validateOIDCClientRedirectURIResponseParameter(client, validator, option, uri, parsed)
+
+	switch {
+	case parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS:
+		validateOIDCClientRedirectURIPrivateUseScheme(client, validator, option, uri, parsed)
+	case parsed.Hostname() == "":
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIHost, client.ID, option, uri))
+	case parsed.Scheme == schemeHTTP:
+		validateOIDCClientRedirectURIHTTP(client, oidc.NewSecurityProfile(client.SecurityProfile, config.SecurityProfile), validator, option, uri, parsed, explicit)
+	default:
+		validateOIDCClientRedirectURIHTTPS(client, validator, option, uri, parsed)
+	}
+}
+
+func validateOIDCClientRedirectURIPrivateUseScheme(client schema.IdentityProvidersOpenIDConnectClient, validator *schema.StructValidator, option, uri string, parsed *url.URL) {
+	switch {
+	case client.ApplicationType != oidc.ApplicationTypeWeb:
+		return
+	case client.Public || utils.IsStringInSlice(oidc.GrantTypeImplicit, client.GrantTypes):
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIWebPrivateUseScheme, client.ID, option, uri, parsed.Scheme))
+	default:
+		// An application with both a server and a mobile application often uses a single confidential client for them. This
+		// isn't an error as only the implicit flow is explicitly restricted to the https scheme for web clients, and as the
+		// application may not support PKCE which is required of a native client.
+		//
+		// See: https://openid.net/specs/openid-connect-registration-1_0.html#ClientMetadata
+		validator.PushWarning(fmt.Errorf(errFmtOIDCClientRedirectURIWebConfidentialPrivateUseScheme, client.ID, option, uri, parsed.Scheme))
+	}
+}
+
+func validateOIDCClientRedirectURIHTTPS(client schema.IdentityProvidersOpenIDConnectClient, validator *schema.StructValidator, option, uri string, parsed *url.URL) {
+	if client.ApplicationType == oidc.ApplicationTypeWeb && utils.IsStringInSlice(oidc.GrantTypeImplicit, client.GrantTypes) && oauthelia2.IsLocalhost(parsed) {
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIWebImplicitLoopback, client.ID, option, uri))
+	}
+}
+
+func validateOIDCClientRedirectURIResponseParameter(client schema.IdentityProvidersOpenIDConnectClient, validator *schema.StructValidator, option, uri string, parsed *url.URL) {
+	if option == attrOIDCPostLogoutRedirectURIs {
+		if parsed.Query().Has(oidc.FormParameterState) {
+			validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURILogoutResponseParameter, client.ID, option, uri, oidc.FormParameterState))
+		}
+
+		return
+	}
+
+	if name, found := oauthelia2.GetRedirectURIAuthorizationResponseParameter(parsed); found {
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIAuthorizationResponseParameter, client.ID, option, uri, name))
+	}
+}
+
+func validateOIDCClientRedirectURIHTTP(client schema.IdentityProvidersOpenIDConnectClient, profile string, validator *schema.StructValidator, option, uri string, parsed *url.URL, explicit bool) {
+	native := client.ApplicationType == oidc.ApplicationTypeNative
+
+	switch {
+	case option == attrOIDCPostLogoutRedirectURIs && client.Public:
+		// Unlike a redirect URI this has no exception for the loopback address of a native application.
+		//
+		// See: https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ClientMetadata
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIPublicHTTP, client.ID, option, uri))
+	case !oauthelia2.IsLocalhost(parsed):
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURIInsecure, client.ID, option, uri))
+	case client.ApplicationType == oidc.ApplicationTypeWeb:
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURILoopbackNotNative, client.ID, option, uri, client.ApplicationType))
+	case native && profile == oidc.SecurityProfileFAPI2 && !isLoopbackIP(parsed.Hostname()):
+		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURINativeLoopbackFAPI2, client.ID, option, uri, parsed.Hostname(), profile))
+	case native && explicit && !isLoopbackIPLiteral(parsed.Hostname()):
+		validator.PushWarning(fmt.Errorf(errFmtOIDCClientRedirectURINativeLoopback, client.ID, option, uri, parsed.Hostname()))
 	}
 }
 
@@ -2831,8 +2908,8 @@ func validateOIDCClientRefreshTokenRotation(c int, config *schema.IdentityProvid
 	}
 }
 
-func validateOIDCClientApplicationType(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {
-	explicit := config.Clients[c].ApplicationType != ""
+func validateOIDCClientApplicationType(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) (explicit bool) {
+	explicit = config.Clients[c].ApplicationType != ""
 
 	switch config.Clients[c].ApplicationType {
 	case "":
@@ -2842,56 +2919,14 @@ func validateOIDCClientApplicationType(c int, config *schema.IdentityProvidersOp
 	default:
 		validator.Push(fmt.Errorf(errFmtOIDCClientInvalidValue, config.Clients[c].ID, attrOIDCApplicationType, utils.StringJoinOr([]string{oidc.ApplicationTypeWeb, oidc.ApplicationTypeNative}), config.Clients[c].ApplicationType))
 
-		return
+		return explicit
 	}
 
-	native := config.Clients[c].ApplicationType == oidc.ApplicationTypeNative
-
-	if native && utils.IsStringInSlice(oidc.GrantTypeImplicit, config.Clients[c].GrantTypes) {
+	if config.Clients[c].ApplicationType == oidc.ApplicationTypeNative && utils.IsStringInSlice(oidc.GrantTypeImplicit, config.Clients[c].GrantTypes) {
 		validator.Push(fmt.Errorf(errFmtOIDCClientApplicationTypeNativeImplicit, config.Clients[c].ID, utils.StringJoinAnd(config.Clients[c].ResponseTypes)))
 	}
 
-	validateOIDCClientApplicationTypeRedirectURIs(c, config, validator, native, explicit)
-}
-
-func validateOIDCClientApplicationTypeRedirectURILoopback(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, redirectURI string, parsed *url.URL, native, explicit bool) {
-	if !oauthelia2.IsLocalhost(parsed) {
-		return
-	}
-
-	switch {
-	case !native:
-		validator.Push(fmt.Errorf(errFmtOIDCClientRedirectURILoopbackNotNative, config.Clients[c].ID, redirectURI, config.Clients[c].ApplicationType))
-	case explicit && !isLoopbackIPLiteral(parsed.Hostname()):
-		validator.PushWarning(fmt.Errorf(errFmtOIDCClientRedirectURINativeLoopback, config.Clients[c].ID, redirectURI, parsed.Hostname()))
-	}
-}
-
-func validateOIDCClientApplicationTypeRedirectURIs(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, native, explicit bool) {
-	for _, redirectURI := range config.Clients[c].RedirectURIs {
-		if redirectURI == oidc.RedirectURISpecialOAuth2InstalledApp {
-			continue
-		}
-
-		parsed, err := url.Parse(redirectURI)
-		if err != nil || !parsed.IsAbs() {
-			continue
-		}
-
-		switch parsed.Scheme {
-		case schemeHTTPS:
-			continue
-		case schemeHTTP:
-			validateOIDCClientApplicationTypeRedirectURILoopback(c, config, validator, redirectURI, parsed, native, explicit)
-		default:
-			switch {
-			case !native:
-				validator.PushWarning(fmt.Errorf(errFmtOIDCClientRedirectURIWebPrivateUseScheme, config.Clients[c].ID, redirectURI, parsed.Scheme))
-			case explicit && !isPrivateUseURIScheme(parsed.Scheme):
-				validator.PushWarning(fmt.Errorf(errFmtOIDCClientRedirectURINativePrivateUseScheme, config.Clients[c].ID, redirectURI, parsed.Scheme))
-			}
-		}
-	}
+	return explicit
 }
 
 func validateOIDCClientApplicationTypeDefault(client schema.IdentityProvidersOpenIDConnectClient) (applicationType string) {
@@ -2899,7 +2934,7 @@ func validateOIDCClientApplicationTypeDefault(client schema.IdentityProvidersOpe
 		return schema.DefaultOpenIDConnectClientConfiguration.ApplicationType
 	}
 
-	for _, redirectURI := range client.RedirectURIs {
+	for _, redirectURI := range slices.Concat(client.RedirectURIs, client.PostLogoutRedirectURIs) {
 		if redirectURI == oidc.RedirectURISpecialOAuth2InstalledApp {
 			return oidc.ApplicationTypeNative
 		}
@@ -2922,54 +2957,6 @@ func validateOIDCClientApplicationTypeDefault(client schema.IdentityProvidersOpe
 	}
 
 	return schema.DefaultOpenIDConnectClientConfiguration.ApplicationType
-}
-
-func validateOIDCClientPostLogoutRedirectURIs(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator, errDeprecatedFunc func()) {
-	var (
-		parsedRedirectURI *url.URL
-		err               error
-	)
-
-	for _, redirectURI := range config.Clients[c].PostLogoutRedirectURIs {
-		if parsedRedirectURI, err = url.Parse(redirectURI); err != nil {
-			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURICantBeParsed, config.Clients[c].ID, redirectURI, err))
-
-			continue
-		}
-
-		if !parsedRedirectURI.IsAbs() {
-			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIAbsolute, config.Clients[c].ID, redirectURI))
-
-			continue
-		}
-
-		switch scheme := parsedRedirectURI.Scheme; {
-		case utils.IsStringInSlice(scheme, validOIDCClientPostLogoutRedirectURIForbiddenSchemes):
-			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIScheme, config.Clients[c].ID, redirectURI, scheme))
-
-			continue
-		case scheme == schemeHTTP && config.Clients[c].Public:
-			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIPublicHTTP, config.Clients[c].ID, redirectURI))
-
-			continue
-		}
-
-		if strings.Contains(redirectURI, "#") {
-			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURIFragment, config.Clients[c].ID, redirectURI))
-		}
-
-		if parsedRedirectURI.Query().Has(oidc.FormParameterState) {
-			validator.Push(fmt.Errorf(errFmtOIDCClientPostLogoutRedirectURILogoutResponseParameter, config.Clients[c].ID, redirectURI, oidc.FormParameterState))
-		}
-	}
-
-	_, duplicates := validateList(config.Clients[c].PostLogoutRedirectURIs, nil, true)
-
-	if len(duplicates) != 0 {
-		errDeprecatedFunc()
-
-		validator.PushWarning(fmt.Errorf(errFmtOIDCClientInvalidEntryDuplicates, config.Clients[c].ID, attrOIDCPostLogoutRedirectURIs, utils.StringJoinAnd(duplicates)))
-	}
 }
 
 func validateOIDCClientBackChannelLogoutURI(c int, config *schema.IdentityProvidersOpenIDConnect, validator *schema.StructValidator) {

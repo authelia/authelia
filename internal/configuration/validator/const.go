@@ -397,51 +397,55 @@ const (
 	errFmtOIDCClientIDTooLong           = errFmtOIDCClientOption + "'id' must not be more than 100 characters but it has %d characters"
 	errFmtOIDCClientIDInvalidCharacters = errFmtOIDCClientOption + "'id' must only contain RFC3986 unreserved characters"
 
-	errFmtOIDCClientRedirectURIHas          = errFmtOIDCClientOption + "'redirect_uris' has "
+	errFmtOIDCClientRedirectURIHas          = errFmtOIDCClientOption + "'%s' has "
 	errFmtOIDCClientRedirectURICantBeParsed = errFmtOIDCClientRedirectURIHas +
 		"an invalid value: redirect uri '%s' could not be parsed: %v"
+	errFmtOIDCClientRedirectURIAbsolute = errFmtOIDCClientRedirectURIHas +
+		"an invalid value: redirect uri '%s' must have a scheme but it's absent"
+	errFmtOIDCClientRedirectURIHost = errFmtOIDCClientRedirectURIHas +
+		"an invalid value: redirect uri '%s' must have a host but it's absent"
+	errFmtOIDCClientRedirectURIFragment = errFmtOIDCClientRedirectURIHas +
+		"an invalid value: redirect uri '%s' must not have a fragment component"
+	errFmtOIDCClientRedirectURIScheme = errFmtOIDCClientRedirectURIHas +
+		"an invalid value: redirect uri '%s' must not use the '%s' scheme"
+	errFmtOIDCClientRedirectURIAuthorizationResponseParameter = errFmtOIDCClientRedirectURIHas +
+		"an invalid value: redirect uri '%s' must not include the authorization response parameter '%s' in the query"
+	errFmtOIDCClientRedirectURILogoutResponseParameter = errFmtOIDCClientRedirectURIHas +
+		"an invalid value: redirect uri '%s' must not include the logout response parameter '%s' in the query"
 	errFmtOIDCClientRedirectURIPublic = errFmtOIDCClientRedirectURIHas +
 		"the redirect uri '%s' when option 'public' is false but this is invalid as this uri is not valid " +
 		"for the openid connect confidential client type"
-	errFmtOIDCClientRedirectURIAbsolute = errFmtOIDCClientRedirectURIHas +
-		"an invalid value: redirect uri '%s' must have a scheme but it's absent"
+	errFmtOIDCClientRedirectURIPublicHTTP = errFmtOIDCClientRedirectURIHas +
+		"an invalid value: redirect uri '%s' must not use the 'http' scheme when option 'public' is true " +
+		"as this scheme is only permitted for the openid connect confidential client type"
+	errFmtOIDCClientRedirectURIInsecure = errFmtOIDCClientRedirectURIHas +
+		"the redirect uri '%s' which uses the 'http' scheme with a host which is not a loopback address or a " +
+		"'localhost' name but this is not permitted, the 'https' scheme should be used instead"
 	errFmtOIDCClientRedirectURILoopbackNotNative = errFmtOIDCClientRedirectURIHas +
 		"the redirect uri '%s' which uses the 'http' scheme with a loopback address or a 'localhost' name but this is " +
 		"only permitted when option 'application_type' is 'native' but it's configured as '%s', the 'https' scheme " +
 		"should be used instead"
-	errFmtOIDCClientRedirectURIAuthorizationResponseParameter = errFmtOIDCClientRedirectURIHas +
-		"an invalid value: redirect uri '%s' must not include the authorization response parameter '%s' in the query"
-	errFmtOIDCClientRedirectURIInsecure = errFmtOIDCClientRedirectURIHas +
-		"the redirect uri '%s' which uses the 'http' scheme with a host which is not a loopback address or a " +
-		"'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme " +
-		"should be used instead"
-
+	errFmtOIDCClientRedirectURIInstalledAppOption = errFmtOIDCClientRedirectURIHas +
+		"the redirect uri '%s' but this is only permitted in option '%s'"
+	errFmtOIDCClientRedirectURIWebInstalledApp = errFmtOIDCClientRedirectURIHas +
+		"the redirect uri '%s' but this is only permitted when option 'application_type' is 'native' but it's " +
+		"configured as 'web'"
+	errFmtOIDCClientRedirectURIWebImplicitLoopback = errFmtOIDCClientRedirectURIHas +
+		"the redirect uri '%s' which uses a loopback address or a 'localhost' name but this is not permitted when " +
+		"option 'application_type' is 'web' and option 'grant_types' includes 'implicit'"
+	errFmtOIDCClientRedirectURIWebPrivateUseScheme = errFmtOIDCClientRedirectURIHas +
+		"the redirect uri '%s' which uses the private-use uri scheme '%s' but this is only permitted when option " +
+		"'application_type' is 'native' but it's configured as 'web'"
+	errFmtOIDCClientRedirectURIWebConfidentialPrivateUseScheme = errFmtOIDCClientRedirectURIHas +
+		"the redirect uri '%s' which uses the private-use uri scheme '%s' but option 'application_type' is configured " +
+		"as 'web', it should be configured as 'native' which requires the client to use PKCE"
 	errFmtOIDCClientRedirectURINativeLoopback = errFmtOIDCClientRedirectURIHas +
 		"the redirect uri '%s' which uses the 'http' scheme with the host '%s' but it should use the loopback ip " +
 		"address '127.0.0.1' or '[::1]' when option 'application_type' is 'native' as the name may not resolve to " +
 		"the loopback interface the application listens on"
-	errFmtOIDCClientRedirectURINativePrivateUseScheme = errFmtOIDCClientRedirectURIHas +
-		"the redirect uri '%s' which uses the private-use uri scheme '%s' but it should be a domain name under the " +
-		"control of the application expressed in reverse order such as 'com.example.app' when option " +
-		"'application_type' is 'native' so that it does not collide with the scheme of another application"
-	errFmtOIDCClientRedirectURIWebPrivateUseScheme = errFmtOIDCClientRedirectURIHas +
-		"the redirect uri '%s' which uses the private-use uri scheme '%s' but only native applications receive " +
-		"authorization responses this way so option 'application_type' should be configured as 'native'"
-
-	errFmtOIDCClientPostLogoutRedirectURIHas          = errFmtOIDCClientOption + "'post_logout_redirect_uris' has "
-	errFmtOIDCClientPostLogoutRedirectURICantBeParsed = errFmtOIDCClientPostLogoutRedirectURIHas +
-		"an invalid value: post logout redirect uri '%s' could not be parsed: %v"
-	errFmtOIDCClientPostLogoutRedirectURIAbsolute = errFmtOIDCClientPostLogoutRedirectURIHas +
-		"an invalid value: post logout redirect uri '%s' must have a scheme but it's absent"
-	errFmtOIDCClientPostLogoutRedirectURIFragment = errFmtOIDCClientPostLogoutRedirectURIHas +
-		"an invalid value: post logout redirect uri '%s' must not have a fragment component"
-	errFmtOIDCClientPostLogoutRedirectURILogoutResponseParameter = errFmtOIDCClientPostLogoutRedirectURIHas +
-		"an invalid value: post logout redirect uri '%s' must not include the logout response parameter '%s' in the query"
-	errFmtOIDCClientPostLogoutRedirectURIScheme = errFmtOIDCClientPostLogoutRedirectURIHas +
-		"an invalid value: post logout redirect uri '%s' must not use the '%s' scheme"
-	errFmtOIDCClientPostLogoutRedirectURIPublicHTTP = errFmtOIDCClientPostLogoutRedirectURIHas +
-		"an invalid value: post logout redirect uri '%s' must not use the 'http' scheme when option 'public' is true " +
-		"as this scheme is only permitted for the openid connect confidential client type"
+	errFmtOIDCClientRedirectURINativeLoopbackFAPI2 = errFmtOIDCClientRedirectURIHas +
+		"the redirect uri '%s' which uses the 'http' scheme with the host '%s' but it must use a loopback ip " +
+		"address such as '127.0.0.1' or '[::1]' when the security profile is '%s'"
 
 	errFmtOIDCClientBackChannelLogoutURIHas          = errFmtOIDCClientOption + "'backchannel_logout_uri' has "
 	errFmtOIDCClientBackChannelLogoutSessionRequired = errFmtOIDCClientOption + "'backchannel_logout_session_required' has no effect without option 'backchannel_logout_uri'"
@@ -1147,7 +1151,7 @@ var (
 )
 
 var (
-	validOIDCClientPostLogoutRedirectURIForbiddenSchemes = []string{"javascript", "vbscript", "data", "blob", "file"}
+	validOIDCClientRedirectURIForbiddenSchemes = []string{"javascript", "vbscript", "data", "blob", "file"}
 
 	validOIDCCORSEndpoints = []string{oidc.EndpointDeviceAuthorization, oidc.EndpointPushedAuthorizationRequest, oidc.EndpointToken, oidc.EndpointIntrospection, oidc.EndpointRevocation, oidc.EndpointUserinfo, oidc.EndpointEndSession}
 

@@ -14,7 +14,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -379,12 +378,14 @@ func TestShouldRaiseErrorWhenOIDCCORSOriginsHasInvalidValues(t *testing.T) {
 
 	ValidateIdentityProviders(NewValidateCtx(), config, validator)
 
-	require.Len(t, validator.Errors(), 5)
+	require.Len(t, validator.Errors(), 7)
 	assert.EqualError(t, validator.Errors()[0], "identity_providers: oidc: cors: option 'allowed_origins' contains an invalid value 'https://example.com/' as it has a path: origins must only be scheme, hostname, and an optional port")
 	assert.EqualError(t, validator.Errors()[1], "identity_providers: oidc: cors: option 'allowed_origins' contains an invalid value 'https://site.example.com/subpath' as it has a path: origins must only be scheme, hostname, and an optional port")
 	assert.EqualError(t, validator.Errors()[2], "identity_providers: oidc: cors: option 'allowed_origins' contains an invalid value 'https://site.example.com?example=true' as it has a query string: origins must only be scheme, hostname, and an optional port")
 	assert.EqualError(t, validator.Errors()[3], "identity_providers: oidc: cors: option 'allowed_origins' contains the wildcard origin '*' with more than one origin but the wildcard origin must be defined by itself")
 	assert.EqualError(t, validator.Errors()[4], "identity_providers: oidc: cors: option 'allowed_origins' contains the wildcard origin '*' cannot be specified with option 'allowed_origins_from_client_redirect_uris' enabled")
+	assert.EqualError(t, validator.Errors()[5], "identity_providers: oidc: clients: client 'myclient': option 'redirect_uris' has the redirect uri 'http://an.example.com/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name but this is not permitted, the 'https' scheme should be used instead")
+	assert.EqualError(t, validator.Errors()[6], "identity_providers: oidc: clients: client 'myclient': option 'redirect_uris' has an invalid value: redirect uri 'file://a/file' must not use the 'file' scheme")
 
 	require.Len(t, config.IdentityProviders.OIDC.CORS.AllowedOrigins, 6)
 	assert.Equal(t, "*", config.IdentityProviders.OIDC.CORS.AllowedOrigins[3].String())
@@ -1649,13 +1650,12 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 		expected []string
 	}{
 		{
-			"ShouldAllowWebAndPrivateUseSchemesForConfidentialClients",
+			"ShouldAllowLoopbackAndPrivateUseSchemesForConfidentialClients",
 			false,
 			[]string{
 				"https://app.example.com/logged-out",
-				"http://app.example.com/logged-out",
+				"http://127.0.0.1/logged-out",
 				"com.example.app:/logged-out",
-				"oc://ios.owncloud.com/logged-out",
 			},
 			nil,
 		},
@@ -1673,7 +1673,7 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 			true,
 			[]string{"http://app.example.com/logged-out"},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'http://app.example.com/logged-out' must not use the 'http' scheme when option 'public' is true as this scheme is only permitted for the openid connect confidential client type",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'http://app.example.com/logged-out' must not use the 'http' scheme when option 'public' is true as this scheme is only permitted for the openid connect confidential client type",
 			},
 		},
 		{
@@ -1687,11 +1687,11 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 				"file:///etc/passwd",
 			},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'javascript:alert(document.cookie)' must not use the 'javascript' scheme",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'vbscript:msgbox' must not use the 'vbscript' scheme",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'data:text/html,<script>alert(1)</script>' must not use the 'data' scheme",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'blob:https://app.example.com/uuid' must not use the 'blob' scheme",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'file:///etc/passwd' must not use the 'file' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'javascript:alert(document.cookie)' must not use the 'javascript' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'vbscript:msgbox' must not use the 'vbscript' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'data:text/html,<script>alert(1)</script>' must not use the 'data' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'blob:https://app.example.com/uuid' must not use the 'blob' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'file:///etc/passwd' must not use the 'file' scheme",
 			},
 		},
 		{
@@ -1704,10 +1704,10 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 				"com.example.app:/logged-out#",
 			},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out#section' must not have a fragment component",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out#' must not have a fragment component",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out?a=b#' must not have a fragment component",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'com.example.app:/logged-out#' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'https://app.example.com/logged-out#section' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'https://app.example.com/logged-out#' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'https://app.example.com/logged-out?a=b#' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'com.example.app:/logged-out#' must not have a fragment component",
 			},
 		},
 		{
@@ -1725,9 +1725,9 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 				"com.example.app:/logged-out?state",
 			},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out?state=abc' must not include the logout response parameter 'state' in the query",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out?a=b&state=' must not include the logout response parameter 'state' in the query",
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'com.example.app:/logged-out?state' must not include the logout response parameter 'state' in the query",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'https://app.example.com/logged-out?state=abc' must not include the logout response parameter 'state' in the query",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'https://app.example.com/logged-out?a=b&state=' must not include the logout response parameter 'state' in the query",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'com.example.app:/logged-out?state' must not include the logout response parameter 'state' in the query",
 			},
 		},
 		{
@@ -1741,7 +1741,7 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 			false,
 			[]string{"JavaScript:alert(1)"},
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'JavaScript:alert(1)' must not use the 'javascript' scheme",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'JavaScript:alert(1)' must not use the 'javascript' scheme",
 			},
 		},
 	}
@@ -1751,16 +1751,16 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 			have := &schema.IdentityProvidersOpenIDConnect{
 				Clients: []schema.IdentityProvidersOpenIDConnectClient{
 					{
-						ID:                     "test",
-						Public:                 tc.public,
-						PostLogoutRedirectURIs: tc.uris,
+						ID:              "test",
+						Public:          tc.public,
+						ApplicationType: oidc.ApplicationTypeNative,
 					},
 				},
 			}
 
 			validator := schema.NewStructValidator()
 
-			validateOIDCClientPostLogoutRedirectURIs(0, have, validator, nil)
+			validateOIDCClientRedirectURIs(0, have, validator, attrOIDCPostLogoutRedirectURIs, tc.uris, true, nil)
 
 			assert.Len(t, validator.Warnings(), 0)
 
@@ -1779,46 +1779,173 @@ func TestValidateOIDCClientPostLogoutRedirectURIs(t *testing.T) {
 	}
 }
 
-// All valid schemes are supported as defined in https://datatracker.ietf.org/doc/html/rfc8252#section-7.1
-func TestValidateOIDCClientRedirectURIsSupportingPrivateUseURISchemes(t *testing.T) {
-	have := &schema.IdentityProvidersOpenIDConnect{
-		Clients: []schema.IdentityProvidersOpenIDConnectClient{
-			{
-				ID: "owncloud",
-				RedirectURIs: []string{
-					"https://www.mywebsite.com",
-					"http://www.mywebsite.com",
-					"oc://ios.owncloud.com",
-					// example given in the RFC https://datatracker.ietf.org/doc/html/rfc8252#section-7.1
-					"com.example.app:/oauth2redirect/example-provider",
-					oidc.RedirectURISpecialOAuth2InstalledApp,
-				},
-			},
+func TestValidateOIDCClientRedirectURIs(t *testing.T) {
+	const (
+		prefix = "identity_providers: oidc: clients: client 'test': option '%s' has "
+
+		web    = oidc.ApplicationTypeWeb
+		native = oidc.ApplicationTypeNative
+	)
+
+	code, implicit := []string{oidc.GrantTypeAuthorizationCode}, []string{oidc.GrantTypeImplicit}
+
+	both := []string{attrOIDCRedirectURIs, attrOIDCPostLogoutRedirectURIs}
+
+	testCases := []struct {
+		name            string
+		options         []string
+		uri             string
+		applicationType string
+		public          bool
+		explicit        bool
+		grantTypes      []string
+		profile         string
+		warning         string
+		err             string
+	}{
+		{name: "ShouldAllowWebHTTPS", options: both, uri: "https://app.example.com/a", applicationType: web, grantTypes: code},
+		{name: "ShouldAllowNativeHTTPS", options: both, uri: "https://app.example.com/a", applicationType: native, grantTypes: code},
+		{name: "ShouldAllowWebHTTPSLoopback", options: both, uri: "https://localhost/a", applicationType: web, grantTypes: code},
+		{name: "ShouldAllowWebImplicitHTTPS", options: both, uri: "https://app.example.com/a", applicationType: web, grantTypes: implicit},
+		{
+			name: "ShouldErrorWebImplicitLocalhost", options: both, uri: "https://localhost/a", applicationType: web, grantTypes: implicit,
+			err: "the redirect uri 'https://localhost/a' which uses a loopback address or a 'localhost' name but this is not permitted when option 'application_type' is 'web' and option 'grant_types' includes 'implicit'",
 		},
+		{
+			name: "ShouldErrorWebImplicitLoopbackIP", options: both, uri: "https://127.0.0.1/a", applicationType: web, grantTypes: implicit,
+			err: "the redirect uri 'https://127.0.0.1/a' which uses a loopback address or a 'localhost' name but this is not permitted when option 'application_type' is 'web' and option 'grant_types' includes 'implicit'",
+		},
+		{
+			name: "ShouldErrorHTTP", options: both, uri: "http://app.example.com/a", applicationType: web, grantTypes: code,
+			err: "the redirect uri 'http://app.example.com/a' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name but this is not permitted, the 'https' scheme should be used instead",
+		},
+		{
+			name: "ShouldErrorNativeHTTP", options: both, uri: "http://app.example.com/a", applicationType: native, grantTypes: code,
+			err: "the redirect uri 'http://app.example.com/a' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name but this is not permitted, the 'https' scheme should be used instead",
+		},
+		{
+			name: "ShouldErrorWebLoopback", options: both, uri: "http://127.0.0.1/a", applicationType: web, grantTypes: code,
+			err: "the redirect uri 'http://127.0.0.1/a' which uses the 'http' scheme with a loopback address or a 'localhost' name but this is only permitted when option 'application_type' is 'native' but it's configured as 'web', the 'https' scheme should be used instead",
+		},
+		{name: "ShouldAllowNativeLoopback", options: both, uri: "http://[::1]/a", applicationType: native, explicit: true, grantTypes: code},
+		{name: "ShouldAllowNativePublicLoopback", options: both[:1], uri: "http://127.0.0.1/a", applicationType: native, public: true, explicit: true, grantTypes: code},
+		{
+			name: "ShouldErrorPostLogoutNativePublicLoopback", options: both[1:], uri: "http://127.0.0.1/a", applicationType: native, public: true, explicit: true, grantTypes: code,
+			err: "an invalid value: redirect uri 'http://127.0.0.1/a' must not use the 'http' scheme when option 'public' is true as this scheme is only permitted for the openid connect confidential client type",
+		},
+		{
+			name: "ShouldWarnExplicitNativeLocalhost", options: both, uri: "http://localhost/a", applicationType: native, explicit: true, grantTypes: code,
+			warning: "the redirect uri 'http://localhost/a' which uses the 'http' scheme with the host 'localhost' but it should use the loopback ip address '127.0.0.1' or '[::1]' when option 'application_type' is 'native' as the name may not resolve to the loopback interface the application listens on",
+		},
+		{name: "ShouldNotWarnDefaultedNativeLocalhost", options: both, uri: "http://localhost/a", applicationType: native, grantTypes: code},
+		{
+			name: "ShouldErrorFAPI2NativeLocalhost", options: both, uri: "http://localhost/a", applicationType: native, explicit: true, grantTypes: code, profile: oidc.SecurityProfileFAPI2,
+			err: "the redirect uri 'http://localhost/a' which uses the 'http' scheme with the host 'localhost' but it must use a loopback ip address such as '127.0.0.1' or '[::1]' when the security profile is 'fapi2'",
+		},
+		{name: "ShouldAllowFAPI2NativeLoopback", options: both, uri: "http://127.0.0.1/a", applicationType: native, explicit: true, grantTypes: code, profile: oidc.SecurityProfileFAPI2},
+		{name: "ShouldAllowNativePrivateUseScheme", options: both, uri: "com.example.app:/a", applicationType: native, grantTypes: code},
+		{name: "ShouldAllowNativeSchemeWithoutPeriod", options: both, uri: "myapp://a", applicationType: native, public: true, explicit: true, grantTypes: code},
+		{
+			name: "ShouldErrorWebPublicPrivateUseScheme", options: both, uri: "com.example.app:/a", applicationType: web, public: true, grantTypes: code,
+			err: "the redirect uri 'com.example.app:/a' which uses the private-use uri scheme 'com.example.app' but this is only permitted when option 'application_type' is 'native' but it's configured as 'web'",
+		},
+		{
+			name: "ShouldErrorWebImplicitPrivateUseScheme", options: both, uri: "com.example.app:/a", applicationType: web, grantTypes: []string{oidc.GrantTypeAuthorizationCode, oidc.GrantTypeImplicit},
+			err: "the redirect uri 'com.example.app:/a' which uses the private-use uri scheme 'com.example.app' but this is only permitted when option 'application_type' is 'native' but it's configured as 'web'",
+		},
+		{
+			name: "ShouldWarnWebConfidentialPrivateUseScheme", options: both, uri: "com.example.app:/a", applicationType: web, grantTypes: code,
+			warning: "the redirect uri 'com.example.app:/a' which uses the private-use uri scheme 'com.example.app' but option 'application_type' is configured as 'web', it should be configured as 'native' which requires the client to use PKCE",
+		},
+		{name: "ShouldAllowNativeInstalledApp", options: both[:1], uri: oidc.RedirectURISpecialOAuth2InstalledApp, applicationType: native, public: true, grantTypes: code},
+		{
+			name: "ShouldErrorWebInstalledApp", options: both[:1], uri: oidc.RedirectURISpecialOAuth2InstalledApp, applicationType: web, public: true, grantTypes: code,
+			err: "the redirect uri 'urn:ietf:wg:oauth:2.0:oob' but this is only permitted when option 'application_type' is 'native' but it's configured as 'web'",
+		},
+		{
+			name: "ShouldErrorConfidentialInstalledApp", options: both[:1], uri: oidc.RedirectURISpecialOAuth2InstalledApp, applicationType: web, grantTypes: code,
+			err: "the redirect uri 'urn:ietf:wg:oauth:2.0:oob' when option 'public' is false but this is invalid as this uri is not valid for the openid connect confidential client type",
+		},
+		{
+			name: "ShouldErrorPostLogoutInstalledApp", options: both[1:], uri: oidc.RedirectURISpecialOAuth2InstalledApp, applicationType: native, public: true, grantTypes: code,
+			err: "the redirect uri 'urn:ietf:wg:oauth:2.0:oob' but this is only permitted in option 'redirect_uris'",
+		},
+		{
+			name: "ShouldErrorFragment", options: both, uri: "https://app.example.com/a#b", applicationType: web, grantTypes: code,
+			err: "an invalid value: redirect uri 'https://app.example.com/a#b' must not have a fragment component",
+		},
+		{
+			name: "ShouldErrorHTTPSWithoutHost", options: both, uri: "https:///a", applicationType: web, grantTypes: code,
+			err: "an invalid value: redirect uri 'https:///a' must have a host but it's absent",
+		},
+		{
+			name: "ShouldErrorHTTPSOpaque", options: both, uri: "https:a", applicationType: native, grantTypes: code,
+			err: "an invalid value: redirect uri 'https:a' must have a host but it's absent",
+		},
+		{
+			name: "ShouldErrorHTTPWithoutHost", options: both, uri: "http://:80/a", applicationType: native, grantTypes: code,
+			err: "an invalid value: redirect uri 'http://:80/a' must have a host but it's absent",
+		},
+		{name: "ShouldAllowPostLogoutCodeParameter", options: both[1:], uri: "https://app.example.com/a?code=b", applicationType: web, grantTypes: code},
 	}
 
-	t.Run("public", func(t *testing.T) {
-		validator := schema.NewStructValidator()
-		have.Clients[0].Public = true
-		validateOIDCClientRedirectURIs(0, have, validator, nil)
+	for _, tc := range testCases {
+		for _, option := range tc.options {
+			t.Run(tc.name+"/"+option, func(t *testing.T) {
+				config := &schema.IdentityProvidersOpenIDConnect{
+					SecurityProfile: tc.profile,
+					Clients: []schema.IdentityProvidersOpenIDConnectClient{
+						{
+							ID:              "test",
+							Public:          tc.public,
+							ApplicationType: tc.applicationType,
+							GrantTypes:      tc.grantTypes,
+						},
+					},
+				}
 
-		require.Len(t, validator.Warnings(), 1)
-		assert.EqualError(t, validator.Warnings()[0], "identity_providers: oidc: clients: client 'owncloud': option 'redirect_uris' has the redirect uri 'http://www.mywebsite.com' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead")
-		assert.Len(t, validator.Errors(), 0)
-	})
+				validator := schema.NewStructValidator()
 
-	t.Run("not public", func(t *testing.T) {
-		validator := schema.NewStructValidator()
-		have.Clients[0].Public = false
-		validateOIDCClientRedirectURIs(0, have, validator, nil)
+				validateOIDCClientRedirectURIs(0, config, validator, option, []string{tc.uri}, tc.explicit, nil)
 
-		require.Len(t, validator.Warnings(), 1)
-		assert.EqualError(t, validator.Warnings()[0], "identity_providers: oidc: clients: client 'owncloud': option 'redirect_uris' has the redirect uri 'http://www.mywebsite.com' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead")
-		assert.Len(t, validator.Errors(), 1)
-		assert.ElementsMatch(t, validator.Errors(), []error{
-			errors.New("identity_providers: oidc: clients: client 'owncloud': option 'redirect_uris' has the redirect uri 'urn:ietf:wg:oauth:2.0:oob' when option 'public' is false but this is invalid as this uri is not valid for the openid connect confidential client type"),
-		})
-	})
+				if tc.warning == "" {
+					assert.Empty(t, validator.Warnings())
+				} else {
+					require.Len(t, validator.Warnings(), 1)
+					assert.EqualError(t, validator.Warnings()[0], fmt.Sprintf(prefix, option)+tc.warning)
+				}
+
+				if tc.err == "" {
+					assert.Empty(t, validator.Errors())
+				} else {
+					require.Len(t, validator.Errors(), 1)
+					assert.EqualError(t, validator.Errors()[0], fmt.Sprintf(prefix, option)+tc.err)
+				}
+			})
+		}
+	}
+}
+
+func TestValidateOIDCClientRedirectURIsForbiddenSchemes(t *testing.T) {
+	for _, option := range []string{attrOIDCRedirectURIs, attrOIDCPostLogoutRedirectURIs} {
+		for _, applicationType := range []string{oidc.ApplicationTypeWeb, oidc.ApplicationTypeNative} {
+			for _, scheme := range validOIDCClientRedirectURIForbiddenSchemes {
+				t.Run(option+"/"+applicationType+"/"+scheme, func(t *testing.T) {
+					config := &schema.IdentityProvidersOpenIDConnect{
+						Clients: []schema.IdentityProvidersOpenIDConnectClient{{ID: "test", Public: true, ApplicationType: applicationType}},
+					}
+
+					validator := schema.NewStructValidator()
+
+					validateOIDCClientRedirectURIs(0, config, validator, option, []string{scheme + ":a"}, true, nil)
+
+					assert.Empty(t, validator.Warnings())
+					require.Len(t, validator.Errors(), 1)
+					assert.EqualError(t, validator.Errors()[0], fmt.Sprintf("identity_providers: oidc: clients: client 'test': option '%s' has an invalid value: redirect uri '%s:a' must not use the '%s' scheme", option, scheme, scheme))
+				})
+			}
+		}
+	}
 }
 
 func TestValidateOIDCClientRefreshTokenRotation(t *testing.T) {
@@ -1924,9 +2051,9 @@ func TestValidateOIDCClientApplicationType(t *testing.T) {
 			expected:     oidc.ApplicationTypeNative,
 		},
 		{
-			name:         "ShouldDefaultPublicClientWithPrivateUseSchemeToNativeWithoutWarning",
+			name:         "ShouldDefaultPublicClientWithPrivateUseSchemeToNative",
 			public:       true,
-			redirectURIs: []string{"myapp://callback"},
+			redirectURIs: []string{"com.example.app:/callback"},
 			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
 			expected:     oidc.ApplicationTypeNative,
 		},
@@ -1943,6 +2070,10 @@ func TestValidateOIDCClientApplicationType(t *testing.T) {
 			redirectURIs: []string{"http://app.example.com/callback", "::invalid"},
 			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
 			expected:     oidc.ApplicationTypeWeb,
+			errs: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://app.example.com/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name but this is not permitted, the 'https' scheme should be used instead",
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has an invalid value: redirect uri '::invalid' could not be parsed: parse \"::invalid\": missing protocol scheme",
+			},
 		},
 		{
 			name:         "ShouldDefaultPublicClientWithImplicitGrantToWeb",
@@ -1957,7 +2088,7 @@ func TestValidateOIDCClientApplicationType(t *testing.T) {
 		{
 			name:            "ShouldAllowNativeLoopbackAndReverseDNSScheme",
 			applicationType: oidc.ApplicationTypeNative,
-			redirectURIs:    []string{"http://127.0.0.1/callback", "http://[::1]/callback", "com.example.app:/callback", "https://app.example.com/callback", "http://app.example.com/callback"},
+			redirectURIs:    []string{"http://127.0.0.1/callback", "http://[::1]/callback", "com.example.app:/callback", "https://app.example.com/callback"},
 			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
 			expected:        oidc.ApplicationTypeNative,
 		},
@@ -1982,23 +2113,21 @@ func TestValidateOIDCClientApplicationType(t *testing.T) {
 			},
 		},
 		{
-			name:            "ShouldWarnNativeNonReverseDNSScheme",
+			name:            "ShouldAllowNativeNonReverseDNSScheme",
 			applicationType: oidc.ApplicationTypeNative,
 			redirectURIs:    []string{"myapp://callback"},
 			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
 			expected:        oidc.ApplicationTypeNative,
-			warnings: []string{
-				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'myapp://callback' which uses the private-use uri scheme 'myapp' but it should be a domain name under the control of the application expressed in reverse order such as 'com.example.app' when option 'application_type' is 'native' so that it does not collide with the scheme of another application",
-			},
 		},
 		{
-			name:            "ShouldWarnWebPrivateUseScheme",
+			name:            "ShouldRaiseErrorOnWebPublicPrivateUseScheme",
+			public:          true,
 			applicationType: oidc.ApplicationTypeWeb,
 			redirectURIs:    []string{"com.example.app:/callback"},
 			grantTypes:      []string{oidc.GrantTypeAuthorizationCode},
 			expected:        oidc.ApplicationTypeWeb,
-			warnings: []string{
-				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'com.example.app:/callback' which uses the private-use uri scheme 'com.example.app' but only native applications receive authorization responses this way so option 'application_type' should be configured as 'native'",
+			errs: []string{
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'com.example.app:/callback' which uses the private-use uri scheme 'com.example.app' but this is only permitted when option 'application_type' is 'native' but it's configured as 'web'",
 			},
 		},
 		{
@@ -2007,7 +2136,7 @@ func TestValidateOIDCClientApplicationType(t *testing.T) {
 			grantTypes:   []string{oidc.GrantTypeAuthorizationCode},
 			expected:     oidc.ApplicationTypeWeb,
 			warnings: []string{
-				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'com.example.app:/callback' which uses the private-use uri scheme 'com.example.app' but only native applications receive authorization responses this way so option 'application_type' should be configured as 'native'",
+				"identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'com.example.app:/callback' which uses the private-use uri scheme 'com.example.app' but option 'application_type' is configured as 'web', it should be configured as 'native' which requires the client to use PKCE",
 			},
 		},
 		{
@@ -2039,7 +2168,11 @@ func TestValidateOIDCClientApplicationType(t *testing.T) {
 
 			validator := schema.NewStructValidator()
 
-			validateOIDCClientApplicationType(0, config, validator)
+			explicit := validateOIDCClientApplicationType(0, config, validator)
+
+			assert.Equal(t, tc.applicationType != "", explicit)
+
+			validateOIDCClientRedirectURIs(0, config, validator, attrOIDCRedirectURIs, config.Clients[0].RedirectURIs, explicit, nil)
 
 			assert.Equal(t, tc.expected, config.Clients[0].ApplicationType)
 
@@ -2099,7 +2232,7 @@ func TestValidateOIDCClientRedirectURIsAuthorizationResponseParameters(t *testin
 				},
 			}
 
-			validateOIDCClientRedirectURIs(0, config, validator, nil)
+			validateOIDCClientRedirectURIs(0, config, validator, attrOIDCRedirectURIs, config.Clients[0].RedirectURIs, false, nil)
 
 			assert.Len(t, validator.Warnings(), 0)
 
@@ -2120,14 +2253,14 @@ func TestValidateOIDCClientRedirectURIsInsecure(t *testing.T) {
 		Public   bool
 		Expected string
 	}{
-		{"ShouldNotWarnHTTPS", "https://app.example.com/callback", false, ""},
-		{"ShouldNotWarnLocalhost", "http://localhost:8080/callback", false, ""},
-		{"ShouldNotWarnLocalhostSubdomain", "http://app.localhost/callback", false, ""},
-		{"ShouldNotWarnLoopbackIPv4", "http://127.0.0.1:8080/callback", true, ""},
-		{"ShouldNotWarnLoopbackIPv6", "http://[::1]:8080/callback", true, ""},
-		{"ShouldNotWarnPrivateUseScheme", "com.example.app:/callback", true, ""},
-		{"ShouldWarnConfidential", "http://app.example.com/callback", false, "identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://app.example.com/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead"},
-		{"ShouldWarnPublic", "http://192.168.1.10/callback", true, "identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://192.168.1.10/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name, authorization requests using this redirect uri will be rejected and the 'https' scheme should be used instead"},
+		{"ShouldNotErrorHTTPS", "https://app.example.com/callback", false, ""},
+		{"ShouldNotErrorLocalhost", "http://localhost:8080/callback", false, ""},
+		{"ShouldNotErrorLocalhostSubdomain", "http://app.localhost/callback", false, ""},
+		{"ShouldNotErrorLoopbackIPv4", "http://127.0.0.1:8080/callback", true, ""},
+		{"ShouldNotErrorLoopbackIPv6", "http://[::1]:8080/callback", true, ""},
+		{"ShouldNotErrorPrivateUseScheme", "com.example.app:/callback", true, ""},
+		{"ShouldErrorConfidential", "http://app.example.com/callback", false, "identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://app.example.com/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name but this is not permitted, the 'https' scheme should be used instead"},
+		{"ShouldErrorPublic", "http://192.168.1.10/callback", true, "identity_providers: oidc: clients: client 'test': option 'redirect_uris' has the redirect uri 'http://192.168.1.10/callback' which uses the 'http' scheme with a host which is not a loopback address or a 'localhost' name but this is not permitted, the 'https' scheme should be used instead"},
 	}
 
 	for _, tc := range testCases {
@@ -2144,15 +2277,15 @@ func TestValidateOIDCClientRedirectURIsInsecure(t *testing.T) {
 
 			validator := schema.NewStructValidator()
 
-			validateOIDCClientRedirectURIs(0, config, validator, nil)
+			validateOIDCClientRedirectURIs(0, config, validator, attrOIDCRedirectURIs, config.Clients[0].RedirectURIs, false, nil)
 
-			assert.Len(t, validator.Errors(), 0)
+			assert.Len(t, validator.Warnings(), 0)
 
 			if tc.Expected == "" {
-				assert.Len(t, validator.Warnings(), 0)
+				assert.Len(t, validator.Errors(), 0)
 			} else {
-				require.Len(t, validator.Warnings(), 1)
-				assert.EqualError(t, validator.Warnings()[0], tc.Expected)
+				require.Len(t, validator.Errors(), 1)
+				assert.EqualError(t, validator.Errors()[0], tc.Expected)
 			}
 		})
 	}
@@ -3001,11 +3134,11 @@ func TestValidateOIDCClients(t *testing.T) {
 			func(have *schema.IdentityProvidersOpenIDConnect) {
 				have.Clients[0].PostLogoutRedirectURIs = []string{
 					"https://app.example.com/logged-out",
-					"http://localhost:8080/logged-out",
+					"https://localhost:8080/logged-out",
 				}
 			},
 			func(t *testing.T, have *schema.IdentityProvidersOpenIDConnect) {
-				assert.Equal(t, schema.IdentityProvidersOpenIDConnectClientURIs([]string{"https://app.example.com/logged-out", "http://localhost:8080/logged-out"}), have.Clients[0].PostLogoutRedirectURIs)
+				assert.Equal(t, schema.IdentityProvidersOpenIDConnectClientURIs([]string{"https://app.example.com/logged-out", "https://localhost:8080/logged-out"}), have.Clients[0].PostLogoutRedirectURIs)
 			},
 			tcv{
 				nil,
@@ -3044,7 +3177,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			},
 			nil,
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'http://abc@%two' could not be parsed: parse \"http://abc@%two\": invalid URL escape \"%tw\"",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'http://abc@%two' could not be parsed: parse \"http://abc@%two\": invalid URL escape \"%tw\"",
 			},
 		},
 		{
@@ -3069,7 +3202,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			},
 			nil,
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'google.com' must have a scheme but it's absent",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'google.com' must have a scheme but it's absent",
 			},
 		},
 		{
@@ -3094,7 +3227,7 @@ func TestValidateOIDCClients(t *testing.T) {
 			},
 			nil,
 			[]string{
-				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: post logout redirect uri 'https://app.example.com/logged-out#fragment' must not have a fragment component",
+				"identity_providers: oidc: clients: client 'test': option 'post_logout_redirect_uris' has an invalid value: redirect uri 'https://app.example.com/logged-out#fragment' must not have a fragment component",
 			},
 		},
 		{
@@ -4213,6 +4346,7 @@ func TestValidateOIDCClients(t *testing.T) {
 				"identity_providers: oidc: clients: client 'abc': option 'response_types' must only have the values 'code' when configured with scope 'authelia.bearer.authz' but the values 'id_token token' are present",
 				"identity_providers: oidc: clients: client 'abc': option 'response_modes' must only have the values 'form_post' and 'form_post.jwt' when configured with scope 'authelia.bearer.authz' but the values 'query' are present",
 				"identity_providers: oidc: clients: client 'abc': option 'token_endpoint_auth_method' must be configured as 'none' when configured with scope 'authelia.bearer.authz' and the 'public' client type but it's configured as ''",
+				"identity_providers: oidc: clients: client 'abc': option 'redirect_uris' has the redirect uri 'https://localhost' which uses a loopback address or a 'localhost' name but this is not permitted when option 'application_type' is 'web' and option 'grant_types' includes 'implicit'",
 			},
 		},
 		{
@@ -4261,6 +4395,7 @@ func TestValidateOIDCClients(t *testing.T) {
 				"identity_providers: oidc: clients: client 'abc': option 'response_types' must only have the values 'code' when configured with scope 'authelia.bearer.authz' but the values 'id_token token' are present",
 				"identity_providers: oidc: clients: client 'abc': option 'response_modes' must only have the values 'form_post' and 'form_post.jwt' when configured with scope 'authelia.bearer.authz' but the values 'query' are present",
 				"identity_providers: oidc: clients: client 'abc': option 'token_endpoint_auth_method' must be configured as 'client_secret_basic', 'client_secret_jwt', or 'private_key_jwt' when configured with scope 'authelia.bearer.authz' and the 'confidential' client type but it's configured as ''",
+				"identity_providers: oidc: clients: client 'abc': option 'redirect_uris' has the redirect uri 'https://localhost' which uses a loopback address or a 'localhost' name but this is not permitted when option 'application_type' is 'web' and option 'grant_types' includes 'implicit'",
 			},
 		},
 		{
@@ -12124,4 +12259,46 @@ func TestValidateIdentityProvidersShouldInheritClientMTLSMethod(t *testing.T) {
 
 	assert.Equal(t, oidc.ClientAuthMethodSelfSignedTLSClientAuth, config.IdentityProviders.OIDC.Clients[0].RevocationEndpointAuthMethod)
 	assert.Equal(t, oidc.ClientAuthMethodSelfSignedTLSClientAuth, config.IdentityProviders.OIDC.Clients[0].IntrospectionEndpointAuthMethod)
+}
+
+func TestValidateOIDCClientApplicationTypeDefaultPostLogoutRedirectURIs(t *testing.T) {
+	testCases := []struct {
+		name       string
+		public     bool
+		grantTypes []string
+		uri        string
+		expected   string
+		errors     int
+		warnings   int
+	}{
+		{"ShouldDefaultPublicPrivateUseSchemeToNative", true, []string{oidc.GrantTypeAuthorizationCode}, "com.example.app:/logged-out", oidc.ApplicationTypeNative, 0, 0},
+		{"ShouldDefaultPublicHTTPSToWeb", true, []string{oidc.GrantTypeAuthorizationCode}, "https://app.example.com/logged-out", oidc.ApplicationTypeWeb, 0, 0},
+		{"ShouldDefaultConfidentialPrivateUseSchemeToWeb", false, []string{oidc.GrantTypeAuthorizationCode}, "com.example.app:/logged-out", oidc.ApplicationTypeWeb, 0, 1},
+		{"ShouldDefaultImplicitPrivateUseSchemeToWeb", true, []string{oidc.GrantTypeImplicit}, "com.example.app:/logged-out", oidc.ApplicationTypeWeb, 1, 0},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &schema.IdentityProvidersOpenIDConnect{
+				Clients: []schema.IdentityProvidersOpenIDConnectClient{
+					{
+						ID:                     "test",
+						Public:                 tc.public,
+						RedirectURIs:           []string{"https://app.example.com/callback"},
+						PostLogoutRedirectURIs: []string{tc.uri},
+						GrantTypes:             tc.grantTypes,
+					},
+				},
+			}
+
+			validator := schema.NewStructValidator()
+
+			explicit := validateOIDCClientApplicationType(0, config, validator)
+			validateOIDCClientRedirectURIs(0, config, validator, attrOIDCPostLogoutRedirectURIs, config.Clients[0].PostLogoutRedirectURIs, explicit, nil)
+
+			assert.Equal(t, tc.expected, config.Clients[0].ApplicationType)
+			assert.Len(t, validator.Errors(), tc.errors)
+			assert.Len(t, validator.Warnings(), tc.warnings)
+		})
+	}
 }
