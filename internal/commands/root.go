@@ -104,7 +104,7 @@ func (ctx *CmdCtx) RootRunE(cmd *cobra.Command, _ []string) (err error) {
 		if errors.As(err, &scerr) {
 			ctx.GetLogger().WithField("providers", scerr.Failed()).Fatalf("One or more providers had fatal failures performing startup checks, for more details check the error level logs")
 		} else {
-			ctx.GetLogger().Fatal("Errors occurred performing startup checks")
+			ctx.GetLogger().WithError(err).Fatal("Errors occurred performing startup checks")
 		}
 	}
 
