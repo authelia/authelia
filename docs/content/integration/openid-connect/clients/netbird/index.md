@@ -74,8 +74,8 @@ identity_providers:
         public: false
         application_type: 'native'
         authorization_policy: 'two_factor'
-        require_pkce: false
-        pkce_challenge_method: ''
+        require_pkce: true
+        pkce_challenge_method: 'S256'
         redirect_uris:
           - 'https://netbird.{{< sitevar name="domain" nojs="example.com" >}}/peers'
           - 'https://netbird.{{< sitevar name="domain" nojs="example.com" >}}/add-peers'

@@ -47,29 +47,6 @@ func TestIsLoopbackIPLiteral(t *testing.T) {
 	}
 }
 
-func TestIsPrivateUseURIScheme(t *testing.T) {
-	testCases := []struct {
-		name     string
-		have     string
-		expected bool
-	}{
-		{"ShouldMatchReverseDNS", "com.example.app", true},
-		{"ShouldMatchReverseDNSWithHyphen", "com.example-corp.app", true},
-		{"ShouldMatchReverseDNSUpperCase", "com.Example.App", true},
-		{"ShouldNotMatchSingleLabel", "myapp", false},
-		{"ShouldNotMatchEmptyLabel", "com..app", false},
-		{"ShouldNotMatchLeadingHyphen", "com.-example.app", false},
-		{"ShouldNotMatchTrailingHyphen", "com.example-.app", false},
-		{"ShouldNotMatchPlus", "com.example+app.x", false},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.expected, isPrivateUseURIScheme(tc.have))
-		})
-	}
-}
-
 func TestIsCookieDomainValid(t *testing.T) {
 	testCases := []struct {
 		domain   string

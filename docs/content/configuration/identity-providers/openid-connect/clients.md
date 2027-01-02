@@ -337,8 +337,9 @@ example the registered redirect URI `http://127.0.0.1/callback` matches the requ
 request a loopback redirect URI with exactly the registered port.
 
 When this option is not configured it is `native` if the client is a [public](#public) client which does not use the
-`implicit` [grant type](#grant_types) and has a [redirect URI](#redirect_uris) which is a loopback redirect URI using
-the `http` scheme, uses a private-use URI scheme, or is `urn:ietf:wg:oauth:2.0:oob`. Otherwise it is `web`.
+`implicit` [grant type](#grant_types) and has a [redirect URI](#redirect_uris) or
+[post logout redirect URI](#post_logout_redirect_uris) which is a loopback URI using the `http` scheme, uses a
+private-use URI scheme, or is `urn:ietf:wg:oauth:2.0:oob`. Otherwise it is `web`.
 
 The following additional rules apply to `native` applications:
 
@@ -350,13 +351,20 @@ The following additional rules apply to `native` applications:
    PKCE as described by [RFC8252 Section 8.2](https://datatracker.ietf.org/doc/html/rfc8252#section-8.2).
 3. When this option is explicitly configured as `native` a warning is logged at startup for a loopback
    [redirect URI](#redirect_uris) which uses a name such as `localhost` instead of the `127.0.0.1` or `[::1]` loopback
-   IP address as described by [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3), and for
-   a private-use URI scheme which is not a domain name under the control of the application expressed in reverse order
-   such as `com.example.app` as described by
-   [RFC8252 Section 7.1](https://datatracker.ietf.org/doc/html/rfc8252#section-7.1).
+   IP address as described by [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3). It is a
+   configuration error when the security profile of the client is `fapi2`.
 
-A warning is logged at startup for a `web` application with a [redirect URI](#redirect_uris) which uses a private-use URI
-scheme, as only native applications receive the authorization response this way.
+The following additional rules apply to `web` applications, and are configuration errors except where noted:
+
+1. A [redirect URI](#redirect_uris) or [post logout redirect URI](#post_logout_redirect_uris) must not use a private-use
+   URI scheme, as only native applications receive the response this way. For a confidential client which does not use the
+   `implicit` [grant type](#grant_types) this is a warning logged at startup instead, as an application with both a server
+   and a mobile application may use one client for them. Such a client should be configured as `native` provided that it
+   supports PKCE.
+2. A [redirect URI](#redirect_uris) must not be `urn:ietf:wg:oauth:2.0:oob`.
+3. A [redirect URI](#redirect_uris) or [post logout redirect URI](#post_logout_redirect_uris) must not use a loopback
+   address or a `localhost` name when the client uses the `implicit` [grant type](#grant_types), even with the `https`
+   scheme.
 
 ### redirect_uris
 
@@ -372,19 +380,29 @@ their redirect URIs are as follows:
 1. If a client attempts to authorize with Authelia and its redirect URI is not listed in the client configuration the
    attempt to authorize will fail and an error will be generated.
 2. The redirect URIs are case-sensitive.
-3. The URI must include a scheme. Any scheme other than `http` or `https` is a private-use URI scheme which is only
-   expected for a `native` [application_type](#application_type).
+3. The URI must include a scheme, and must include a host when the scheme is `http` or `https`. Any other scheme is a
+   private-use URI scheme which is intended for a `native` [application_type](#application_type), see
+   [application_type](#application_type) for when it is permitted for a `web` application.
 4. The `http` scheme may only be used when the [application_type](#application_type) is `native` and the host is a
    loopback address such as `127.0.0.1` or `[::1]`, or is `localhost` or a name ending in `.localhost`, as required by
    [RFC9700 Section 2.6](https://datatracker.ietf.org/doc/html/rfc9700#section-2.6) and
-   [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3). Authorization requests using any
-   other `http` redirect URI will be rejected. A loopback `http` redirect URI on a client which is not `native` is a
-   configuration error, and a warning is logged at startup for each other `http` redirect URI.
+   [RFC8252 Section 7.3](https://datatracker.ietf.org/doc/html/rfc8252#section-7.3). Any other `http` redirect URI is a
+   configuration error.
 5. The port of a loopback redirect URI must match the registered port exactly unless the
    [application_type](#application_type) is `native`, in which case any port is permitted.
 6. The query must not include a parameter of the authorization response such as `code`, `state`, or `iss`, as required
    by the [OAuth 2.1](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1) draft, which is a configuration
    error.
+7. The URI must not include a fragment component.
+8. The URI must not use a scheme which evaluates content rather than directing the user to an application, i.e.
+   `javascript`, `vbscript`, `data`, `blob`, or `file`.
+9. The special value `urn:ietf:wg:oauth:2.0:oob` is only permitted for a [public](#public) client with the `native`
+   [application_type](#application_type).
+
+Prior to v4.40.0 many of these restrictions, and those of the [post_logout_redirect_uris](#post_logout_redirect_uris), did
+not exist or only logged a warning. Configurations which do not satisfy them must be adjusted before upgrading, usually by
+using the `https` scheme, or by configuring the [application_type](#application_type) as `native` for an application which
+is installed on the device of the user.
 
 ### request_uris
 
@@ -414,18 +432,21 @@ Some restrictions that have been placed on clients and their post logout redirec
 
 1. If a client attempts to perform an end session request with Authelia and its redirect URI is not listed in the client
    configuration the attempt to perform the end session will fail and an error will be generated.
-2. The URI must be absolute i.e. it must include a scheme.
+2. The URI must be absolute i.e. it must include a scheme, and must include a host when the scheme is `http` or `https`.
 3. The URI must not include a fragment component.
 4. The URI must not use the `http` scheme when the client is a [public](#public) client, as
    [OpenID Connect RP-Initiated Logout 1.0 Section 3.1](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ClientMetadata)
    only permits it when the client type is confidential. This includes a loopback address such as `127.0.0.1`, `[::1]`,
-   or `localhost`, which unlike the [redirect_uris](#redirect_uris) is not an exception for a native application. The
-   `https` scheme is recommended for all clients.
+   or `localhost`, which unlike the [redirect_uris](#redirect_uris) is not an exception for a native application. A
+   confidential client may only use it when the [application_type](#application_type) is `native` and the host is a
+   loopback address or a `localhost` name. The `https` scheme is recommended for all clients.
 5. The URI must not use a scheme which evaluates content rather than directing the user to an application, i.e.
    `javascript`, `vbscript`, `data`, `blob`, or `file`. Private-use schemes which identify a callback into a native
-   application such as `com.example.app:/logged-out` are permitted, as described in
+   application such as `com.example.app:/logged-out` are intended for a `native`
+   [application_type](#application_type), as described in
    [OpenID Connect RP-Initiated Logout 1.0 Section 2](https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout),
    and are how a public native application returns from a logout.
+6. The query must not include the `state` parameter, as it is a parameter of the logout response.
 
 ### backchannel_logout_uri
 

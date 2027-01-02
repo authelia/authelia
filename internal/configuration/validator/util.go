@@ -70,24 +70,10 @@ func isLoopbackIPLiteral(host string) bool {
 	return ip.Equal(net.IPv4(127, 0, 0, 1)) || ip.Equal(net.IPv6loopback)
 }
 
-func isPrivateUseURIScheme(scheme string) bool {
-	if !strings.Contains(scheme, ".") {
-		return false
-	}
+func isLoopbackIP(host string) bool {
+	ip := net.ParseIP(host)
 
-	for _, label := range strings.Split(strings.ToLower(scheme), ".") {
-		if len(label) == 0 || label[0] == '-' || label[len(label)-1] == '-' {
-			return false
-		}
-
-		for _, r := range label {
-			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
-				return false
-			}
-		}
-	}
-
-	return true
+	return ip != nil && ip.IsLoopback()
 }
 
 func isCookieDomainAPublicSuffix(domain string) (valid bool) {
