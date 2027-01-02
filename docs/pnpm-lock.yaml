@@ -191,7 +191,7 @@ overrides:
   postcss-selector-parser: 7.2.1
   semver: 7.8.6
   shell-quote: 1.12.1
-  tar: 8.2.3
+  tar: 8.2.4
 
 patchedDependencies:
   '@thulite/doks-core@1.9.4': b7dc20076cea63aa72a196d6fd2ed8c634d393a63f15274f95258f279640f4c9
@@ -2310,8 +2310,8 @@ packages:
     resolution: {integrity: sha512-U+/AXT6LWsxnj2vz9HeUuPWBNgdWxjyIEjEPdbJARC9txmgPzo2VEdqnFo4hHaNyMPtycyVJrSaQYeQv/PoyyA==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  tar@8.2.3:
-    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
+  tar@8.2.4:
+    resolution: {integrity: sha512-AuMVS/ogNu+hQOm99w0Xp5ploZmO7EbPxXEV7hwy3E5IWj5eRdoO8CaXRdHHhascsTVN7DcGrVTb/YWpOajjiw==}
     engines: {node: '>=22'}
 
   thenby@1.4.1:
@@ -3842,7 +3842,7 @@ snapshots:
   hugo-extended@0.172.2:
     dependencies:
       adm-zip: 0.7.2
-      tar: 8.2.3
+      tar: 8.2.4
     optional: true
 
   human-id@4.2.2: {}
@@ -4654,7 +4654,7 @@ snapshots:
       '@dual-bundle/import-meta-resolve': 4.2.1
       '@pkgr/core': 0.3.6
 
-  tar@8.2.3:
+  tar@8.2.4:
     optional: true
 
   thenby@1.4.1: {}
