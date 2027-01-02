@@ -170,6 +170,40 @@ func TestServerRunShouldReturnErrorWhenServingFails(t *testing.T) {
 	assert.EqualError(t, service.Run(), "failed to accept connections")
 }
 
+func TestServerRunShouldReturnWhenShutdownPrecedesServing(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	service := NewBaseServer("test", &fasthttp.Server{}, listener, []string{"/"}, false, logrus.NewEntry(logging.Logger()))
+
+	service.Shutdown()
+
+	done := make(chan error, 1)
+
+	go func() {
+		done <- service.Run()
+	}()
+
+	select {
+	case err = <-done:
+		assert.NoError(t, err)
+	case <-time.After(time.Second * 5):
+		_ = listener.Close()
+
+		t.Fatal("run did not return after the server was shut down")
+	}
+}
+
+func TestServerShutdownShouldLogWhenTheListenerFailsToClose(t *testing.T) {
+	logger, hook := test.NewNullLogger()
+
+	service := NewBaseServer("test", &fasthttp.Server{}, &testListener{errClose: errors.New("failed to close")}, []string{"/"}, false, logrus.NewEntry(logger))
+
+	service.Shutdown()
+
+	assert.True(t, testLogHasEntry(hook, logrus.ErrorLevel, "Error occurred closing the listener during shutdown"))
+}
+
 func TestServerRunShouldRecoverFromPanics(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
@@ -188,7 +222,8 @@ func TestServerRunShouldRecoverFromPanics(t *testing.T) {
 }
 
 type testListener struct {
-	err error
+	err      error
+	errClose error
 }
 
 func (l *testListener) Accept() (net.Conn, error) {
@@ -196,7 +231,7 @@ func (l *testListener) Accept() (net.Conn, error) {
 }
 
 func (l *testListener) Close() error {
-	return nil
+	return l.errClose
 }
 
 func (l *testListener) Addr() net.Addr {

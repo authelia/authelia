@@ -6,6 +6,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"time"
@@ -100,7 +101,7 @@ func (service *Server) Run() (err error) {
 
 	service.log.Infof(fmtLogServerListening, connectionType(service.isTLS), service.listener.Addr().String(), strings.Join(service.paths, "' and '"))
 
-	if err = service.server.Serve(service.listener); err != nil {
+	if err = service.server.Serve(service.listener); err != nil && !errors.Is(err, net.ErrClosed) {
 		service.log.WithError(err).Error("Error returned attempting to serve requests")
 
 		return err
@@ -117,6 +118,12 @@ func (service *Server) Shutdown() {
 
 	if err := service.server.ShutdownWithContext(ctx); err != nil {
 		service.log.WithError(err).Error("Error occurred during shutdown")
+	}
+
+	// The server only closes a listener it's already serving, and would otherwise serve this one forever if it starts to
+	// after this.
+	if err := service.listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+		service.log.WithError(err).Error("Error occurred closing the listener during shutdown")
 	}
 }
 
