@@ -48,7 +48,7 @@ const LoginLayout = function (props: Props) {
         <img
             src="./static/media/logo.png"
             alt="Logo"
-            className="mx-auto my-2 w-16"
+            className="mx-auto my-2 h-16 object-contain"
             style={{ fill: "var(--custom-icon)" }}
         />
     ) : (
