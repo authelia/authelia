@@ -407,7 +407,7 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 
 	if ban, value, expires, err = ctx.Providers.Regulator.BanCheck(ctx, username); err != nil {
 		if errors.Is(err, regulation.ErrUserIsBanned) {
-			doMarkAuthenticationAttemptWithRequest(ctx, false, regulation.NewBan(ban, value, expires), regulation.AuthType1FA, flow.TargetURL, flow.RequestMethod, nil)
+			doMarkAuthenticationAttemptExternalIdentity(ctx, false, regulation.NewBan(ban, value, expires), username, provider.ID(), flow.TargetURL, flow.RequestMethod, nil)
 		} else {
 			log.WithError(err).Errorf(logFmtErrRegulationFail, regulation.AuthType1FA, username)
 		}
@@ -423,7 +423,7 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 	)
 
 	if details, extended, err = getFirstFactorUserDetails(ctx, username); err != nil || details == nil {
-		doMarkAuthenticationAttemptWithRequest(ctx, false, regulation.NewBan(regulation.BanTypeNone, username, nil), regulation.AuthType1FA, flow.TargetURL, flow.RequestMethod, err)
+		doMarkAuthenticationAttemptExternalIdentity(ctx, false, regulation.NewBan(regulation.BanTypeNone, username, nil), username, provider.ID(), flow.TargetURL, flow.RequestMethod, err)
 
 		externalIdentityRedirect(ctx, pathExternalIdentityError)
 
@@ -459,7 +459,7 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 			return
 		}
 
-		doMarkAuthenticationAttemptWithRequest(ctx, true, regulation.NewBan(regulation.BanTypeNone, username, nil), regulation.AuthType1FA, flow.TargetURL, flow.RequestMethod, nil)
+		doMarkAuthenticationAttemptExternalIdentity(ctx, true, regulation.NewBan(regulation.BanTypeNone, username, nil), username, provider.ID(), flow.TargetURL, flow.RequestMethod, nil)
 
 		externalIdentityRedirect(ctx, pathRoot)
 
@@ -501,7 +501,7 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 		log.WithError(err).Warnf("%s: the sign in could not be recorded against the link", logFmtErrExternalIdentityCallback)
 	}
 
-	doMarkAuthenticationAttemptWithRequest(ctx, true, regulation.NewBan(regulation.BanTypeNone, username, nil), regulation.AuthType1FA, flow.TargetURL, flow.RequestMethod, nil)
+	doMarkAuthenticationAttemptExternalIdentity(ctx, true, regulation.NewBan(regulation.BanTypeNone, username, nil), username, provider.ID(), flow.TargetURL, flow.RequestMethod, nil)
 
 	if flow.Flow != "" {
 		handleExternalIdentityFlowRedirect(ctx, &userSession, details, flow.FlowID, flow.Flow, flow.SubFlow, flow.UserCode)

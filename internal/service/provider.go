@@ -66,5 +66,6 @@ func GetProvisioners() []Provisioner {
 		ProvisionExternalIdentityPreloader,
 		ProvisionOAuth2MissingUserCollector,
 		ProvisionOAuth2SessionLogoutTaskCollector,
+		ProvisionWebhooks,
 	}
 }

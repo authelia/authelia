@@ -25,6 +25,7 @@ const (
 	serviceTypeCollector = "collector"
 	serviceTypeWatchdog  = "watchdog"
 	serviceTypePreloader = "preloader"
+	serviceTypeWebhooks  = "webhooks"
 
 	serviceNameSystemd          = "systemd"
 	serviceNameExternalIdentity = "external_identity"

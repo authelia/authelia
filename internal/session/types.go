@@ -16,10 +16,12 @@ import (
 	"github.com/authelia/authelia/v4/internal/model"
 )
 
-// Identity of the user who is being verified.
+// Identity of the user who is being verified. Email is the address the verification is sent to, and Emails is every
+// address the user has.
 type Identity struct {
 	Username    string
 	Email       string
+	Emails      []string
 	DisplayName string
 }
 

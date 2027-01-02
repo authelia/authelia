@@ -7,6 +7,7 @@ package utils
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -203,6 +204,16 @@ func StringSlicesDelta(before, after []string) (added, removed []string) {
 // StringHTMLEscape escapes chars for a HTML body.
 func StringHTMLEscape(input string) (output string) {
 	return htmlEscaper.Replace(input)
+}
+
+// StringASCIIEscape escapes a string so it only contains printable ASCII characters, using Go escape sequences for every
+// other character, as well as for backslashes and double quotes so the escaped form can't be mistaken for another input.
+// It is intended for values such as usernames which may originate from user input before they are logged or sent to
+// an external system.
+func StringASCIIEscape(input string) (output string) {
+	quoted := strconv.QuoteToASCII(input)
+
+	return quoted[1 : len(quoted)-1]
 }
 
 // StringJoinDelimitedEscaped joins a string with a specified rune delimiter after escaping any instance of that string

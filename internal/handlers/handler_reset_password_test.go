@@ -26,6 +26,7 @@ import (
 
 	"github.com/authelia/authelia/v4/internal/authentication"
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
+	"github.com/authelia/authelia/v4/internal/events"
 	"github.com/authelia/authelia/v4/internal/expression"
 	"github.com/authelia/authelia/v4/internal/middlewares"
 	"github.com/authelia/authelia/v4/internal/mocks"
@@ -407,6 +408,8 @@ func TestResetPasswordPOST(t *testing.T) {
 							BodySuffix:  eventEmailReasonPasswordPolicy,
 						}).
 						Return(nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordResetFailed, true))),
 				)
 			},
 			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
@@ -439,6 +442,8 @@ func TestResetPasswordPOST(t *testing.T) {
 							BodySuffix:  eventEmailReasonPasswordPolicy,
 						}).
 						Return(nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordResetFailed, true))),
 				)
 			},
 			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
@@ -493,6 +498,10 @@ func TestResetPasswordPOST(t *testing.T) {
 							BodySuffix:  eventEmailReasonPasswordPolicy,
 						}).
 						Return(nil),
+					mock.EventsMock.
+						EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordResetFailed, true))).
+						Times(1),
 				)
 			},
 			`{"status":"KO","code":"password_policy","message":"Your supplied password does not meet the password policy requirements."}`,
@@ -522,6 +531,10 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, eventLogActionPasswordResetFailure, gomock.Any(), gomock.Any()).
 						Return(nil),
+					mock.EventsMock.
+						EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordResetFailed, true))).
+						Times(1),
 				)
 			},
 			`{"status":"KO","code":"password_backend_complexity","message":"0000052D."}`,
@@ -577,6 +590,10 @@ func TestResetPasswordPOST(t *testing.T) {
 							BodySuffix:  eventEmailReasonPasswordReuse,
 						}).
 						Return(nil),
+					mock.EventsMock.
+						EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordResetFailed, true))).
+						Times(1),
 				)
 			},
 			`{"status":"KO","code":"password_reset_failed","message":"Unable to reset your password."}`,
@@ -620,6 +637,10 @@ func TestResetPasswordPOST(t *testing.T) {
 						GetDetails(testUsername).
 						Return(nil, fmt.Errorf("failed to get details")),
 				)
+
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))).
+					Times(1)
 			},
 			`{"status":"OK"}`,
 			fasthttp.StatusOK,
@@ -661,6 +682,10 @@ func TestResetPasswordPOST(t *testing.T) {
 						GetDetails(testUsername).
 						Return(nil, fmt.Errorf("failed to get details")),
 				)
+
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))).
+					Times(1)
 			},
 			`{"status":"OK"}`,
 			fasthttp.StatusOK,
@@ -683,6 +708,10 @@ func TestResetPasswordPOST(t *testing.T) {
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
 				)
+
+				mock.EventsMock.EXPECT().
+					Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))).
+					Times(1)
 			},
 			`{"status":"OK"}`,
 			fasthttp.StatusOK,
@@ -708,6 +737,8 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))),
 				)
 
 				mock.StorageMock.
@@ -747,6 +778,8 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -789,6 +822,8 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails("Alice").
 						Return(&authentication.UserDetails{Username: "alice", DisplayName: testDisplayName}, nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -817,6 +852,8 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -851,6 +888,8 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						GetDetails(testUsername).
 						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -880,6 +919,9 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
 						Return(fmt.Errorf("failed to notify")),
+					mock.EventsMock.
+						EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, false))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -917,6 +959,9 @@ func TestResetPasswordPOST(t *testing.T) {
 							BodySuffix:  eventEmailActionPasswordModifySuffix,
 						}).
 						Return(nil),
+					mock.EventsMock.
+						EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, true))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -965,6 +1010,8 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
 						Return(nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, true))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -1016,6 +1063,8 @@ func TestResetPasswordPOST(t *testing.T) {
 						EXPECT().
 						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
 						Return(nil),
+					mock.EventsMock.EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, true))),
 				)
 			},
 			`{"status":"OK"}`,
@@ -1197,6 +1246,39 @@ func TestResetPasswordPOST(t *testing.T) {
 				assert.Nil(t, us.PasswordResetUsername)
 				assert.Equal(t, "", us.PasswordResetAction)
 			},
+		},
+		{
+			"ShouldNotifyAndEmitWhenTheSessionCanNotBeSaved",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				repository := setupTestFailingSessionRepository(t, mock)
+
+				setTestPasswordResetUsername(t, mock)
+
+				repository.errDelete = errTestSessionBackend
+
+				mock.Ctx.Request.SetBodyString(`{"password":"password123"}`)
+
+				gomock.InOrder(
+					mock.UserProviderMock.
+						EXPECT().
+						UpdatePassword(testUsername, "password123").
+						Return(nil),
+					mock.UserProviderMock.
+						EXPECT().
+						GetDetails(testUsername).
+						Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil),
+					mock.NotifierMock.
+						EXPECT().
+						Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
+						Return(nil),
+					mock.EventsMock.
+						EXPECT().
+						Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, true))),
+				)
+			},
+			`{"status":"KO","code":"operation_failed","message":"Operation failed."}`,
+			fasthttp.StatusOK,
+			nil,
 		},
 		{
 			"ShouldHandleGetSessionError",
@@ -1457,7 +1539,7 @@ func TestResetPasswordIdentityStart(t *testing.T) {
 
 			mock.UserProviderMock.EXPECT().
 				GetDetails(tc.Username).
-				Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}, Groups: tc.Groups}, nil)
+				Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail, "second@example.com"}, Groups: tc.Groups}, nil)
 
 			mock.StorageMock.EXPECT().
 				SaveIdentityVerification(mock.Ctx, gomock.Cond(func(verification model.IdentityVerification) bool {
@@ -1468,6 +1550,15 @@ func TestResetPasswordIdentityStart(t *testing.T) {
 			mock.NotifierMock.EXPECT().
 				Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Reset your password", gomock.Any(), gomock.Any()).
 				Return(nil)
+
+			mock.EventsMock.EXPECT().
+				Emit(mock.Ctx, gomock.Cond(func(event *events.Event) bool {
+					data, ok := event.Data.(*events.DataIdentityVerification)
+
+					return ok && event.Type == events.TypeUserIdentityVerificationStarted && data.Action == ActionResetPassword &&
+						data.Username == testUsername && slices.Equal(data.Emails, []string{testEmail, "second@example.com"}) &&
+						len(data.Notification.Recipients) == 1 && condNotification(data.Notification, true)
+				}))
 
 			ResetPasswordIdentityStart(mock.Ctx)
 
@@ -1658,7 +1749,7 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 					GetDetails(testUsername).
 					Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil)
 			},
-			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail},
+			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail, Emails: []string{testEmail}},
 			"",
 		},
 		{
@@ -1671,8 +1762,34 @@ func TestIdentityRetrieverFromStorage(t *testing.T) {
 					GetDetails("JOHN").
 					Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil)
 			},
-			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail},
+			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail, Emails: []string{testEmail}},
 			"",
+		},
+		{
+			"ShouldReturnIdentityWithTheBackendUsername",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"J\u00d6HN\n"}`)
+
+				mock.UserProviderMock.
+					EXPECT().
+					GetDetails("J\u00d6HN\n").
+					Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName, Emails: []string{testEmail}}, nil)
+			},
+			&session.Identity{Username: testUsername, DisplayName: testDisplayName, Email: testEmail, Emails: []string{testEmail}},
+			"",
+		},
+		{
+			"ShouldHandleUserWithoutEmailWithTheBackendUsername",
+			func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.Ctx.Request.SetBodyString(`{"username":"J\u00d6HN\n"}`)
+
+				mock.UserProviderMock.
+					EXPECT().
+					GetDetails("J\u00d6HN\n").
+					Return(&authentication.UserDetails{Username: testUsername, DisplayName: testDisplayName}, nil)
+			},
+			nil,
+			"user john has no email address configured",
 		},
 	}
 
@@ -1801,6 +1918,8 @@ func setTestPasswordResetSuccessExpectations(mock *mocks.MockAutheliaCtx) {
 			EXPECT().
 			Send(mock.Ctx, mail.Address{Name: testDisplayName, Address: testEmail}, "Password changed successfully", gomock.Any(), gomock.Any()).
 			Return(nil),
+		mock.EventsMock.EXPECT().
+			Emit(mock.Ctx, gomock.Cond(condUserPassword(events.TypeUserPasswordReset, true))),
 	)
 
 	gomock.InOrder(calls...)
