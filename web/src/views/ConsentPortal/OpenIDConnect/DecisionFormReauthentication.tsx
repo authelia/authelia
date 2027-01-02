@@ -7,7 +7,7 @@ import { KeyboardEvent, Ref, useCallback, useId, useState } from "react";
 import { AlertCircle, Eye, EyeOff } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { Alert, AlertTitle } from "@components/UI/Alert";
+import { Alert, AlertDescription, AlertTitle } from "@components/UI/Alert";
 import { Field, FieldError, FieldLabel } from "@components/UI/Field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@components/UI/InputGroup";
 import { usePasswordVisibility } from "@hooks/PasswordVisibility";
@@ -98,9 +98,11 @@ function DecisionFormReauthentication({ disabled, error, failure, onChange, ref,
             {showCapsLock ? (
                 <Alert variant="default">
                     <AlertTitle>{translate("Warning", { ns: "portal" })}</AlertTitle>
-                    {isCapsLockPartial
-                        ? translate("The password was partially entered with Caps Lock", { ns: "portal" })
-                        : translate("The password was entered with Caps Lock", { ns: "portal" })}
+                    <AlertDescription>
+                        {isCapsLockPartial
+                            ? translate("The password was partially entered with Caps Lock", { ns: "portal" })
+                            : translate("The password was entered with Caps Lock", { ns: "portal" })}
+                    </AlertDescription>
                 </Alert>
             ) : null}
         </Field>
