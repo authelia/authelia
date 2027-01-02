@@ -136,15 +136,14 @@ const (
 
 	errFmtIdentityProvidersClientsRequired            = "authentication_backend: identity_providers: option 'clients' is required but it's not configured"
 	errFmtIdentityProvidersClientID                   = "authentication_backend: identity_providers: clients: client '%s': the key must match the pattern '%s'"
-	errFmtIdentityProvidersClientOptionsNone          = "authentication_backend: identity_providers: clients: client '%s': one of the options 'oauth2' or 'plex' is required but neither is configured"
-	errFmtIdentityProvidersClientOptionsMultiple      = "authentication_backend: identity_providers: clients: client '%s': only one of the options 'oauth2' or 'plex' may be configured but both are configured"
+	errFmtIdentityProvidersClientOAuth2Required       = "authentication_backend: identity_providers: clients: client '%s': option 'oauth2' is required but it's not configured"
 	errFmtIdentityProvidersClientTypeDuplicate        = "authentication_backend: identity_providers: clients: only one client may be for the provider '%s' but it's configured for the clients %s"
 	errFmtIdentityProvidersClientIssuerDuplicate      = "authentication_backend: identity_providers: clients: option 'issuer' must be unique for 'openid_connect' clients but '%s' is configured for the clients %s"
 	errFmtIdentityProvidersClientType                 = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'type' must be one of %s but it's configured as '%s'"
-	errFmtIdentityProvidersClientOptionRequired       = "authentication_backend: identity_providers: clients: client '%s': %s: option '%s' is required but it's not configured"
+	errFmtIdentityProvidersClientOptionRequired       = "authentication_backend: identity_providers: clients: client '%s': oauth2: option '%s' is required but it's not configured"
 	errFmtIdentityProvidersClientOptionUnsupported    = "authentication_backend: identity_providers: clients: client '%s': oauth2: option '%s' is not supported by the '%s' provider type but it's configured"
-	errFmtIdentityProvidersClientLogoURI              = "authentication_backend: identity_providers: clients: client '%s': %s: option 'logo_uri' must have the 'https' scheme or be a 'data' URI with an image media type but it's configured as '%s'"
-	errFmtIdentityProvidersClientLogoURIParse         = "authentication_backend: identity_providers: clients: client '%s': %s: option 'logo_uri' must be a valid URL but it could not be parsed: %w"
+	errFmtIdentityProvidersClientLogoURI              = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'logo_uri' must have the 'https' scheme or be a 'data' URI with an image media type but it's configured as '%s'"
+	errFmtIdentityProvidersClientLogoURIParse         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'logo_uri' must be a valid URL but it could not be parsed: %w"
 	errFmtIdentityProvidersClientIssuerScheme         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'issuer' must have the 'https' scheme but it's configured as '%s'"
 	errFmtIdentityProvidersClientIssuerParse          = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'issuer' must be a valid URL but it could not be parsed: %w"
 	errFmtIdentityProvidersClientIssuerHost           = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'issuer' must be an absolute URL with a host but it's configured as '%s'"
@@ -181,8 +180,7 @@ const (
 	errFmtIdentityProvidersClientProfileBound         = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'dpop_signing_key' or 'tls' is required when the 'security_profile' is '%s' but neither is configured"
 	errFmtIdentityProvidersClientProfileForbidden     = "authentication_backend: identity_providers: clients: client '%s': oauth2: option '%s' must not be configured when the 'security_profile' is '%s'"
 	errFmtIdentityProvidersClientProfileIssuer        = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'allow_missing_issuer_parameter' must not be enabled when the 'security_profile' is '%s' unless the 'response_mode' is one of %s"
-	errFmtIdentityProvidersClientClaimsMapping        = "authentication_backend: identity_providers: clients: client '%s': %s: claims_mapping: %w"
-	errFmtIdentityProvidersClientPlexClaimsMappingAMR = "authentication_backend: identity_providers: clients: client '%s': plex: claims_mapping: the claim 'amr' can't be mapped as a sign in with Plex is always a password sign in"
+	errFmtIdentityProvidersClientClaimsMapping        = "authentication_backend: identity_providers: clients: client '%s': oauth2: claims_mapping: %w"
 	errFmtIdentityProvidersClientAMROverride          = "authentication_backend: identity_providers: clients: client '%s': oauth2: authentication_methods_reference: option 'default' is required when 'override' is enabled but it's not configured"
 	errFmtIdentityProvidersClientAMRDefaultEmpty      = "authentication_backend: identity_providers: clients: client '%s': oauth2: authentication_methods_reference: option 'default' must not contain empty values"
 	errFmtIdentityProvidersClientIssuerParameter      = "authentication_backend: identity_providers: clients: client '%s': oauth2: option 'allow_missing_issuer_parameter' must not be enabled when '%s' is enabled"
@@ -1187,12 +1185,8 @@ var (
 )
 
 const (
-	externalIdentityOptionOAuth2 = "oauth2"
-	externalIdentityOptionPlex   = "plex"
-
 	externalIdentityTypeOpenIDConnect = "openid_connect"
 	externalIdentityTypeDiscord       = "discord"
-	externalIdentityTypePlex          = "plex"
 	externalIdentityTypeGitHub        = "github"
 )
 

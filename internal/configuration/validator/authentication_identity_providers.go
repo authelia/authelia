@@ -41,10 +41,6 @@ func validateAuthenticationBackendIdentityProvidersClientsUnique(config *schema.
 		client := config.Clients[id]
 
 		switch {
-		case client.OAuth2 != nil && client.Plex != nil:
-			continue
-		case client.Plex != nil:
-			types[externalIdentityTypePlex] = append(types[externalIdentityTypePlex], id)
 		case client.OAuth2 == nil:
 			continue
 		case client.OAuth2.Type == externalIdentityTypeDiscord, client.OAuth2.Type == externalIdentityTypeGitHub:
@@ -54,7 +50,7 @@ func validateAuthenticationBackendIdentityProvidersClientsUnique(config *schema.
 		}
 	}
 
-	for _, providerType := range []string{externalIdentityTypeDiscord, externalIdentityTypePlex, externalIdentityTypeGitHub} {
+	for _, providerType := range []string{externalIdentityTypeDiscord, externalIdentityTypeGitHub} {
 		if len(types[providerType]) > 1 {
 			validator.Push(fmt.Errorf(errFmtIdentityProvidersClientTypeDuplicate, providerType, utils.StringJoinAnd(types[providerType])))
 		}
@@ -78,43 +74,29 @@ func validateAuthenticationBackendIdentityProvidersClient(id string, config sche
 		return
 	}
 
-	switch {
-	case config.OAuth2 != nil && config.Plex != nil:
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionsMultiple, id))
-	case config.OAuth2 != nil:
-		validateAuthenticationBackendIdentityProvidersClientOAuth2(id, config.OAuth2, validator)
-	case config.Plex != nil:
-		validateAuthenticationBackendIdentityProvidersClientPlex(id, config.Plex, validator)
-	default:
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionsNone, id))
-	}
-}
+	if config.OAuth2 == nil {
+		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOAuth2Required, id))
 
-func validateAuthenticationBackendIdentityProvidersClientPlex(id string, config *schema.AuthenticationBackendIdentityProvidersClientPlex, validator *schema.StructValidator) {
-	validateAuthenticationBackendIdentityProvidersClientCommon(id, externalIdentityOptionPlex, config.Name, config.ClientID, config.LogoURI, validator)
-
-	// Plex asserts nothing about how the user authenticated, so a sign in with it is only ever a password sign in.
-	if _, ok := config.ClaimsMapping["amr"]; ok {
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientPlexClaimsMappingAMR, id))
+		return
 	}
 
-	validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, externalIdentityOptionPlex, config.ClaimsMapping, validator)
+	validateAuthenticationBackendIdentityProvidersClientOAuth2(id, config.OAuth2, validator)
 }
 
-func validateAuthenticationBackendIdentityProvidersClientCommon(id, option, name, clientID, logoURI string, validator *schema.StructValidator) {
+func validateAuthenticationBackendIdentityProvidersClientCommon(id, name, clientID, logoURI string, validator *schema.StructValidator) {
 	if name == "" {
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionRequired, id, option, "name"))
+		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionRequired, id, "name"))
 	}
 
 	if clientID == "" {
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionRequired, id, option, "client_id"))
+		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionRequired, id, "client_id"))
 	}
 
-	validateAuthenticationBackendIdentityProvidersClientLogoURI(id, option, logoURI, validator)
+	validateAuthenticationBackendIdentityProvidersClientLogoURI(id, logoURI, validator)
 }
 
 func validateAuthenticationBackendIdentityProvidersClientOAuth2(id string, config *schema.AuthenticationBackendIdentityProvidersClientOAuth2, validator *schema.StructValidator) {
-	validateAuthenticationBackendIdentityProvidersClientCommon(id, externalIdentityOptionOAuth2, config.Name, config.ClientID, config.LogoURI, validator)
+	validateAuthenticationBackendIdentityProvidersClientCommon(id, config.Name, config.ClientID, config.LogoURI, validator)
 	validateAuthenticationBackendIdentityProvidersClientIssuerParameter(id, config, validator)
 
 	switch config.Type {
@@ -169,7 +151,7 @@ func validateAuthenticationBackendIdentityProvidersClientOpenIDConnect(id string
 	validateAuthenticationBackendIdentityProvidersClientNonce(id, config, validator)
 	validateAuthenticationBackendIdentityProvidersClientAuthorizationParameters(id, config, validator)
 	validateAuthenticationBackendIdentityProvidersClientAMR(id, config, validator)
-	validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, externalIdentityOptionOAuth2, config.ClaimsMapping, validator)
+	validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, config.ClaimsMapping, validator)
 	validateAuthenticationBackendIdentityProvidersClientEndpoints(id, config, validator)
 
 	if config.Discovery.Disable {
@@ -268,7 +250,7 @@ func validateAuthenticationBackendIdentityProvidersClientDiscord(id string, conf
 	validateAuthenticationBackendIdentityProvidersClientAuthMethod(id, config, validExternalIdentityConfidentialMethods, validator)
 	validateAuthenticationBackendIdentityProvidersClientPKCE(id, config, validator)
 	validateAuthenticationBackendIdentityProvidersClientAMRDefault(id, config.AuthenticationMethodsReference.Default, validator)
-	validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, externalIdentityOptionOAuth2, config.ClaimsMapping, validator)
+	validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, config.ClaimsMapping, validator)
 }
 
 func validateAuthenticationBackendIdentityProvidersClientGitHub(id string, config *schema.AuthenticationBackendIdentityProvidersClientOAuth2, validator *schema.StructValidator) {
@@ -283,7 +265,7 @@ func validateAuthenticationBackendIdentityProvidersClientGitHub(id string, confi
 	validateAuthenticationBackendIdentityProvidersClientAuthMethod(id, config, validExternalIdentityConfidentialMethods, validator)
 	validateAuthenticationBackendIdentityProvidersClientPKCE(id, config, validator)
 	validateAuthenticationBackendIdentityProvidersClientAMRDefault(id, config.AuthenticationMethodsReference.Default, validator)
-	validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, externalIdentityOptionOAuth2, config.ClaimsMapping, validator)
+	validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, config.ClaimsMapping, validator)
 }
 
 type externalIdentityOption struct {
@@ -468,7 +450,7 @@ func validateAuthenticationBackendIdentityProvidersClientEndpoints(id string, co
 
 func validateAuthenticationBackendIdentityProvidersClientIssuer(id string, config *schema.AuthenticationBackendIdentityProvidersClientOAuth2, validator *schema.StructValidator) {
 	if config.Issuer == "" {
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionRequired, id, externalIdentityOptionOAuth2, "issuer"))
+		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientOptionRequired, id, "issuer"))
 
 		return
 	}
@@ -490,14 +472,14 @@ func validateAuthenticationBackendIdentityProvidersClientIssuer(id string, confi
 	}
 }
 
-func validateAuthenticationBackendIdentityProvidersClientLogoURI(id, option string, logoURI string, validator *schema.StructValidator) {
+func validateAuthenticationBackendIdentityProvidersClientLogoURI(id, logoURI string, validator *schema.StructValidator) {
 	if logoURI == "" {
 		return
 	}
 
 	logo, err := url.Parse(logoURI)
 	if err != nil {
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientLogoURIParse, id, option, err))
+		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientLogoURIParse, id, err))
 
 		return
 	}
@@ -513,12 +495,12 @@ func validateAuthenticationBackendIdentityProvidersClientLogoURI(id, option stri
 		}
 	}
 
-	validator.Push(fmt.Errorf(errFmtIdentityProvidersClientLogoURI, id, option, logoURI))
+	validator.Push(fmt.Errorf(errFmtIdentityProvidersClientLogoURI, id, logoURI))
 }
 
-func validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id, option string, mapping map[string]string, validator *schema.StructValidator) {
+func validateAuthenticationBackendIdentityProvidersClientClaimsMapping(id string, mapping map[string]string, validator *schema.StructValidator) {
 	if _, err := expression.NewClaimsMapping(mapping); err != nil {
-		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientClaimsMapping, id, option, err))
+		validator.Push(fmt.Errorf(errFmtIdentityProvidersClientClaimsMapping, id, err))
 	}
 }
 

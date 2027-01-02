@@ -47,10 +47,7 @@ func NewProviders(config *schema.AuthenticationBackendIdentityProviders, caCertP
 }
 
 func newProvider(id string, config schema.AuthenticationBackendIdentityProvidersClient, options providerOptions) (provider Provider, err error) {
-	switch {
-	case config.Plex != nil:
-		return newClaimsMappedProvider(newPlexProvider(id, config.Plex, options), config.Plex.ClaimsMapping), nil
-	case config.OAuth2 == nil:
+	if config.OAuth2 == nil {
 		return nil, fmt.Errorf("error configuring provider '%s': no provider options are configured", id)
 	}
 

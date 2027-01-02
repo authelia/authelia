@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 title: "External Identity"
-description: "Configuring external identity providers such as OpenID Connect 1.0 Providers, Discord, GitHub, and Plex as a first factor authentication method."
+description: "Configuring external identity providers such as OpenID Connect 1.0 Providers, Discord, and GitHub as a first factor authentication method."
 summary: "Authelia supports signing users in with an external identity provider. This section describes configuring this."
 date: 2026-09-04T09:00:00+10:00
 draft: false
@@ -30,8 +30,6 @@ Authelia can sign users in with an external identity provider. The following typ
   [OpenID Connect 1.0] Provider.
 - `github`: [GitHub](https://docs.github.com/en/apps/oauth-apps), which is an OAuth 2.0 provider rather than an
   [OpenID Connect 1.0] Provider.
-- `plex`: [Plex](https://www.plex.tv), which signs users in with their Plex account using the PIN flow Plex apps use
-  rather than OAuth 2.0 or [OpenID Connect 1.0].
 
 Step-by-step guides for specific providers are available in the
 [External Identity integration](../../integration/external-identity/introduction.md) documentation.
@@ -154,10 +152,6 @@ authentication_backend:
           token_endpoint_auth_method: 'client_secret_basic'
           authentication_methods_reference:
             default: []
-      plex:
-        plex:
-          name: 'Plex'
-          client_id: '71f3a2c8-5d4b-4e6a-9c0f-3b8e2d1a7f64'
 ```
 
 ## Options
@@ -177,7 +171,7 @@ Each key is the identifier Authelia uses for the provider. It must match the reg
 letters, digits, underscores, and hyphens, and must be at most 32 characters long. The login page lists the providers in
 the alphabetical order of their keys.
 
-Each value must have exactly one of [oauth2](#oauth2) or [plex](#plex) configured.
+Each value must have [oauth2](#oauth2) configured.
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 The key appears in the [Redirect URI](#redirect-uri) and is recorded against every account link. Changing it invalidates the
@@ -191,10 +185,9 @@ the provider as if it isn't linked.
 
 ### oauth2
 
-{{< confkey type="object" required="situational" >}}
+{{< confkey type="object" required="yes" >}}
 
-Configures an [OpenID Connect 1.0] or OAuth 2.0 provider. Either this or [plex](#plex) is required, and they can't both
-be configured for the same key.
+Configures an [OpenID Connect 1.0] or OAuth 2.0 provider.
 
 #### type
 
@@ -848,8 +841,6 @@ The expressions have access to the following variables:
 - `claims.github`: the user the provider returned for the `github` provider, and absent for any other provider. See
   [GitHub](../../integration/external-identity/github.md#email-addresses) for the email addresses and
   [GitHub](../../integration/external-identity/github.md#organizations-and-teams) for the organizations and teams.
-- `claims.plex`: the user Plex returned excluding its tokens for a [plex](#plex) provider, and absent for any other
-  provider. See [Plex](../../integration/external-identity/plex.md#claims) for the layout.
 - `amr`: the values decided by [authentication_methods_reference](#authentication_methods_reference), which are the
   values adopted when the `amr` claim is not configured.
 
@@ -978,50 +969,6 @@ Inline JSON Web Keys used to verify the ID Token signature. When any are configu
 the key set, and no JSON Web Key Set URI is consulted at all. This is intended for providers which do not publish a key
 set over HTTP.
 
-### plex
-
-{{< confkey type="object" required="situational" >}}
-
-Configures signing in with [Plex](https://www.plex.tv). Either this or [oauth2](#oauth2) is required, and they can't both
-be configured for the same key. At most one `plex` provider may be configured.
-
-Plex has no types, and uses neither OAuth 2.0 nor [OpenID Connect 1.0], so the options below are the only ones it has.
-See [Signing In with Plex](#signing-in-with-plex) for how it works.
-
-A sign in with Plex is always treated as a password sign in with Authelia, and there is intentionally no
-`authentication_methods_reference` option to change this. Plex only returns the account which approved the sign in and
-says nothing about how the user authenticated, so there is no `amr` claim to trust or override, and nothing which could
-justify any other value. See [Authentication Level](#authentication-level) for how this interacts with access control.
-
-#### name
-
-{{< confkey type="string" required="yes" >}}
-
-The display name for this provider, which the sign in button on the login page shows.
-
-#### logo_uri
-
-{{< confkey type="string" syntax="uri" required="no" >}}
-
-The logo displayed on the sign in button in place of the Plex logo. It has the same requirements as the
-[logo_uri](#logo_uri) of an `oauth2` provider.
-
-#### client_id
-
-{{< confkey type="string" required="yes" >}}
-
-The client identifier Authelia presents to Plex. Nothing is issued by Plex, so this may be any value such as a UUID. It
-should be unique to this Authelia instance and should not change, as Plex treats every value as a different device.
-
-#### claims_mapping
-
-{{< confkey type="dictionary(string, string)" required="no" >}}
-
-Remaps the claims of the Plex account, which are available as the `claims.plex` variable. See the
-[claims_mapping](#claims_mapping) of an `oauth2` provider for the claims and expressions, and
-[Plex](../../integration/external-identity/plex.md#claims) for the layout of the variable. The `amr` claim can't be
-configured, as a sign in with Plex is always a password sign in.
-
 ## Discord
 
 A `discord` provider signs users in with [Discord](https://discord.com/developers/docs/topics/oauth2) using the OAuth
@@ -1056,43 +1003,11 @@ directly from GitHub's token endpoint over TLS. Accounts are linked on the GitHu
 username, display name, and email address are only displayed. The email address is the primary email address of the
 account from GitHub's user emails endpoint, and is only used when GitHub has verified it.
 
-## Signing In with Plex
-
-A [plex](#plex) provider signs users in with their [Plex](https://www.plex.tv) account. Plex does not offer OAuth 2.0 or
-[OpenID Connect 1.0] to third parties, so users are signed in with the PIN flow Plex apps use instead:
-
-1. Authelia creates a PIN with Plex.
-2. The user is sent to Plex to sign in and approve the PIN, and Plex returns them to the [Redirect URI](#redirect-uri).
-3. Authelia retrieves the token Plex issued for the approved PIN directly from Plex over TLS, and uses it to retrieve
-   the Plex account it belongs to.
-
-There is nothing to register with Plex and no client secret. The [client_id](#client_id-1) is the client identifier
-Authelia presents to Plex, which identifies the device Plex shows the user as `Authelia (<origin>)`. It may be any
-value, such as a UUID, but it should be unique to this Authelia instance and should not change, as Plex treats every
-value as a different device. See the
-[Plex integration guide](../../integration/external-identity/plex.md) for step-by-step instructions.
-
-{{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-Plex does not tell Authelia which browser approved a PIN. Someone can start a sign in, send the Plex link to another
-person, and be signed in as that person if they approve it. The same applies to linking an account. Users should only
-approve a sign in they started themselves. As Authelia can't prevent this, a sign in with Plex never counts as a possession
-factor, and we recommend the `two_factor` policy for any resource where this matters.
-{{< /callout >}}
-
-The PIN is retained in the session of the user who started the flow, and the PIN the browser returns with must be that
-PIN. This ensures the browser which completes the flow is the one which started it, not that it is the one which approved
-the PIN. Accounts are linked on the Plex account UUID, which never changes; the username, display name, and email address
-are only displayed.
-
-Authelia describes itself to Plex with the Authelia version, a device name of `Authelia (<origin>)` where `<origin>` is
-the origin of the portal the flow was started from, and the language the user chose in the portal. Plex shows these
-when the user approves the PIN and in the list of devices authorized to their Plex account.
-
 ## Trusted Certificates
 
 Every request Authelia makes to the external provider is made over TLS and verifies the certificate of the provider.
 This includes the discovery document, the JSON Web Key Set, the token endpoint, the UserInfo endpoint, Discord's current
-user endpoint, GitHub's user and user emails endpoints, and Plex's PIN and user endpoints. The certificate is trusted
+user endpoint, and GitHub's user and user emails endpoints. The certificate is trusted
 when it is issued by an authority trusted by the system, or by a certificate in the
 [certificates_directory](../miscellaneous/introduction.md#certificates_directory). A provider whose certificate is
 issued by a private certificate authority is therefore trusted by placing that certificate authority in the
@@ -1129,25 +1044,23 @@ one name produces more than one Redirect URI, and each must be registered with t
 
 ## Linking
 
-External identities are anchored to local accounts on the type of the provider, which is the [type](#type) of an
-`oauth2` provider or `plex`, together with the issuer and
-the subject. The following table lists the attribute each type of provider takes each value from. Only the issuer and
-the subject identify the account; the username, display name, and email are only displayed.
+External identities are anchored to local accounts on the type of the provider, which is its [type](#type), together with
+the issuer and the subject. The following table lists the attribute each type of provider takes each value from. Only
+the issuer and the subject identify the account; the username, display name, and email are only displayed.
 
-| Type             | Issuer                           | Subject                   | Username                       | Display Name                                 | Email                                                                       |
-| :--------------- | :------------------------------- | :------------------------ | :----------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------- |
-| `openid_connect` | the `iss` claim                  | the `sub` claim           | the `preferred_username` claim | the `name` claim                             | the `email` claim                                                           |
-| `discord`        | `https://discord.com`            | the `id` of the user      | the `username` of the user     | the `global_name`, or `username` when absent | the `email` of the user, only when `verified` is `true`                     |
-| `github`         | `https://github.com/login/oauth` | the `id` of the user      | the `login` of the user        | the `name`, or `login` when absent           | the `email` of the user emails entry which is both `primary` and `verified` |
-| `plex`           | `https://plex.tv`                | the `uuid` of the account | the `username` of the account  | the `title`, or `username` when absent       | the `email` of the account                                                  |
+| Type             | Issuer                           | Subject              | Username                       | Display Name                                 | Email                                                                       |
+| :--------------- | :------------------------------- | :------------------- | :----------------------------- | :------------------------------------------- | :-------------------------------------------------------------------------- |
+| `openid_connect` | the `iss` claim                  | the `sub` claim      | the `preferred_username` claim | the `name` claim                             | the `email` claim                                                           |
+| `discord`        | `https://discord.com`            | the `id` of the user | the `username` of the user     | the `global_name`, or `username` when absent | the `email` of the user, only when `verified` is `true`                     |
+| `github`         | `https://github.com/login/oauth` | the `id` of the user | the `login` of the user        | the `name`, or `login` when absent           | the `email` of the user emails entry which is both `primary` and `verified` |
 
 The username, display name, and email of an `openid_connect` provider are the claims of the UserInfo response, and
 are only taken from the ID Token when the UserInfo response does not include them, the provider has no UserInfo
 endpoint, or the [response_type](#response_type) is `id_token`. The issuer and subject are the claims of the ID Token.
 The attributes of a `discord` provider are
-those of the user returned by Discord's current user endpoint, of a `github` provider those of the user returned by
-GitHub's authenticated user endpoint and its user emails endpoint, and of a `plex` provider those of the account
-returned by Plex's user endpoint. The GitHub `id` is a number, and is recorded as its decimal representation.
+those of the user returned by Discord's current user endpoint, and of a `github` provider those of the user returned by
+GitHub's authenticated user endpoint and its user emails endpoint. The GitHub `id` is a number, and is recorded as its
+decimal representation.
 
 A link is only ever matched when all three are the same, so an identity from a provider of one type never signs in with
 a link made through a provider of another type, even if the issuer and subject are the same. All three are covered by
@@ -1158,8 +1071,8 @@ display purposes only. This means a change of email address or username at the e
 existing link, and an external account cannot be used to take over a local account which happens to share an email
 address. The email address is recorded whenever the provider returns one, and is otherwise left blank: an
 `openid_connect` provider only returns it when the `email` scope is requested and granted, a `discord` provider only
-when Discord has verified it, a `github` provider only when the `user:email` or `user` scope is configured and GitHub
-has verified the primary email address, and a `plex` provider always returns it.
+when Discord has verified it, and a `github` provider only when the `user:email` or `user` scope is configured and GitHub
+has verified the primary email address.
 
 A linking flow can be started from either of two places:
 
@@ -1247,7 +1160,7 @@ an `openid_connect` provider with [authentication_methods_reference.trust](#trus
 factor, as described below.
 
 A sign in with a `discord` or `github` provider is treated as a password sign in with Authelia unless
-[authentication_methods_reference.default](#default) is configured, and a sign in with a [plex](#plex) provider always is:
+[authentication_methods_reference.default](#default) is configured:
 the session adopts `pwd` and `kba`, exactly as a
 username and password sign in does. A resource with the `two_factor` policy therefore asks the user for a second factor
 with Authelia, just as it does after a password sign in.
@@ -1256,12 +1169,12 @@ To let an `openid_connect` provider's assertion count towards `two_factor`, set
 [authentication_methods_reference.trust](#trust) for that provider. The provider's `amr` claim values are then merged
 into the session's Authentication Method References, and a claim asserting both a knowledge factor and a possession
 factor produces a session which satisfies the `two_factor` policy. This is opt-in per provider because it makes the
-external provider trusted to decide the authentication level of the session. None of Discord, GitHub, or Plex asserts
-anything about how the user authenticated, so a `discord`, `github`, or `plex` provider never counts towards
+external provider trusted to decide the authentication level of the session. Neither Discord nor GitHub asserts
+anything about how the user authenticated, so a `discord` or `github` provider never counts towards
 `two_factor` on its own assertion.
 
 The [authentication_methods_reference.default](#default) values count towards `two_factor` in the same way, for any
-type of `oauth2` provider, whenever they are adopted. This lets an administrator who knows how a provider authenticates its users
+type of provider, whenever they are adopted. This lets an administrator who knows how a provider authenticates its users
 decide the authentication level of the sessions it produces, including for providers which assert no `amr` claim.
 
 Users may still perform a second factor with Authelia itself after signing in with an external provider, which
@@ -1299,8 +1212,8 @@ provider to include the `auth_time` claim, and the sign in is rejected without i
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
 Authelia can't tell how old the authentication is when the external provider doesn't include the `auth_time` claim. If the
 provider lets the user through with a session it already has, the time Authelia reports is more recent than the
-authentication. This is always the case for the `discord`, `github`, and `plex` providers, which don't have the claim and may
-not ask the user to authenticate.
+authentication. This is always the case for the `discord` and `github` providers, which don't have the claim and may not ask
+the user to authenticate.
 
 An application which includes `max_age` or a `prompt` of `login` in its request is never satisfied by such a sign in. The user
 is asked for their Authelia password before they return to the application. An application which doesn't include either is

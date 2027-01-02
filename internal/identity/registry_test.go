@@ -89,7 +89,6 @@ func TestProvidersLogoURI(t *testing.T) {
 		{"ShouldCarryTheLogoURIOfAnOpenIDConnectProvider", ProviderTypeOpenIDConnect, "https://op.example.com", "https://cdn.example.com/op.png", "https://cdn.example.com/op.png"},
 		{"ShouldCarryTheLogoURIOfADiscordProvider", ProviderTypeDiscord, "", "https://cdn.example.com/discord.png", "https://cdn.example.com/discord.png"},
 		{"ShouldCarryTheLogoURIOfAGitHubProvider", ProviderTypeGitHub, "", "https://cdn.example.com/github.png", "https://cdn.example.com/github.png"},
-		{"ShouldCarryTheLogoURIOfAPlexProvider", ProviderTypePlex, "", "data:image/svg+xml;base64,PHN2Zy8+", "data:image/svg+xml;base64,PHN2Zy8+"},
 		{"ShouldBeEmptyWhenItIsNotConfigured", ProviderTypeGitHub, "", "", ""},
 	}
 
@@ -97,10 +96,6 @@ func TestProvidersLogoURI(t *testing.T) {
 		t.Run(tc.Name, func(t *testing.T) {
 			client := schema.AuthenticationBackendIdentityProvidersClient{
 				OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: tc.Type, Name: "Provider", Issuer: tc.Issuer, ClientID: "abc", ClientSecret: "secret", LogoURI: tc.LogoURI},
-			}
-
-			if tc.Type == ProviderTypePlex {
-				client = schema.AuthenticationBackendIdentityProvidersClient{Plex: &schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Provider", ClientID: "abc", LogoURI: tc.LogoURI}}
 			}
 
 			providers, err := NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"provider": client}}, nil, nil, nil)

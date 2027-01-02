@@ -335,18 +335,18 @@ func TestSQLProviderExternalIdentityLinks(t *testing.T) {
 	t.Run("ShouldAllowTheSameIssuerAndSubjectForADifferentType", func(t *testing.T) {
 		require.NoError(t, provider.SaveExternalIdentityLink(ctx, model.ExternalIdentityLink{
 			CreatedAt: time.Now().Truncate(time.Second),
-			Type:      "plex",
-			Provider:  "plex",
+			Type:      "github",
+			Provider:  "github",
 			Issuer:    "https://op.example.com",
 			Subject:   "abc123",
 			Username:  "jane",
 		}))
 
-		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "plex", "https://op.example.com", "abc123")
+		loaded, err := provider.LoadExternalIdentityLinkBySubject(ctx, "github", "https://op.example.com", "abc123")
 
 		require.NoError(t, err)
 		assert.Equal(t, "jane", loaded.Username)
-		assert.Equal(t, "plex", loaded.Type)
+		assert.Equal(t, "github", loaded.Type)
 	})
 
 	t.Run("ShouldReturnErrNoExternalIdentityLinkWhenIDAbsent", func(t *testing.T) {

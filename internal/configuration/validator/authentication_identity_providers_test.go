@@ -114,13 +114,12 @@ func TestValidateAuthenticationBackendIdentityProviders(t *testing.T) {
 			errors: []string{"authentication_backend: identity_providers: clients: client 'Google!': the key must match the pattern '^[a-z0-9][a-z0-9_-]{0,31}$'"},
 		},
 		{
-			name: "ShouldAllowOneDiscordAndPlexProviderAndOpenIDConnectProvidersWithDifferentIssuers",
+			name: "ShouldAllowOneDiscordProviderAndOpenIDConnectProvidersWithDifferentIssuers",
 			have: &schema.AuthenticationBackendIdentityProviders{
 				Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
 					"google":  {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Google", Issuer: "https://accounts.google.com", ClientID: "abc", ClientSecret: "secret"}},
 					"example": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Example", Issuer: "https://id.example.com", ClientID: "abc", ClientSecret: "secret"}},
 					"discord": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: "discord", Name: "Discord", ClientID: "123", ClientSecret: "secret"}},
-					"plex":    {Plex: &schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex", ClientID: "authelia-client"}},
 				},
 			},
 		},
@@ -133,17 +132,6 @@ func TestValidateAuthenticationBackendIdentityProviders(t *testing.T) {
 				},
 			},
 			errors: []string{"authentication_backend: identity_providers: clients: only one client may be for the provider 'discord' but it's configured for the clients 'discord' and 'discord2'"},
-		},
-		{
-			name: "ShouldRaiseErrorOnMultiplePlexProviders",
-			have: &schema.AuthenticationBackendIdentityProviders{
-				Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
-					"plex":  {Plex: &schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex", ClientID: "a"}},
-					"plex2": {Plex: &schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex 2", ClientID: "b"}},
-					"plex3": {Plex: &schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex 3", ClientID: "c"}},
-				},
-			},
-			errors: []string{"authentication_backend: identity_providers: clients: only one client may be for the provider 'plex' but it's configured for the clients 'plex', 'plex2', and 'plex3'"},
 		},
 		{
 			name: "ShouldRaiseErrorOnMultipleGitHubProviders",
@@ -968,7 +956,7 @@ func TestValidateAuthenticationBackendIdentityProvidersClaimsMapping(t *testing.
 		t.Run(tc.name, func(t *testing.T) {
 			validator := schema.NewStructValidator()
 
-			validateAuthenticationBackendIdentityProvidersClientClaimsMapping("example", "oauth2", tc.mapping, validator)
+			validateAuthenticationBackendIdentityProvidersClientClaimsMapping("example", tc.mapping, validator)
 
 			if tc.expected == "" {
 				assert.Empty(t, validator.Errors())
@@ -982,69 +970,10 @@ func TestValidateAuthenticationBackendIdentityProvidersClaimsMapping(t *testing.
 	}
 }
 
-func TestValidateAuthenticationBackendIdentityProvidersPlex(t *testing.T) {
-	testCases := []struct {
-		name     string
-		have     schema.AuthenticationBackendIdentityProvidersClientPlex
-		expected []string
-	}{
-		{
-			name: "ShouldValidate",
-			have: schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex", ClientID: "authelia-client"},
-		},
-		{
-			name: "ShouldAllowEveryOption",
-			have: schema.AuthenticationBackendIdentityProvidersClientPlex{
-				Name: "Plex", ClientID: "authelia-client", LogoURI: "https://cdn.example.com/plex.png",
-				ClaimsMapping: map[string]string{"name": "claims.plex.friendlyName"},
-			},
-		},
-		{
-			name: "ShouldRaiseErrorOnMissingRequiredOptions",
-			expected: []string{
-				"authentication_backend: identity_providers: clients: client 'plex': plex: option 'name' is required but it's not configured",
-				"authentication_backend: identity_providers: clients: client 'plex': plex: option 'client_id' is required but it's not configured",
-			},
-		},
-		{
-			name:     "ShouldRaiseErrorOnInvalidLogoURI",
-			have:     schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex", ClientID: "authelia-client", LogoURI: "http://cdn.example.com/plex.png"},
-			expected: []string{"authentication_backend: identity_providers: clients: client 'plex': plex: option 'logo_uri' must have the 'https' scheme or be a 'data' URI with an image media type but it's configured as 'http://cdn.example.com/plex.png'"},
-		},
-		{
-			name:     "ShouldRaiseErrorOnInvalidClaimsMappingExpression",
-			have:     schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex", ClientID: "authelia-client", ClaimsMapping: map[string]string{"name": "true"}},
-			expected: []string{"authentication_backend: identity_providers: clients: client 'plex': plex: claims_mapping: the claim 'name' has an invalid expression: the result type must be 'string' but it is 'bool'"},
-		},
-		{
-			name:     "ShouldRaiseErrorOnAuthenticationMethodsReferenceClaimsMapping",
-			have:     schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex", ClientID: "authelia-client", ClaimsMapping: map[string]string{"amr": `amr + ["otp"]`}},
-			expected: []string{"authentication_backend: identity_providers: clients: client 'plex': plex: claims_mapping: the claim 'amr' can't be mapped as a sign in with Plex is always a password sign in"},
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			have := tc.have
-			config := &schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"plex": {Plex: &have}}}
-			val := schema.NewStructValidator()
-
-			ValidateAuthenticationBackendIdentityProviders(config, val)
-
-			assertTestIdentityProvidersErrors(t, tc.expected, val)
-			assert.Equal(t, tc.have, *config.Clients["plex"].Plex)
-		})
-	}
-}
-
 func TestValidateAuthenticationBackendIdentityProvidersOptions(t *testing.T) {
 	config := &schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{
-		"none": {},
-		"both": {
-			OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Name: "Example", Issuer: "https://id.example.com", ClientID: "abc", ClientSecret: "secret"},
-			Plex:   &schema.AuthenticationBackendIdentityProvidersClientPlex{Name: "Plex", ClientID: "abc"},
-		},
-		"typed": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: "plex", Name: "Plex", ClientID: "abc"}},
+		"none":  {},
+		"typed": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Type: "example", Name: "Example", ClientID: "abc"}},
 	}}
 
 	val := schema.NewStructValidator()
@@ -1052,9 +981,8 @@ func TestValidateAuthenticationBackendIdentityProvidersOptions(t *testing.T) {
 	ValidateAuthenticationBackendIdentityProviders(config, val)
 
 	assertTestIdentityProvidersErrors(t, []string{
-		"authentication_backend: identity_providers: clients: client 'both': only one of the options 'oauth2' or 'plex' may be configured but both are configured",
-		"authentication_backend: identity_providers: clients: client 'none': one of the options 'oauth2' or 'plex' is required but neither is configured",
-		"authentication_backend: identity_providers: clients: client 'typed': oauth2: option 'type' must be one of 'openid_connect', 'discord', or 'github' but it's configured as 'plex'",
+		"authentication_backend: identity_providers: clients: client 'none': option 'oauth2' is required but it's not configured",
+		"authentication_backend: identity_providers: clients: client 'typed': oauth2: option 'type' must be one of 'openid_connect', 'discord', or 'github' but it's configured as 'example'",
 	}, val)
 }
 
