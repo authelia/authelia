@@ -139,9 +139,10 @@ the account:
 
 - A user without a second factor method is signed out of their other browsers and devices, and their applications lose
   offline access.
-- A user with a second factor method isn't signed out anywhere.
+- A user with a second factor method isn't signed out anywhere, and is offered to sign in and sign out everywhere. They're
+  asked for their second factor before it takes effect.
 - When Authelia can't determine if the user has a second factor method, the password is still changed but the user isn't
-  signed out anywhere.
+  signed out anywhere, and is warned about it.
 
 For the same reason a user with a second factor method must use it to change their password, to Sign Out Other Sessions,
 and to Sign Out Everywhere. A method the administrator has disabled doesn't count.

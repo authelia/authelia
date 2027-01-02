@@ -102,7 +102,7 @@ beforeEach(() => {
     queryParam.token = "test-token";
     completeProcessMock.mockResolvedValue(undefined);
     getPolicyMock.mockResolvedValue(standardPolicy);
-    resetPasswordMock.mockResolvedValue(undefined as any);
+    resetPasswordMock.mockResolvedValue({});
 });
 
 afterEach(() => {
@@ -328,6 +328,43 @@ describe("resetting", () => {
         });
 
         expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
+    });
+
+    it.each([["password_reset_logout_incomplete", /You may still be signed in on other devices/]] as [
+        ErrorCode,
+        RegExp,
+    ][])("offers to sign out everywhere rather than navigating home for %s", async (warning, text) => {
+        vi.useFakeTimers();
+
+        resetPasswordMock.mockResolvedValue({ warning });
+
+        renderStep();
+        await vi.waitFor(() => expect(getReset()).not.toBeDisabled());
+
+        fireEvent.change(getPassword1(), { target: { value: "password123" } });
+        fireEvent.change(getPassword2(), { target: { value: "password123" } });
+        fireEvent.click(getReset());
+
+        await vi.waitFor(() => expect(screen.getByText(text)).toBeInTheDocument());
+        expect(mocks.createSuccessNotification).toHaveBeenCalledWith("Password has been reset");
+        expect(screen.queryByLabelText("New password")).not.toBeInTheDocument();
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1500);
+        });
+
+        expect(mocks.navigate).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "Sign in and sign out everywhere" }));
+
+        expect(mocks.navigate).toHaveBeenCalledWith({
+            search: { rd: `${globalThis.location.origin}/settings/security?sign_out=true`, sign_out: "true" },
+            to: "/settings/security",
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+        expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/" });
     });
 
     it("resets when Enter is pressed on the repeat field", async () => {

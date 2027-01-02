@@ -75,7 +75,8 @@ which no longer exist or are disabled.
 
 A password reset signs a user who has no second factor method out of their other sessions, and revokes the refresh tokens
 granted offline access. A user who has one stays signed in to them, so that access to their mailbox isn't enough to sign
-them out. See [Resetting a Password](../../reference/guides/ending-sessions.md#resetting-a-password).
+them out, and is offered to sign in and sign out everywhere with their second factor instead. See
+[Resetting a Password](../../reference/guides/ending-sessions.md#resetting-a-password).
 
 #### disable
 
