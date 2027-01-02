@@ -7,6 +7,7 @@ package session
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -711,4 +712,235 @@ func TestDefaultStrategy_RegenerateShouldNotRecreateASessionDestroyedAfterItWasR
 	assert.ErrorIs(t, strategy.Regenerate(ctx), ErrSessionSuperseded)
 	assert.Empty(t, repository.data)
 	assert.Equal(t, previous.cookies[testNameSession], ctx.cookies[testNameSession])
+}
+
+// scriptedRepository delegates to the wrapped Repository, failing the operations which have a configured error. Gets
+// fail from the getFrom call onward, and SaveData fails only on the saveFrom call, when they are set.
+type scriptedRepository struct {
+	Repository
+
+	getErr   error
+	getFrom  int
+	gets     int
+	missing  string
+	corrupt  string
+	saveErr  error
+	saveFrom int
+	saves    int
+
+	touchErr error
+	touches  int
+
+	deleteErr    error
+	deleteIssuer string
+}
+
+func (r *scriptedRepository) Get(ctx context.Context, issuer, id string) (record Record, err error) {
+	r.gets++
+
+	if r.getErr != nil && (r.getFrom == 0 || r.gets >= r.getFrom) {
+		return nil, r.getErr
+	}
+
+	if id == r.missing {
+		return nil, nil
+	}
+
+	if id == r.corrupt {
+		return NewRecord(id, []byte("not-sealed")), nil
+	}
+
+	return r.Repository.Get(ctx, issuer, id)
+}
+
+func (r *scriptedRepository) SaveData(ctx context.Context, issuer, id, pid, username string, expiration time.Duration, previous, data []byte) (err error) {
+	r.saves++
+
+	if r.saveErr != nil && (r.saveFrom == 0 || r.saves == r.saveFrom) {
+		return r.saveErr
+	}
+
+	return r.Repository.SaveData(ctx, issuer, id, pid, username, expiration, previous, data)
+}
+
+func (r *scriptedRepository) Touch(ctx context.Context, issuer, id, pid, username string, expiration time.Duration) (err error) {
+	r.touches++
+
+	if r.touchErr != nil {
+		return r.touchErr
+	}
+
+	return r.Repository.Touch(ctx, issuer, id, pid, username, expiration)
+}
+
+func (r *scriptedRepository) Delete(ctx context.Context, issuer, id, pid, username string) (err error) {
+	if r.deleteErr != nil && issuer == r.deleteIssuer {
+		return r.deleteErr
+	}
+
+	return r.Repository.Delete(ctx, issuer, id, pid, username)
+}
+
+// csrfFailingCodec is a Codec which fails to generate a CSRF secret.
+type csrfFailingCodec struct {
+	Codec
+
+	err error
+}
+
+func (c *csrfFailingCodec) GenerateCSRFSecret() (secret []byte, err error) {
+	return nil, c.err
+}
+
+func TestDefaultStrategy_SaveShouldReturnSessionIDGenerationFailure(t *testing.T) {
+	strategy := newTestStrategyWithRepository(t, newTestRepository(), nil)
+	p := strategy.(*DefaultStrategy)
+	p.codec = &failingCodec{Codec: p.codec, errSessionID: errTestFailure}
+
+	userSession := strategy.New(testUsername)
+
+	err := strategy.Save(newTestContext(), &userSession)
+	assert.ErrorIs(t, err, errTestFailure)
+	assert.ErrorContains(t, err, "error occurred generating session ID")
+}
+
+func TestDefaultStrategy_RegenerateShouldReturnCSRFSecretFailure(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+	saved := newTestSavedContext(t, strategy, testUsername)
+
+	p := strategy.(*DefaultStrategy)
+	p.codec = &csrfFailingCodec{Codec: p.codec, err: errTestFailure}
+
+	ctx := newTestContext()
+	ctx.cookies[testNameSession] = saved.cookies[testNameSession]
+
+	assert.ErrorIs(t, strategy.Regenerate(ctx), errTestFailure)
+}
+
+func TestDefaultStrategy_DestroyByUsernameShouldReturnAuthzIndexDeleteFailure(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+	newTestSavedContext(t, strategy, testUsername)
+
+	p := strategy.(*DefaultStrategy)
+	p.repository = &scriptedRepository{Repository: repository, deleteIssuer: p.authzIssuer, deleteErr: errTestFailure}
+
+	err := strategy.DestroyByUsername(t.Context(), testUsername)
+	assert.ErrorIs(t, err, errTestFailure)
+	assert.ErrorContains(t, err, "error occurred deleting session authz index from backend")
+}
+
+func TestDefaultStrategy_DestroyByUsernameShouldDestroyWhenExcludedSessionCannotBeResolved(t *testing.T) {
+	testCases := []struct {
+		name    string
+		corrupt bool
+	}{
+		{"ShouldDestroyWhenSessionIsMissing", false},
+		{"ShouldDestroyWhenSessionCannotBeOpened", true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			repository := newTestRepository()
+			strategy := newTestStrategyWithRepository(t, repository, nil)
+			saved := newTestSavedContext(t, strategy, testUsername)
+			sid := getTestSessionSignature(t, strategy, saved)
+
+			p := strategy.(*DefaultStrategy)
+			scripted := &scriptedRepository{Repository: repository}
+
+			if tc.corrupt {
+				scripted.corrupt = sid
+			} else {
+				scripted.missing = sid
+			}
+
+			p.repository = scripted
+
+			require.NoError(t, strategy.DestroyByUsername(t.Context(), testUsername, "another-public-id"))
+
+			record, err := repository.Get(t.Context(), p.issuer, sid)
+			require.NoError(t, err)
+			assert.Nil(t, record)
+		})
+	}
+}
+
+func TestDefaultAuthzStrategy_SaveActivityShouldReturnFailures(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+	saved := newTestSavedContext(t, strategy, testUsername)
+	p := strategy.(*DefaultStrategy)
+
+	ctx := newTestAuthzContext(saved)
+
+	userSession, err := strategy.Authz().Get(ctx)
+	require.NoError(t, err)
+
+	t.Run("ShouldRejectNilSession", func(t *testing.T) {
+		assert.ErrorContains(t, strategy.Authz().SaveActivity(ctx, nil), "it is nil")
+	})
+
+	t.Run("ShouldReturnResolveFailure", func(t *testing.T) {
+		original := p.repository
+		p.repository = &scriptedRepository{Repository: repository, getErr: errTestFailure}
+
+		defer func() { p.repository = original }()
+
+		assert.Error(t, strategy.Authz().SaveActivity(ctx, userSession))
+	})
+
+	t.Run("ShouldReturnSealFailure", func(t *testing.T) {
+		original := p.codec
+		p.codec = &failingCodec{Codec: original, errSeal: errTestFailure}
+
+		defer func() { p.codec = original }()
+
+		assert.ErrorContains(t, strategy.Authz().SaveActivity(ctx, userSession), "error occurred encoding session")
+	})
+
+	t.Run("ShouldReturnAuthzIndexSaveFailure", func(t *testing.T) {
+		original := p.repository
+		p.repository = &scriptedRepository{Repository: repository, saveErr: errTestFailure, saveFrom: 2}
+
+		defer func() { p.repository = original }()
+
+		assert.ErrorIs(t, strategy.Authz().SaveActivity(ctx, userSession), errTestFailure)
+	})
+}
+
+func TestDefaultStrategy_ClearStaleAuthzCookieShouldIgnoreRepositoryFailure(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+	saved := newTestSavedContext(t, strategy, testUsername)
+
+	p := strategy.(*DefaultStrategy)
+	p.repository = &scriptedRepository{Repository: repository, getErr: errTestFailure}
+
+	ctx := newTestContext()
+	ctx.cookies[testNameAuthz] = saved.cookies[testNameAuthz]
+
+	p.clearStaleAuthzCookie(ctx, "another-session")
+
+	assert.Contains(t, ctx.cookies, testNameAuthz)
+	assert.Empty(t, ctx.cleared)
+}
+
+func TestDefaultStrategy_HealAuthzShouldNotIssueCookieForExpiredSession(t *testing.T) {
+	strategy := newTestStrategy(t, nil).(*DefaultStrategy)
+
+	ctx := newTestContext()
+	session := UserSession{Username: testUsername, Expires: strategy.clock.Now().Add(-time.Hour).Unix()}
+
+	strategy.healAuthz(ctx, "session-identifier", &session)
+
+	assert.Zero(t, ctx.set)
+}
+
+func TestGetAuthzIndexPublicIDShouldTruncateLongIndex(t *testing.T) {
+	long := strings.Repeat("a", authzIndexPublicIDLength+8)
+
+	assert.Equal(t, long[:authzIndexPublicIDLength], getAuthzIndexPublicID(long))
+	assert.Equal(t, "short", getAuthzIndexPublicID("short"))
 }

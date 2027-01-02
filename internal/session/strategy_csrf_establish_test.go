@@ -319,3 +319,99 @@ type erroringSaveDataRepository struct {
 func (r *erroringSaveDataRepository) SaveData(_ context.Context, _, _, _, _ string, _ time.Duration, _, _ []byte) (err error) {
 	return r.err
 }
+
+// storeRawSessionForCSRF stores the session as the repository holds it, sealed with the codec of the strategy.
+func storeRawSessionForCSRF(t *testing.T, p *DefaultStrategy, repository Repository, sid string, stored UserSession) {
+	t.Helper()
+
+	data, err := p.codec.Seal(p.config.Domain, sid, stored)
+	require.NoError(t, err)
+
+	require.NoError(t, repository.Save(t.Context(), p.issuer, sid, stored.PublicID, stored.Username, time.Hour, data))
+}
+
+func TestDefaultStrategy_EstablishCSRFSecretShouldHandleFailuresAndExpiredSessions(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+	p := strategy.(*DefaultStrategy)
+
+	const sid = "session-identifier"
+
+	t.Run("ShouldGenerateSecretForExpiredSession", func(t *testing.T) {
+		storeRawSessionForCSRF(t, p, repository, sid, UserSession{
+			PublicID: "expired-public-id", Username: testUsername, CookieDomain: testDomain,
+			Expires: p.clock.Now().Add(-time.Hour).Unix(),
+		})
+
+		session := &UserSession{PublicID: "expired-public-id"}
+
+		persisted, err := p.establishCSRFSecret(newTestContext(), sid, session)
+		require.NoError(t, err)
+		assert.False(t, persisted)
+		assert.NotEmpty(t, session.CSRF)
+	})
+
+	t.Run("ShouldReturnRepositoryFailure", func(t *testing.T) {
+		original := p.repository
+		p.repository = &scriptedRepository{Repository: repository, getErr: errTestFailure}
+
+		defer func() { p.repository = original }()
+
+		_, err := p.establishCSRFSecret(newTestContext(), sid, &UserSession{PublicID: "public-id"})
+		assert.ErrorIs(t, err, ErrRepositoryGet)
+	})
+
+	t.Run("ShouldReturnSecretGenerationFailure", func(t *testing.T) {
+		storeRawSessionForCSRF(t, p, repository, sid, UserSession{
+			PublicID: "valid-public-id", Username: testUsername, CookieDomain: testDomain,
+			Expires: p.clock.Now().Add(time.Hour).Unix(),
+		})
+
+		original := p.codec
+		p.codec = &csrfFailingCodec{Codec: original, err: errTestFailure}
+
+		defer func() { p.codec = original }()
+
+		_, err := p.establishCSRFSecret(newTestContext(), sid, &UserSession{PublicID: "valid-public-id"})
+		assert.ErrorIs(t, err, errTestFailure)
+	})
+
+	t.Run("ShouldReturnSealFailure", func(t *testing.T) {
+		storeRawSessionForCSRF(t, p, repository, sid, UserSession{
+			PublicID: "valid-public-id", Username: testUsername, CookieDomain: testDomain,
+			Expires: p.clock.Now().Add(time.Hour).Unix(),
+		})
+
+		original := p.codec
+		p.codec = &failingCodec{Codec: original, errSeal: errTestFailure}
+
+		defer func() { p.codec = original }()
+
+		_, err := p.establishCSRFSecret(newTestContext(), sid, &UserSession{PublicID: "valid-public-id"})
+		assert.ErrorContains(t, err, "error occurred encoding session")
+	})
+
+	t.Run("ShouldReturnGenerationFailureForNewSecret", func(t *testing.T) {
+		original := p.codec
+		p.codec = &csrfFailingCodec{Codec: original, err: errTestFailure}
+
+		defer func() { p.codec = original }()
+
+		err := p.generateCSRFSecret(&UserSession{})
+		assert.ErrorContains(t, err, "error occurred generating session CSRF secret")
+	})
+}
+
+func TestDefaultStrategy_SetCSRFCookieShouldReturnEstablishFailure(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+	saved := newTestLegacySessionContext(t, strategy, repository)
+
+	p := strategy.(*DefaultStrategy)
+	p.repository = &scriptedRepository{Repository: repository, getErr: errTestFailure, getFrom: 2}
+
+	ctx := newTestContext()
+	ctx.cookies[testNameSession] = saved.cookies[testNameSession]
+
+	assert.ErrorIs(t, strategy.SetCSRFCookie(ctx), ErrRepositoryGet)
+}

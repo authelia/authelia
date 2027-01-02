@@ -231,3 +231,15 @@ func assertNoSharedSlice(t *testing.T, path string, original, copied reflect.Val
 		assertNoSharedReferences(t, fmt.Sprintf("%s[%d]", path, i), original.Index(i), copied.Index(i))
 	}
 }
+
+func TestUserSessionDeepCopyShouldCopyPointerFields(t *testing.T) {
+	session := newMsgpPopulatedUserSession()
+
+	copied := session.deepCopy()
+
+	assert.Equal(t, session, copied)
+	assert.NotSame(t, session.PasswordChangeRequiredUsername, copied.PasswordChangeRequiredUsername)
+	assert.NotSame(t, session.TOTP, copied.TOTP)
+	assert.NotSame(t, session.ExternalIdentity, copied.ExternalIdentity)
+	assert.NotSame(t, session.ExternalIdentityPending, copied.ExternalIdentityPending)
+}

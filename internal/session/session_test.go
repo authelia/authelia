@@ -70,3 +70,20 @@ func TestEncapsulatedSession_GetSessionShouldReturnDefaultSessionAndErrorWhenThe
 	assert.True(t, userSession.IsAnonymous())
 	assert.Equal(t, testDomain, userSession.CookieDomain)
 }
+
+func TestEncapsulatedAuthzSessionGetSessionShouldReturnRepositoryFailure(t *testing.T) {
+	repository := newTestRepository()
+	strategy := newTestStrategyWithRepository(t, repository, nil)
+	saved := newTestSavedContext(t, strategy, testUsername)
+
+	p := strategy.(*DefaultStrategy)
+	p.repository = &scriptedRepository{Repository: repository, getErr: errTestFailure}
+
+	ctx := newTestAuthzContext(saved)
+
+	session := NewEncapsulatedAuthzSession(strategy.Authz(), ctx)
+
+	userSession, err := session.GetSession()
+	assert.ErrorIs(t, err, errTestFailure)
+	assert.Equal(t, strategy.Authz().NewDefault(), userSession)
+}
