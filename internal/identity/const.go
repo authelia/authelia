@@ -36,6 +36,8 @@ var cipherSuitesFAPI = []uint16{
 
 const timeoutPreloadKeys = time.Second * 30
 
+const timeoutEndSession = time.Second * 3
+
 const (
 	headerAccept      = "Accept"
 	headerContentType = "Content-Type"
@@ -156,6 +158,7 @@ const (
 )
 
 var (
+
 	// ErrIdentityDisabled is returned when the claims mapping of a provider refused the sign in.
 	ErrIdentityDisabled = errors.New("the claims mapping disabled the sign in")
 
@@ -168,6 +171,10 @@ var (
 
 	// ErrGitHubResponseInvalid is returned when a GitHub response could not be used.
 	ErrGitHubResponseInvalid = errors.New("the github response is invalid")
+)
+
+const (
+	logoutReplayIssuer = "external_identity_logout"
 )
 
 const (

@@ -210,6 +210,26 @@ server:
             requests: 50
           - period: '1 hour'
             requests: 100
+      openid_connect_backchannel_logout:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 300
+          - period: '10 minutes'
+            requests: 1500
+          - period: '1 hour'
+            requests: 5000
+      openid_connect_frontchannel_logout:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 300
+          - period: '10 minutes'
+            requests: 1500
+          - period: '1 hour'
+            requests: 5000
       openid_connect_user_code:
         enable: true
         ipv6_mask: 64
@@ -343,6 +363,8 @@ See [Common Options](#common-options) for the individual options for this sectio
 
 Configures the rate limiter which applies to the [Redirect URI](../first-factor/external-identity.md#redirect-uri) an
 external provider returns the user to. Each sign in uses two of the permitted requests, as Authelia relays the first.
+It also applies, separately, to the
+[Post Logout Redirect URI](../first-factor/external-identity.md#post-logout-redirect-uri).
 
 See [Common Options](#common-options) for the individual options for this section.
 
@@ -396,6 +418,23 @@ Configures the rate limiter which applies to the endpoint the
 iframe uses to determine if the origin of a message is an origin of the client. Only requests where the origin is not
 validated count towards the limit, so it limits attempts to guess the origins of a client without affecting the clients
 which use the iframe.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_backchannel_logout
+
+Configures the rate limiter which applies to the
+[Back-Channel Logout URI](../first-factor/external-identity.md#back-channel-logout-uri). An external provider sends the
+requests for all of its users from its own address, so the limits are higher than those of the other endpoints. If an external
+provider has thousands of users it may exceed them, for example when it ends many sessions at once. Requests above the limit
+are refused, and those users are only signed out if the provider tries again.
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_frontchannel_logout
+
+Configures the rate limiter which applies to the
+[Front-Channel Logout URI](../first-factor/external-identity.md#front-channel-logout-uri).
 
 See [Common Options](#common-options) for the individual options for this section.
 

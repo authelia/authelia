@@ -40,7 +40,8 @@ type ExternalIdentitySession struct {
 	// SessionState is the 'session_state' of the authorization response, which is empty when it has none.
 	SessionState string `db:"session_state"`
 
-	// IDToken is the ID Token as it was issued, which is empty when the provider doesn't issue one. It's encrypted in the storage, and is only loaded with a single session.
+	// IDToken is the ID Token as it was issued, which is empty when the provider doesn't issue one or doesn't sign the
+	// user out when they sign out of Authelia. It's encrypted in the storage, and is only loaded with a single session.
 	IDToken []byte `db:"id_token"`
 
 	// SubjectSignature and SessionIDSignature are what a session is found by. The values they're for are only unique within

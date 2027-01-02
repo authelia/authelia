@@ -159,7 +159,7 @@ func newTestExternalIdentityPreloader(t *testing.T, server *httptest.Server) (se
 func newTestExternalIdentityProviders(t *testing.T, config *schema.AuthenticationBackendIdentityProvidersClientOAuth2, pool *x509.CertPool) (providers *identity.Providers) {
 	t.Helper()
 
-	providers, err := identity.NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"example": {OAuth2: config}}}, pool, nil, nil)
+	providers, err := identity.NewProviders(&schema.AuthenticationBackendIdentityProviders{Clients: map[string]schema.AuthenticationBackendIdentityProvidersClient{"example": {OAuth2: config}}}, pool, nil, nil, nil)
 	require.NoError(t, err)
 
 	return providers

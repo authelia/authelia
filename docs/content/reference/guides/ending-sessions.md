@@ -92,6 +92,7 @@ way as a [disabled user](#disabled-and-removed-users).
 |          The session reaches its [inactivity] or [expiration] limit           |      That browser       |            Keep access            |
 |          The remote IP changes when [anchor_remote_ip] is configured          |      That browser       |            Keep access            |
 |                  The user signs in again in the same browser                  | The session it replaces |            Keep access            |
+|       The user signs out of the [external provider] they signed in with       | The sessions it reports |            Keep access            |
 |              An application reaches its [refresh_token_maximum]               |         Nothing         | **That application loses access** |
 | An application doesn't refresh its access within the [refresh_token] lifespan |         Nothing         | **That application loses access** |
 |             A refresh token which was already used is used again              |         Nothing         | **That application loses access** |
@@ -131,7 +132,8 @@ issued by [default](../../configuration/identity-providers/openid-connect/provid
 everywhere revokes these as well, though an application which checks the token itself rather than asking Authelia may not
 notice.
 
-If you signed in using an external provider, signing out of Authelia doesn't sign you out of that provider. See
+If you signed in using an external provider, signing out of Authelia only signs you out of that provider when the
+administrator has configured it to. Signing out of the provider signs you out of Authelia and its applications only if the provider notifies Authelia. See
 [Signing Out](../../configuration/first-factor/external-identity.md#signing-out).
 
 ## Specific Behavior
@@ -185,6 +187,7 @@ notified within about 5 minutes rather than straight away.
 - [backchannel_logout_uri](../../configuration/identity-providers/openid-connect/clients.md#backchannel_logout_uri)
   allows an application to be notified when a session ends.
 
+[external provider]: ../../configuration/first-factor/external-identity.md#signing-out
 [inactivity]: ../../configuration/session/introduction.md#inactivity
 [expiration]: ../../configuration/session/introduction.md#expiration
 [anchor_remote_ip]: ../../configuration/session/introduction.md#anchor_remote_ip

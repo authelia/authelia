@@ -703,6 +703,19 @@ func TestHandlerMainExternalIdentityLinkRoutes(t *testing.T) {
 			assert.Contains(t, string(ctx.Response.Body()), tc.ExpectedBodyContains)
 		})
 	}
+
+	t.Run("ShouldRouteBackChannelLogoutWithoutASessionOrCSRFToken", func(t *testing.T) {
+		ctx := newAssetRequestCtx(fasthttp.MethodPost, "/api/oidc/backchannel-logout", "")
+		ctx.Request.Header.SetHost("login.example.com")
+		ctx.Request.Header.SetContentType("application/x-www-form-urlencoded")
+		ctx.Request.SetBodyString("logout_token=invalid")
+
+		handler(ctx)
+
+		assert.Equal(t, fasthttp.StatusBadRequest, ctx.Response.StatusCode())
+		assert.Equal(t, "no-store", string(ctx.Response.Header.Peek(fasthttp.HeaderCacheControl)))
+		assert.Empty(t, ctx.Response.Header.PeekCookie("authelia_session"))
+	})
 }
 
 func TestHandlerMainShouldOnlyKeepClientCertificateHeadersFromTrustedProxies(t *testing.T) {

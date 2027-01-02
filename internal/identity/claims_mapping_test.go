@@ -145,7 +145,7 @@ func TestNewProvidersShouldApplyClaimsMapping(t *testing.T) {
 			"mapped":   {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Issuer: "https://mapped.example.com", ClientID: "client", ClaimsMapping: map[string]string{"email": "claims.alt"}}},
 			"unmapped": {OAuth2: &schema.AuthenticationBackendIdentityProvidersClientOAuth2{Issuer: "https://unmapped.example.com", ClientID: "client"}},
 		},
-	}, nil, nil, nil)
+	}, nil, nil, nil, nil)
 	require.NoError(t, err)
 
 	mapped, ok := providers.Get("mapped")

@@ -51,6 +51,35 @@ https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="
 See the [Redirect URI](../../configuration/first-factor/external-identity.md#redirect-uri) reference for how it is
 derived when the portal is served under a path or reached over more than one name.
 
+### Back-Channel Logout URI
+
+An OpenID Connect 1.0 provider which supports Back-Channel Logout can sign users out of Authelia when they sign out of
+the provider. This is optional, and only requires registering the following URI with the provider:
+
+```text
+https://{{< sitevar name="subdomain-authelia" nojs="auth" >}}.{{< sitevar name="domain" nojs="example.com" >}}/api/oidc/backchannel-logout
+```
+
+Some providers don't mark the token they send as a Logout Token, in which case the request is refused unless the
+[allow_untyped_logout_tokens](../../configuration/first-factor/external-identity.md#allow_untyped_logout_tokens) option is
+enabled. See the [Back-Channel Logout URI](../../configuration/first-factor/external-identity.md#back-channel-logout-uri)
+reference for details.
+
+### Front-Channel Logout URI
+
+An OpenID Connect 1.0 provider which supports Front-Channel Logout but not Back-Channel Logout can also sign users out of
+Authelia. This is optional and disabled by default. See the
+[Front-Channel Logout URI](../../configuration/first-factor/external-identity.md#front-channel-logout-uri) reference for
+details.
+
+### Post Logout Redirect URI
+
+An OpenID Connect 1.0 provider which supports RP-Initiated Logout can sign users out when they sign out of Authelia. This is
+optional, and is enabled by configuring the
+[end_session](../../configuration/first-factor/external-identity.md#end_session) endpoint of the provider. See the
+[Post Logout Redirect URI](../../configuration/first-factor/external-identity.md#post-logout-redirect-uri) reference for the
+URI to register.
+
 ### Linking Accounts
 
 Once the provider is configured, each user links their external account to their Authelia account:

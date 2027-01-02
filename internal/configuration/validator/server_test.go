@@ -212,6 +212,22 @@ func TestShouldSetDefaultConfigRateLimits(t *testing.T) {
 						{Period: time.Hour, Requests: 120},
 					},
 				},
+				OpenIDConnectFrontChannelLogout: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 1 * time.Minute, Requests: 300},
+						{Period: 10 * time.Minute, Requests: 1500},
+						{Period: time.Hour, Requests: 5000},
+					},
+				},
+				OpenIDConnectBackChannelLogout: schema.ServerEndpointRateLimit{
+					IPv6Mask: 64,
+					Buckets: []schema.ServerEndpointRateLimitBucket{
+						{Period: 1 * time.Minute, Requests: 300},
+						{Period: 10 * time.Minute, Requests: 1500},
+						{Period: time.Hour, Requests: 5000},
+					},
+				},
 				OpenIDConnectUserCode: schema.ServerEndpointRateLimit{
 					IPv6Mask: 64,
 					Buckets: []schema.ServerEndpointRateLimitBucket{

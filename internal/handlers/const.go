@@ -198,6 +198,9 @@ const (
 	logFmtTraceProfileDetails     = "Profile details for user '%s' => groups: %s, emails %s"
 
 	logFmtErrExternalIdentityCallback = "Error occurred handling an external identity callback"
+
+	logFmtErrExternalIdentityFrontChannelLogout = "Error occurred handling an external identity front-channel logout"
+	logFmtErrExternalIdentityBackChannelLogout  = "Error occurred handling a Back-Channel Logout request of an external identity provider"
 )
 
 const (
@@ -309,6 +312,7 @@ const (
 	pathExternalIdentityError          = pathRoot + "?" + queryArgExternalIdentityError + "=true"
 	pathExternalIdentitySharedCallback = "/api/identity/callback"
 	pathFmtExternalIdentityCallback    = "/api/identity/%s/callback"
+	pathExternalIdentityPostLogout     = "/api/oidc/post-logout"
 )
 
 var (
@@ -376,6 +380,7 @@ const (
 	logoutTriggerClient                   = "client"
 	logoutTriggerPasswordChange           = "password_change"
 	logoutTriggerPasswordReset            = "password_reset"
+	logoutTriggerExternalIdentity         = "external_identity"
 	logoutTriggerExternalIdentityUnlinked = "external_identity_unlinked"
 )
 

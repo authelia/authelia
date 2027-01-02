@@ -904,6 +904,11 @@
     },
     "AuthenticationBackendIdentityProviders": {
       "properties": {
+        "openid_connect": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersOpenIDConnect",
+          "title": "OpenID Connect",
+          "description": "Configures the options which apply to every OpenID Connect 1.0 provider."
+        },
         "clients": {
           "patternProperties": {
             ".*": {
@@ -1025,6 +1030,12 @@
           "type": "boolean",
           "title": "Allow Undeclared PKCE",
           "description": "Permits an external provider which does not declare the Proof Key for Code Exchange code challenge methods it supports.",
+          "default": false
+        },
+        "allow_untyped_logout_tokens": {
+          "type": "boolean",
+          "title": "Allow Untyped Logout Tokens",
+          "description": "Accepts a Back-Channel Logout Token which does not have the explicit type 'logout+jwt'.",
           "default": false
         },
         "allow_incomplete_userinfo": {
@@ -1330,6 +1341,12 @@
           "format": "uri",
           "title": "Pushed Authorization Request Endpoint",
           "description": "The Pushed Authorization Request endpoint of the external provider."
+        },
+        "end_session": {
+          "type": "string",
+          "format": "uri",
+          "title": "End Session Endpoint",
+          "description": "The end session endpoint of the external provider. Users are only signed out of the external provider when they sign out of Authelia if this is configured, even if the discovery document has it."
         }
       },
       "additionalProperties": false,
@@ -1404,6 +1421,31 @@
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackendIdentityProvidersClientOAuth2TLS represents the certificate Authelia presents to an OpenID Connect 1.0 provider."
+    },
+    "AuthenticationBackendIdentityProvidersOpenIDConnect": {
+      "properties": {
+        "frontchannel_logout": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout",
+          "title": "Front-Channel Logout",
+          "description": "Configures if an external provider can sign users out of Authelia with OpenID Connect Front-Channel Logout 1.0."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersOpenIDConnect represents the options which apply to every OpenID Connect 1.0 provider."
+    },
+    "AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout": {
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "title": "Enable",
+          "description": "Enables the Front-Channel Logout endpoint for every OpenID Connect 1.0 provider.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout represents if the providers can sign users out with a Front-Channel Logout."
     },
     "AuthenticationBackendLDAP": {
       "properties": {
@@ -6468,6 +6510,16 @@
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "OpenID Connect Check Session",
           "description": "Configures the rate limiter which applies to the endpoint the OpenID Connect Session Management 1.0 OP iframe uses to validate the origin of a client. Only requests where the origin is not validated count towards the limit."
+        },
+        "openid_connect_backchannel_logout": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "OpenID Connect Back-Channel Logout",
+          "description": "Configures the rate limiter which applies to the endpoint external identity providers report a logout to with OpenID Connect Back-Channel Logout 1.0."
+        },
+        "openid_connect_frontchannel_logout": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "OpenID Connect Front-Channel Logout",
+          "description": "Configures the rate limiter which applies to the endpoint an external identity provider uses to sign users out with a Front-Channel Logout."
         },
         "external_identity_start": {
           "$ref": "#/$defs/ServerEndpointRateLimit",

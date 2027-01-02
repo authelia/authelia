@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     redirectionURL: undefined as string | undefined,
     redirector: vi.fn(),
+    restoreURL: undefined as string | undefined,
     search: {} as Record<string, string>,
 }));
 
@@ -54,6 +55,8 @@ vi.mock("@hooks/QueryParam", () => ({
                 return mocks.flowID;
             case "logout":
                 return mocks.logout;
+            case "rd_restore":
+                return mocks.restoreURL;
             default:
                 return mocks.redirectionURL;
         }
@@ -109,6 +112,7 @@ beforeEach(() => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.redirectionURL = undefined;
+    mocks.restoreURL = undefined;
     mocks.logoutConfirm = false;
     mocks.flowID = undefined;
     mocks.logout = undefined;
@@ -129,6 +133,22 @@ describe("rendering", () => {
 
         await waitFor(() => expect(signOutMock).toHaveBeenCalled());
         expect(screen.getByText(/You're being signed out and redirected/)).toBeInTheDocument();
+    });
+
+    it("signs out with the URL the user was signing in for", async () => {
+        mocks.restoreURL = "https://app.example.com";
+
+        render(<SignOut />);
+
+        await waitFor(() =>
+            expect(signOutMock).toHaveBeenCalledWith(
+                undefined,
+                expect.anything(),
+                undefined,
+                undefined,
+                "https://app.example.com",
+            ),
+        );
     });
 
     it("signs out with the redirection URL", async () => {
@@ -353,15 +373,33 @@ describe("confirmation when another site opened the page", () => {
     it("asks for confirmation before signing out", async () => {
         render(<SignOut />);
 
-        expect(screen.getByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(await screen.findByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
+        expect(screen.queryByText(/This request has expired/)).not.toBeInTheDocument();
         expect(signOutMock).not.toHaveBeenCalled();
+        expect(getSignOutPendingMock).toHaveBeenCalledWith(undefined, expect.anything());
+    });
+
+    it("names the provider the user is also signed out of", async () => {
+        getSignOutPendingMock.mockResolvedValue({ pending: false, providerName: "Example" });
+
+        render(<SignOut />);
+
+        expect(await screen.findByText("You'll also be signed out of Example")).toBeInTheDocument();
+    });
+
+    it("doesn't look up a provider when switching user, which doesn't sign the user out of it", async () => {
+        mocks.flowID = "consent-1";
+
+        render(<SignOut />);
+
+        expect(screen.getByText(/Are you sure you want to sign out\?/)).toBeInTheDocument();
         expect(getSignOutPendingMock).not.toHaveBeenCalled();
     });
 
     it("signs out with the redirection URL once it's confirmed", async () => {
         render(<SignOut />);
 
-        fireEvent.click(screen.getByText("Sign out"));
+        fireEvent.click(await screen.findByText("Sign out"));
 
         await waitFor(() => expect(signOutMock).toHaveBeenCalledWith("https://app.example.com", expect.anything()));
     });
@@ -999,7 +1037,7 @@ describe("signed out notice", () => {
 
         render(<SignOut />);
 
-        fireEvent.click(screen.getByText("Cancel"));
+        fireEvent.click(await screen.findByText("Cancel"));
 
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
         expect(hasSignedOutNotice()).toBe(false);
@@ -1021,5 +1059,67 @@ describe("signed out notice", () => {
 
         expect(mocks.navigate).toHaveBeenCalled();
         expect(hasSignedOutNotice()).toBe(false);
+    });
+});
+
+describe("external provider", () => {
+    const text = "You'll also be signed out of Example";
+    const url = "https://op.example.com/logout?id_token_hint=a";
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("is named while signing out and leaves time to read it", async () => {
+        signOutMock.mockResolvedValue({ providerName: "Example", redirectURL: url, safeTargetURL: false });
+
+        render(<SignOut />);
+        await advance(2000);
+
+        expect(screen.getByText(text)).toBeInTheDocument();
+        expect(mocks.redirector).not.toHaveBeenCalled();
+
+        await advance(2000);
+
+        expect(mocks.redirector).toHaveBeenCalledWith(url);
+    });
+
+    it("is named before a relying party logout is confirmed, and doesn't delay the redirect after it", async () => {
+        mocks.flowID = "flow-1";
+        mocks.logout = "rp_initiated";
+        getSignOutPendingMock.mockResolvedValue({
+            pending: true,
+            providerName: "Example",
+            redirectHost: "app.example.com",
+        });
+        signOutMock.mockResolvedValue({ providerName: "Example", redirectURL: url, safeTargetURL: false });
+
+        render(<SignOut />);
+        await advance(0);
+
+        const named = screen.getByText(text);
+        const redirected = screen.getByText("You'll be redirected to app.example.com afterwards");
+
+        expect(named.compareDocumentPosition(redirected)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+        fireEvent.click(screen.getByText("Sign out"));
+        await advance(0);
+
+        expect(screen.getByText(text)).toBeInTheDocument();
+
+        await advance(2000);
+
+        expect(mocks.redirector).toHaveBeenCalledWith(url);
+    });
+
+    it("isn't mentioned when the user isn't signed out of one", async () => {
+        render(<SignOut />);
+        await advance(0);
+
+        expect(screen.queryByText(/also be signed out of/)).not.toBeInTheDocument();
     });
 });

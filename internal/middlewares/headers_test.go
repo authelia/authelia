@@ -76,6 +76,17 @@ func TestHeaders(t *testing.T) {
 			},
 		},
 		{
+			"ShouldHandleSecurityHeadersCSPNoneFramed",
+			func(next fasthttp.RequestHandler) fasthttp.RequestHandler {
+				return SecurityHeadersBase(SecurityHeadersCSPNoneFramed(next))
+			},
+			nil,
+			func(t *testing.T, ctx *fasthttp.RequestCtx) {
+				assert.Equal(t, CSPNoneFramed, string(ctx.Response.Header.Peek(fasthttp.HeaderContentSecurityPolicy)))
+				assert.Empty(t, ctx.Response.Header.Peek(fasthttp.HeaderXFrameOptions))
+			},
+		},
+		{
 			"ShouldHandleSecurityHeadersCSPNoneOpenIDConnect",
 			SecurityHeadersCSPNoneOpenIDConnect,
 			nil,

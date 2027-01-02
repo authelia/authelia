@@ -7,12 +7,19 @@ import { LogoutPath } from "@services/Api";
 import { DeleteWithOptionalResponse, Get, PostWithOptionalResponse } from "@services/Client";
 
 export type SignOutResponse =
-    | { frontChannelLogoutURIs?: string[]; otherDomains?: boolean; redirectURL?: string; safeTargetURL: boolean }
+    | {
+          frontChannelLogoutURIs?: string[];
+          otherDomains?: boolean;
+          providerName?: string;
+          redirectURL?: string;
+          safeTargetURL: boolean;
+      }
     | undefined;
 
 export type SignOutBody = {
     confirmed?: boolean;
     flowID?: string;
+    restoreURL?: string;
     targetURL?: string;
 };
 
@@ -21,6 +28,7 @@ export type SignOutPending = {
     clientName?: string;
     mismatch?: boolean;
     pending: boolean;
+    providerName?: string;
     redirectHost?: string;
     returnURL?: string;
 };
@@ -30,6 +38,7 @@ export async function signOut(
     signal?: AbortSignal,
     flowID?: string,
     confirmed?: boolean,
+    restoreURL?: string,
 ): Promise<SignOutResponse> {
     const body: SignOutBody = {};
     if (targetURL) {
@@ -44,11 +53,15 @@ export async function signOut(
         body.confirmed = true;
     }
 
+    if (restoreURL) {
+        body.restoreURL = restoreURL;
+    }
+
     return PostWithOptionalResponse<SignOutResponse>(LogoutPath, body, signal);
 }
 
-export async function getSignOutPending(flowID: string, signal?: AbortSignal): Promise<SignOutPending> {
-    return Get<SignOutPending>(flowPath(flowID), signal);
+export async function getSignOutPending(flowID?: string, signal?: AbortSignal): Promise<SignOutPending> {
+    return Get<SignOutPending>(flowID ? flowPath(flowID) : LogoutPath, signal);
 }
 
 export async function cancelSignOut(flowID: string, signal?: AbortSignal) {

@@ -114,3 +114,11 @@ var (
 const (
 	testExternalIdentityIssuer = "https://op.example.com"
 )
+
+const (
+	testLogExternalIdentitySent            = "User is being sent to the external provider to be signed out of it"
+	testLogExternalIdentityReturned        = "The external provider returned the user from a logout"
+	testLogExternalIdentityReturnedExpired = "The external provider returned the user from a logout which has expired: the user goes to the portal"
+	testLogExternalIdentityReturnedUnknown = "The external provider returned the user from a logout with a state which is not known"
+	testLogExternalIdentityReturnedNoState = "The external provider returned the user from a logout without exactly one state"
+)

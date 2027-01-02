@@ -34,12 +34,13 @@ func NewProvider(config *schema.Configuration, keys HMACKeys, clock clock.Provid
 		strategies[cookie.Domain] = NewStrategy(cookie, clock, codec, repository, WithUserAgentState(userAgentState))
 	}
 
-	return &DefaultProvider{strategies: strategies}, nil
+	return &DefaultProvider{strategies: strategies, repository: repository}, nil
 }
 
 // DefaultProvider is the default Provider which resolves a Strategy from the cookie domain of a request.
 type DefaultProvider struct {
 	strategies map[string]Strategy
+	repository Repository
 }
 
 // StartupCheck implements the Provider interface.
@@ -89,7 +90,31 @@ func (d DefaultProvider) DestroyByPublicID(ctx context.Context, issuer, pid stri
 		}
 	}
 
-	return "", errors.New("error destroying the session: no session cookie domain has the issuer of the session")
+	return "", d.destroyRemovedByPublicID(ctx, issuer, pid)
+}
+
+// destroyRemovedByPublicID removes the persisted session of an issuer which no session cookie domain has, which is the
+// case when the domain was removed from the configuration. Nothing can use or move the session, but it would be usable
+// again if the domain was added back before it expires. It can't be opened, so the username isn't known.
+func (d DefaultProvider) destroyRemovedByPublicID(ctx context.Context, issuer, pid string) (err error) {
+	if pid == "" {
+		return errors.New("error occurred deleting session from backend: the public identifier is empty")
+	}
+
+	record, err := d.repository.GetByPublicID(ctx, issuer, pid)
+	if err != nil {
+		return fmt.Errorf("error occurred retrieving the session from backend: %w", err)
+	}
+
+	if record == nil {
+		return nil
+	}
+
+	if err = d.repository.Delete(ctx, issuer, record.GetSessionSignature(), pid, ""); err != nil {
+		return fmt.Errorf("error occurred deleting session from backend: %w", err)
+	}
+
+	return nil
 }
 
 var (

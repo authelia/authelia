@@ -207,6 +207,7 @@
 	"You may still be signed in to {{hosts}}, which didn't respond when asked to sign you out.": "You may still be signed in to {{hosts}}, which didn't respond when asked to sign you out.",
 	"You may still be signed in to applications on other domains, where you have to sign out separately.": "You may still be signed in to applications on other domains, where you have to sign out separately.",
 	"You must view and accept the Privacy Policy before using {{authelia}}.": "You must view and accept the \u003cpolicy\u003ePrivacy Policy\u003c/policy\u003e before using {{authelia}}",
+	"You'll also be signed out of {{provider}}": "You'll also be signed out of {{provider}}",
 	"You'll be redirected to {{host}} afterwards": "You'll be redirected to {{host}} afterwards",
 	"You're being signed out and redirected": "You're being signed out and redirected",
 	"You're still signed in": "You're still signed in",

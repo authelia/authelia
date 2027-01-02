@@ -7,7 +7,20 @@ package schema
 // AuthenticationBackendIdentityProviders represents the configuration of the external identity providers users may
 // authenticate with.
 type AuthenticationBackendIdentityProviders struct {
+	OpenIDConnect AuthenticationBackendIdentityProvidersOpenIDConnect `koanf:"openid_connect" yaml:"openid_connect,omitempty" toml:"openid_connect,omitempty" json:"openid_connect,omitempty" jsonschema:"title=OpenID Connect" jsonschema_description:"Configures the options which apply to every OpenID Connect 1.0 provider."`
+
 	Clients map[string]AuthenticationBackendIdentityProvidersClient `koanf:"clients" yaml:"clients,omitempty" toml:"clients,omitempty" json:"clients,omitempty" jsonschema:"title=Clients" jsonschema_description:"The external identity providers users may authenticate with. The key is the identifier Authelia uses for the provider, which appears in URLs and stored links."`
+}
+
+// AuthenticationBackendIdentityProvidersOpenIDConnect represents the options which apply to every OpenID Connect 1.0 provider.
+type AuthenticationBackendIdentityProvidersOpenIDConnect struct {
+	FrontChannelLogout AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout `koanf:"frontchannel_logout" yaml:"frontchannel_logout,omitempty" toml:"frontchannel_logout,omitempty" json:"frontchannel_logout,omitempty" jsonschema:"title=Front-Channel Logout" jsonschema_description:"Configures if an external provider can sign users out of Authelia with OpenID Connect Front-Channel Logout 1.0."`
+}
+
+// AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout represents if the providers can sign users out with a
+// Front-Channel Logout.
+type AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout struct {
+	Enable bool `koanf:"enable" yaml:"enable" toml:"enable" json:"enable" jsonschema:"default=false,title=Enable" jsonschema_description:"Enables the Front-Channel Logout endpoint for every OpenID Connect 1.0 provider."`
 }
 
 // AuthenticationBackendIdentityProvidersClient represents a single external identity provider.
@@ -37,6 +50,7 @@ type AuthenticationBackendIdentityProvidersClientOAuth2 struct {
 
 	AllowMissingIssuerParameter bool `koanf:"allow_missing_issuer_parameter" yaml:"allow_missing_issuer_parameter" toml:"allow_missing_issuer_parameter" json:"allow_missing_issuer_parameter" jsonschema:"default=false,title=Allow Missing Issuer Parameter" jsonschema_description:"Accepts an authorization response without the iss parameter described by RFC9207 from an external provider which does not support it."`
 	AllowUndeclaredPKCE         bool `koanf:"allow_undeclared_pkce" yaml:"allow_undeclared_pkce" toml:"allow_undeclared_pkce" json:"allow_undeclared_pkce" jsonschema:"default=false,title=Allow Undeclared PKCE" jsonschema_description:"Permits an external provider which does not declare the Proof Key for Code Exchange code challenge methods it supports."`
+	AllowUntypedLogoutTokens    bool `koanf:"allow_untyped_logout_tokens" yaml:"allow_untyped_logout_tokens" toml:"allow_untyped_logout_tokens" json:"allow_untyped_logout_tokens" jsonschema:"default=false,title=Allow Untyped Logout Tokens" jsonschema_description:"Accepts a Back-Channel Logout Token which does not have the explicit type 'logout+jwt'."`
 	AllowIncompleteUserInfo     bool `koanf:"allow_incomplete_userinfo" yaml:"allow_incomplete_userinfo" toml:"allow_incomplete_userinfo" json:"allow_incomplete_userinfo" jsonschema:"default=false,title=Allow Incomplete UserInfo" jsonschema_description:"Accepts a signed UserInfo response which does not have the iss or aud claims."`
 	AllowIgnoredLoginPrompt     bool `koanf:"allow_ignored_login_prompt" yaml:"allow_ignored_login_prompt" toml:"allow_ignored_login_prompt" json:"allow_ignored_login_prompt" jsonschema:"default=false,title=Allow Ignored Login Prompt" jsonschema_description:"Permits a provider which was asked to authenticate the user again but reports that it didn't."`
 	AllowInvalidAuthTime        bool `koanf:"allow_invalid_auth_time" yaml:"allow_invalid_auth_time" toml:"allow_invalid_auth_time" json:"allow_invalid_auth_time" jsonschema:"default=false,title=Allow Invalid Authentication Time" jsonschema_description:"Permits an ID Token whose auth_time claim is in the future or isn't a number."`
@@ -114,4 +128,6 @@ type AuthenticationBackendIdentityProvidersClientOAuth2Endpoints struct {
 	JSONWebKeys   string `koanf:"jwks" yaml:"jwks,omitempty" toml:"jwks,omitempty" json:"jwks,omitempty" jsonschema:"format=uri,title=JSON Web Key Set URI" jsonschema_description:"The JSON Web Key Set URI of the external provider."`
 
 	PushedAuthorizationRequest string `koanf:"pushed_authorization_request" yaml:"pushed_authorization_request,omitempty" toml:"pushed_authorization_request,omitempty" json:"pushed_authorization_request,omitempty" jsonschema:"format=uri,title=Pushed Authorization Request Endpoint" jsonschema_description:"The Pushed Authorization Request endpoint of the external provider."`
+
+	EndSession string `koanf:"end_session" yaml:"end_session,omitempty" toml:"end_session,omitempty" json:"end_session,omitempty" jsonschema:"format=uri,title=End Session Endpoint" jsonschema_description:"The end session endpoint of the external provider. Users are only signed out of the external provider when they sign out of Authelia if this is configured, even if the discovery document has it."`
 }

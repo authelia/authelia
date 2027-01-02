@@ -6,8 +6,11 @@ package suites
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -29,6 +32,11 @@ const (
 	openIDConnectRelyingPartyLinkSelector   = `[id^='external-identity-link-'][id$='-description']`
 	openIDConnectRelyingPartyDeleteButton   = `[id^='external-identity-link-'][id$='-delete']`
 	openIDConnectRelyingPartyResumeQueryFm  = "%s/external-identity/link?link_provider=%s"
+	openIDConnectRelyingPartySignOutButton  = "sign-out-confirm"
+
+	openIDConnectRelyingPartyApplicationID  = "application"
+	openIDConnectRelyingPartyApplicationURI = "https://public.example.com:8080/"
+	openIDConnectRelyingPartyPostLogoutURI  = "https://home.example.com:8080/signed//out"
 )
 
 type OpenIDConnectRelyingPartyScenario struct {
@@ -248,13 +256,98 @@ func (s *OpenIDConnectRelyingPartyScenario) TestShouldRejectReplayedState() {
 	require.Contains(s.T(), callback, openIDConnectRelyingPartyCallbackPath)
 	s.verifyIsAuthenticatedPage(s.T(), page)
 
-	s.doLogout(s.T(), page)
+	s.doLogoutThroughProvider(s.T(), page)
 
 	s.doVisit(s.T(), page, callback)
 
 	s.verifyIsFirstFactorPage(s.T(), page)
 	s.verifyURLIs(s.T(), page, fmt.Sprintf("%s/?external_identity_error=true", LoginBaseURL))
 	s.verifyNotificationDisplayed(s.T(), page, "There was an issue signing in with the external provider")
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) TestShouldSignOutFromAnApplicationThroughTheProvider() {
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+
+	defer func() {
+		cancel()
+		s.collectScreenshot(ctx.Err(), s.Page)
+	}()
+
+	page := s.Context(ctx)
+
+	s.doLinkAccount(s.T(), page, "david")
+
+	s.doLogoutProvider(s.T(), page)
+	s.doLogout(s.T(), page)
+
+	idToken := s.doLoginToApplication(s.T(), page, "david")
+
+	state := "a-sufficiently-long-state"
+
+	s.doVisit(s.T(), page, fmt.Sprintf("%s/api/oidc/end-session?%s", LoginBaseURL, url.Values{
+		"id_token_hint":            {idToken},
+		"post_logout_redirect_uri": {openIDConnectRelyingPartyPostLogoutURI},
+		"state":                    {state},
+	}.Encode()))
+
+	s.WaitElementLocatedByID(s.T(), page, openIDConnectRelyingPartySignOutButton)
+	s.verifyBodyContains(s.T(), page, fmt.Sprintf("You'll also be signed out of %s", openIDConnectRelyingPartyProviderName))
+	s.ClickElementLocatedByID(s.T(), page, openIDConnectRelyingPartySignOutButton)
+
+	s.waitURLHasPrefix(s.T(), page, UpstreamBaseURL)
+	s.ClickElementLocatedByID(s.T(), page, openIDConnectRelyingPartySignOutButton)
+
+	s.waitURLHasPrefix(s.T(), page, openIDConnectRelyingPartyPostLogoutURI)
+	s.verifyURLIs(s.T(), page, fmt.Sprintf("%s?state=%s", openIDConnectRelyingPartyPostLogoutURI, state))
+
+	s.doVisit(s.T(), page, LoginBaseURL)
+	s.verifyIsFirstFactorPage(s.T(), page)
+
+	s.doVisit(s.T(), page, UpstreamBaseURL)
+	s.verifyIsFirstFactorPage(s.T(), page)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doLoginToApplication(t *testing.T, page *rod.Page, username string) (idToken string) {
+	s.doVisit(t, page, fmt.Sprintf("%s/api/oidc/authorization?%s", LoginBaseURL, url.Values{
+		"client_id":     {openIDConnectRelyingPartyApplicationID},
+		"redirect_uri":  {openIDConnectRelyingPartyApplicationURI},
+		"response_type": {"code"},
+		"scope":         {"openid"},
+		"state":         {"a-sufficiently-long-state"},
+		"nonce":         {"a-sufficiently-long-nonce"},
+	}.Encode()))
+
+	s.ClickElementLocatedByID(t, page, openIDConnectRelyingPartySignInButton)
+	s.doAuthenticateAtProvider(t, page, username)
+	s.waitURLHasPrefix(t, page, openIDConnectRelyingPartyApplicationURI)
+
+	info, err := page.Info()
+	require.NoError(t, err)
+
+	location, err := url.Parse(info.URL)
+	require.NoError(t, err)
+
+	resp, err := NewHTTPClient().PostForm(fmt.Sprintf("%s/api/oidc/token", LoginBaseURL), url.Values{
+		"grant_type":    {"authorization_code"},
+		"client_id":     {openIDConnectRelyingPartyApplicationID},
+		"client_secret": {"foobar"},
+		"code":          {location.Query().Get("code")},
+		"redirect_uri":  {openIDConnectRelyingPartyApplicationURI},
+	})
+	require.NoError(t, err)
+
+	defer resp.Body.Close()
+
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var body struct {
+		IDToken string `json:"id_token"`
+	}
+
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	require.NotEmpty(t, body.IDToken)
+
+	return body.IDToken
 }
 
 func (s *OpenIDConnectRelyingPartyScenario) doStartExternalIdentityLogin(t *testing.T, page *rod.Page, target string) {
@@ -293,6 +386,15 @@ func (s *OpenIDConnectRelyingPartyScenario) doReauthenticateAtProvider(t *testin
 
 func (s *OpenIDConnectRelyingPartyScenario) doLogoutProvider(t *testing.T, page *rod.Page) {
 	s.doVisit(t, page, fmt.Sprintf("%s/logout", UpstreamBaseURL))
+	s.verifyIsFirstFactorPage(t, page)
+}
+
+func (s *OpenIDConnectRelyingPartyScenario) doLogoutThroughProvider(t *testing.T, page *rod.Page) {
+	s.doVisit(t, page, fmt.Sprintf("%s/logout", LoginBaseURL))
+	s.waitURLHasPrefix(t, page, UpstreamBaseURL)
+	s.ClickElementLocatedByID(t, page, openIDConnectRelyingPartySignOutButton)
+
+	s.waitURLHasPrefix(t, page, LoginBaseURL)
 	s.verifyIsFirstFactorPage(t, page)
 }
 

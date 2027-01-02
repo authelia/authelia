@@ -47,6 +47,7 @@ func newOpenIDConnectRelyingParty(id string, config *schema.AuthenticationBacken
 		UserInfoEndpoint:                   config.Endpoints.UserInfo,
 		JWKSURI:                            config.Endpoints.JSONWebKeys,
 		PushedAuthorizationRequestEndpoint: config.Endpoints.PushedAuthorizationRequest,
+		EndSessionEndpoint:                 config.Endpoints.EndSession,
 	}
 
 	if config.Discovery.Disable {
@@ -109,10 +110,11 @@ func newClientConfig(id string, config *schema.AuthenticationBackendIdentityProv
 	}
 
 	c = oauth2.Config{
-		ClientID:    config.ClientID,
-		Auth:        auth,
-		HTTPClient:  newRequestClient(options.caCertPool),
-		FetchClient: newFetchClient(options.caCertPool),
+		ClientID:     config.ClientID,
+		Auth:         auth,
+		HTTPClient:   newRequestClient(options.caCertPool),
+		FetchClient:  newFetchClient(options.caCertPool),
+		LogoutReplay: options.replay,
 
 		// The library then refuses a configuration where a response may not include the issuer.
 		SharedRedirectURI: config.SharedRedirectURI,
@@ -122,6 +124,7 @@ func newClientConfig(id string, config *schema.AuthenticationBackendIdentityProv
 		// Each of these protections is required unless the administrator says that the provider lacks it.
 		AllowMissingIssuerParameter: config.AllowMissingIssuerParameter,
 		AllowUndeclaredPKCE:         config.AllowUndeclaredPKCE,
+		AllowUntypedLogoutTokens:    config.AllowUntypedLogoutTokens,
 		AllowIncompleteUserInfo:     config.AllowIncompleteUserInfo,
 		AllowIgnoredLoginPrompt:     config.AllowIgnoredLoginPrompt,
 		AllowInvalidAuthTime:        config.AllowInvalidAuthTime,

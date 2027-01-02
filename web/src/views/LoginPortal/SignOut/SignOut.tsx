@@ -31,10 +31,12 @@ type Frame = { id: number; uri: string };
 
 type Status = "cancelled" | "checking" | "confirming" | "failed" | "signing-out";
 
-function initialStatus(rpInitiated: boolean): Status {
+function initialStatus(rpInitiated: boolean, flowID?: string): Status {
     if (rpInitiated) return "checking";
 
-    return getLogoutConfirm() ? "confirming" : "signing-out";
+    if (!getLogoutConfirm()) return "signing-out";
+
+    return flowID ? "confirming" : "checking";
 }
 
 function uniqueHosts(frames: Frame[]) {
@@ -46,6 +48,7 @@ const SignOut = function () {
 
     const { createErrorNotification } = useNotifications();
     const redirectionURL = useQueryParam(RedirectionURL);
+    const restoreURL = useQueryParam(RedirectionRestoreURL);
     const redirector = useRedirector();
     const navigate = useNavigate();
     const flowID = useQueryParam(FlowID);
@@ -53,7 +56,7 @@ const SignOut = function () {
     const rpInitiated = Boolean(flowID) && logout === LogoutRPInitiated;
     const query = usePortalSearch();
 
-    const [status, setStatus] = useState<Status>(() => initialStatus(rpInitiated));
+    const [status, setStatus] = useState<Status>(() => initialStatus(rpInitiated, flowID));
     const [confirmed, setConfirmed] = useState(false);
     const [client, setClient] = useState<string>();
     const [redirectHost, setRedirectHost] = useState<string>();
@@ -61,6 +64,8 @@ const SignOut = function () {
     const [mismatch, setMismatch] = useState(false);
     const [expired, setExpired] = useState(false);
     const [otherDomains, setOtherDomains] = useState(false);
+    const [notice, setNotice] = useState(false);
+    const [provider, setProvider] = useState<string>();
     const [redirect, setRedirect] = useState(false);
     const [timedOut, setTimedOut] = useState(false);
     const [target, setTarget] = useState<string>();
@@ -89,7 +94,7 @@ const SignOut = function () {
 
     const handleRedirection = useCallback(() => {
         if (target) {
-            console.log("Redirecting to target URL: " + target);
+            console.log("Redirecting to target URL");
             redirector(target);
         } else {
             console.log("Redirecting to index route");
@@ -100,7 +105,7 @@ const SignOut = function () {
     }, [target, redirector, leave]);
 
     useEffect(() => {
-        if (status !== "checking" || !rpInitiated || !flowID) return;
+        if (status !== "checking") return;
 
         const controller = new AbortController();
 
@@ -114,8 +119,9 @@ const SignOut = function () {
                     setReturnURL(res.returnURL);
                 }
 
+                setProvider(res.providerName);
                 setMismatch(res.mismatch === true);
-                setExpired(!res.pending && !res.mismatch);
+                setExpired(rpInitiated && !res.pending && !res.mismatch);
 
                 // A logout which is no longer pending is still confirmed, so a stale link can't log the user out.
                 setStatus("confirming");
@@ -142,10 +148,17 @@ const SignOut = function () {
         (async () => {
             try {
                 // The flow of an unconfirmed sign out is the consent flow it was started from, if any.
-                const res =
-                    flowID && (confirmed || !rpInitiated)
-                        ? await signOut(redirectionURL, controller.signal, flowID, confirmed && rpInitiated)
-                        : await signOut(redirectionURL, controller.signal);
+                const args: [string?, boolean?, string?] = [];
+
+                if (flowID && (confirmed || !rpInitiated)) {
+                    args.push(flowID, confirmed && rpInitiated);
+                }
+
+                if (restoreURL) {
+                    args[2] = restoreURL;
+                }
+
+                const res = await signOut(redirectionURL, controller.signal, ...args);
                 queryClient.clear();
 
                 if (res?.redirectURL) {
@@ -155,9 +168,12 @@ const SignOut = function () {
                 }
 
                 const uris = res?.frontChannelLogoutURIs ?? [];
-                const delay = res?.otherDomains ? NoticeRedirectDelay : StandardRedirectDelay;
+                const notice = res?.otherDomains === true || (Boolean(res?.providerName) && !confirmed);
+                const delay = notice ? NoticeRedirectDelay : StandardRedirectDelay;
 
                 setOtherDomains(res?.otherDomains === true);
+                setProvider(res?.providerName);
+                setNotice(notice);
 
                 setFrames(uris.map((uri, id) => ({ id, uri })));
 
@@ -179,10 +195,10 @@ const SignOut = function () {
                 clearTimeout(timeoutId);
             }
         };
-    }, [status, confirmed, rpInitiated, flowID, redirectionURL]);
+    }, [status, confirmed, rpInitiated, flowID, redirectionURL, restoreURL]);
 
     const unanswered = frames.filter((frame) => !loaded.has(frame.id));
-    const allLoaded = frames.length > 0 && unanswered.length === 0 && (timedOut || !otherDomains);
+    const allLoaded = frames.length > 0 && unanswered.length === 0 && (timedOut || !notice);
     const showUnanswered = timedOut && unanswered.length > 0;
 
     useEffect(() => {
@@ -260,6 +276,9 @@ const SignOut = function () {
                         "Applications you signed in to with this account in this browser will also be asked to sign you out.",
                     )}
                 </p>
+                {provider ? (
+                    <p className="p-2">{translate("You'll also be signed out of {{provider}}", { provider })}</p>
+                ) : null}
                 {redirectHost ? (
                     <p className="p-2">
                         {translate("You'll be redirected to {{host}} afterwards", { host: redirectHost })}
@@ -311,6 +330,9 @@ const SignOut = function () {
     return (
         <MinimalLayout title={translate("Sign out")}>
             <p className="p-2">{translate("You're being signed out and redirected")}...</p>
+            {provider ? (
+                <p className="p-2">{translate("You'll also be signed out of {{provider}}", { provider })}</p>
+            ) : null}
             {otherDomains ? (
                 <p className="p-2">
                     {translate(

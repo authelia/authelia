@@ -90,6 +90,21 @@ func SecurityHeadersCSPNoneOpenIDConnect(next fasthttp.RequestHandler) fasthttp.
 	}
 }
 
+// SecurityHeadersCSPNoneFramed middleware adds the Content-Security-Policy header with the value of CSPNoneFramed, unless
+// the handler does, and removes the header which forbids framing. It must only be used for a response the user can't
+// interact with.
+func SecurityHeadersCSPNoneFramed(next fasthttp.RequestHandler) fasthttp.RequestHandler {
+	return func(ctx *fasthttp.RequestCtx) {
+		next(ctx)
+
+		ctx.Response.Header.DelBytes(headerXFrameOptions)
+
+		if len(ctx.Response.Header.PeekBytes(headerContentSecurityPolicy)) == 0 {
+			ctx.Response.Header.SetBytesK(headerContentSecurityPolicy, CSPNoneFramed)
+		}
+	}
+}
+
 // SecurityHeadersCSPSelf middleware adds the Content-Security-Policy header with the value "default-src 'self';".
 func SecurityHeadersCSPSelf(next fasthttp.RequestHandler) fasthttp.RequestHandler {
 	return func(ctx *fasthttp.RequestCtx) {

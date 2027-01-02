@@ -26,6 +26,7 @@ type OpenIDConnectProvider struct {
 	responseType      string
 	responseMode      string
 	sharedRedirectURI bool
+	endSession        bool
 	ignoresLogin      bool
 	parameters        map[string]string
 	amr               authenticationMethodsReferencePolicy
@@ -43,6 +44,7 @@ func newOpenIDConnectProvider(id string, config *schema.AuthenticationBackendIde
 		responseType:      config.ResponseType,
 		responseMode:      config.ResponseMode,
 		sharedRedirectURI: config.SharedRedirectURI,
+		endSession:        config.Endpoints.EndSession != "",
 		ignoresLogin:      config.AllowIgnoredLoginPrompt,
 		parameters:        config.AuthorizationParameters,
 		amr:               newAuthenticationMethodsReferencePolicy(config.AuthenticationMethodsReference),

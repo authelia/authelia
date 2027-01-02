@@ -18,7 +18,7 @@ import (
 func TestDefaultProviderDestroyByPublicID(t *testing.T) {
 	repository := newTestRepository()
 
-	provider := &DefaultProvider{strategies: map[string]Strategy{}}
+	provider := &DefaultProvider{strategies: map[string]Strategy{}, repository: repository}
 
 	for _, domain := range []string{"example.org", testDomain} {
 		provider.strategies[domain] = newTestStrategyWithRepository(t, repository, func(config *schema.SessionCookie) {
@@ -38,7 +38,7 @@ func TestDefaultProviderDestroyByPublicID(t *testing.T) {
 
 	ctx := t.Context()
 
-	assert.EqualError(t, destroyByPublicIDError(provider.DestroyByPublicID(ctx, "unknown", ended.PublicID)), "error destroying the session: no session cookie domain has the issuer of the session")
+	assert.NoError(t, destroyByPublicIDError(provider.DestroyByPublicID(ctx, "unknown", ended.PublicID)))
 	assert.EqualError(t, destroyByPublicIDError(provider.DestroyByPublicID(ctx, strategy.GetIssuer(), "")), "error occurred deleting session from backend: the public identifier is empty")
 	assert.NoError(t, destroyByPublicIDError(provider.DestroyByPublicID(ctx, provider.strategies["example.org"].GetIssuer(), ended.PublicID)))
 	assert.Len(t, repository.data, 2)
@@ -53,6 +53,60 @@ func TestDefaultProviderDestroyByPublicID(t *testing.T) {
 	record, err = repository.GetByPublicID(ctx, strategy.GetIssuer(), retained.PublicID)
 	require.NoError(t, err)
 	assert.NotNil(t, record)
+}
+
+func TestDefaultProviderDestroyByPublicIDShouldEndTheSessionOfARemovedDomain(t *testing.T) {
+	refused := errors.New("connection refused")
+
+	testCases := []struct {
+		name     string
+		get      error
+		delete   error
+		empty    bool
+		expected string
+	}{
+		{"ShouldDelete", nil, nil, false, ""},
+		{"ShouldReturnLookupError", refused, nil, false, "error occurred retrieving the session from backend: connection refused"},
+		{"ShouldReturnDeleteError", nil, refused, false, "error occurred deleting session from backend: connection refused"},
+		{"ShouldRequireThePublicID", nil, nil, true, "error occurred deleting session from backend: the public identifier is empty"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			repository := &publicIDFailingRepository{testRepository: newTestRepository()}
+			strategy := newTestStrategyWithRepository(t, repository, nil)
+
+			userSession := strategy.New(testUsername)
+
+			require.NoError(t, strategy.Save(newTestContext(), &userSession))
+
+			repository.get, repository.delete = tc.get, tc.delete
+
+			provider := &DefaultProvider{strategies: map[string]Strategy{}, repository: repository}
+
+			pid := userSession.PublicID
+
+			if tc.empty {
+				pid = ""
+			}
+
+			username, err := provider.DestroyByPublicID(t.Context(), strategy.GetIssuer(), pid)
+
+			assert.Empty(t, username)
+
+			if tc.expected != "" {
+				assert.EqualError(t, err, tc.expected)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			exists, err := strategy.Exists(newTestContext(), userSession.PublicID)
+			require.NoError(t, err)
+			assert.False(t, exists, "the session must not be usable when the domain is added back")
+		})
+	}
 }
 
 func TestDefaultStrategyDestroyByPublicIDShouldEndARegeneratedSession(t *testing.T) {

@@ -22,7 +22,7 @@ import (
 // LogoutGET is the handler reporting whether an RP-Initiated Logout identified by the flow id is awaiting confirmation,
 // so the front-end knows whether to ask the user to confirm the logout rather than perform it straight away.
 func LogoutGET(ctx *middlewares.AutheliaCtx) {
-	responseBody := bodyLogoutPendingResponse{}
+	var responseBody bodyLogoutPendingResponse
 
 	logout, err := logoutPending(ctx, string(ctx.QueryArgs().Peek(queryArgFlowID)))
 	if err != nil {
@@ -31,6 +31,8 @@ func LogoutGET(ctx *middlewares.AutheliaCtx) {
 
 		return
 	}
+
+	responseBody.ProviderName = externalIdentityEndSessionProviderName(ctx)
 
 	if logout != nil {
 		userSession, err := ctx.GetSession()
@@ -51,7 +53,7 @@ func LogoutGET(ctx *middlewares.AutheliaCtx) {
 			}
 
 			// The user is told why the request isn't honored, but not who made it or who it's for.
-			if err = ctx.SetJSONBody(bodyLogoutPendingResponse{Mismatch: true}); err != nil {
+			if err = ctx.SetJSONBody(bodyLogoutPendingResponse{Mismatch: true, ProviderName: responseBody.ProviderName}); err != nil {
 				ctx.GetLogger().WithError(err).Error("Error occurred setting the logout response body")
 				ctx.SetJSONError(messageOperationFailed)
 			}
@@ -140,6 +142,12 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 		}
 	}
 
+	var external *model.ExternalIdentitySession
+
+	if errSession == nil {
+		external = externalIdentityEndSessionLoad(ctx, &userSession, &body)
+	}
+
 	if err = ctx.DestroySession(); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred destroying the user session during logout")
 		ctx.SetJSONError(messageOperationFailed)
@@ -167,22 +175,31 @@ func LogoutPOST(ctx *middlewares.AutheliaCtx) {
 		responseBody.OtherDomains = logoutOtherDomains(ctx, &userSession)
 	}
 
-	var redirectionURL *url.URL
+	responseBody.SafeTargetURL = logoutIsSafeTargetURL(ctx, body.TargetURL)
 
-	if redirectionURL, err = url.ParseRequestURI(body.TargetURL); err != nil {
-		ctx.GetLogger().WithError(err).Debug("Error occurred parsing the redirection URL")
-	} else {
-		responseBody.SafeTargetURL = ctx.IsSafeRedirectionTargetURI(redirectionURL)
-	}
-
-	if body.TargetURL != "" {
-		ctx.Logger.Debugf("Logout target url is %s, safe %t", body.TargetURL, responseBody.SafeTargetURL)
+	if uri := externalIdentityEndSession(ctx, external, userSession.Username, externalIdentityEndSessionTarget(ctx, &body, &responseBody)); uri != "" {
+		responseBody.RedirectURL = uri
+		responseBody.ProviderName = ctx.Providers.ExternalIdentity.EndSessionProviderName(external)
 	}
 
 	if err = ctx.SetJSONBody(responseBody); err != nil {
 		ctx.GetLogger().WithError(err).Error("Error occurred setting the logout response body")
 		ctx.SetJSONError(messageOperationFailed)
 	}
+}
+
+func logoutIsSafeTargetURL(ctx *middlewares.AutheliaCtx, target string) (safe bool) {
+	if uri, err := url.ParseRequestURI(target); err != nil {
+		ctx.GetLogger().WithError(err).Debug("Error occurred parsing the redirection URL")
+	} else {
+		safe = ctx.IsSafeRedirectionTargetURI(uri)
+	}
+
+	if target != "" {
+		ctx.Logger.Debugf("Logout target url is %s, safe %t", target, safe)
+	}
+
+	return safe
 }
 
 // logoutClearSiteData asks the browser to clear the types of data configured for the session cookie domain. The cookies

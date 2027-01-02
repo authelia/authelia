@@ -5313,6 +5313,13 @@ components:
               type: boolean
               examples:
                 - true
+            providerName:
+              description: >
+                The name of the external identity provider the redirect URL signs the user out of. Omitted when they
+                aren't signed out of one.
+              type: string
+              examples:
+                - 'Example'
             frontChannelLogoutURIs:
               description: >
                 The OpenID Connect Front-Channel Logout 1.0 URIs of the clients which participated in the ended
@@ -5369,6 +5376,13 @@ components:
               format: uri
               examples:
                 - 'https://app.{{ .Domain | default "example.com" }}/'
+            providerName:
+              description: >
+                The name of the external identity provider the user is also signed out of when they log out, whether or
+                not a request is pending. Omitted when they aren't signed out of one.
+              type: string
+              examples:
+                - 'Example'
     handlers.HealthVerboseResponse:
       type: object
       description: >
