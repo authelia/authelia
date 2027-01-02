@@ -1074,6 +1074,34 @@ session:
       # clear_site_data:
         # - 'cache'
 
+      ## Opt-in cross-domain session federation for this session cookie domain. When enabled the login screen shows a
+      ## button that starts the federation redirect to another configured Authelia URL, or automatically redirects
+      ## unauthenticated browsers when auto_redirect is true. After authentication this domain receives a short-lived
+      ## single-use code and creates a separate local session. Disabled by default.
+      ##
+      ## This implementation uses an in-process code store and is intended for a single Authelia instance.
+      ##
+      ## Please read https://www.authelia.com/c/session#federation
+      # federation:
+        ## Enables cross-domain session federation for this session cookie domain.
+        # enabled: false
+
+        ## Automatically redirects unauthenticated browsers visiting the portal root to the upstream Authelia URL
+        ## instead of displaying a federation sign-in button on the login screen.
+        # auto_redirect: false
+
+        ## Required when enabled. Must exactly match the authelia_url of another configured session cookie domain.
+        ## Federation chains and self references are not permitted.
+        # upstream_authelia_url: 'https://auth.example.com'
+
+        ## The lifetime of a single-use federation code. Must be between 5s and 120s.
+        # code_ttl: '30s'
+
+        ## Optional domains permitted as post-federation redirection targets. Each must be a valid hostname within the
+        ## cookie domain scope. When empty any hostname within the cookie domain scope is accepted.
+        # allowed_redirect_domains:
+        #   - 'app.example2.com'
+
       ## Sets the Cookie SameSite value. Possible options are none, lax, or strict.
       ## Please read https://www.authelia.com/c/session#same_site
       # same_site: 'lax'

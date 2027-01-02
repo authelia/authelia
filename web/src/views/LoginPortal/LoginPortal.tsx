@@ -47,6 +47,8 @@ const SecondFactorForm = lazy(() => import("@views/LoginPortal/SecondFactor/Seco
 export interface Props {
     duoSelfEnrollment: boolean;
     externalIdentityLogin: boolean;
+    federationLogin: boolean;
+    federationUpstreamHost: string;
     passkeyLogin: boolean;
     rememberMe: boolean;
     resetPassword: boolean;
@@ -304,6 +306,8 @@ const LoginPortal = function (props: Props) {
                 disabled={firstFactorDisabled}
                 externalIdentityLogin={props.externalIdentityLogin}
                 externalIdentityLink={externalIdentityLink}
+                federationLogin={props.federationLogin}
+                federationUpstreamHost={props.federationUpstreamHost}
                 passkeyLogin={props.passkeyLogin}
                 rememberMe={props.rememberMe}
                 resetPassword={props.resetPassword}

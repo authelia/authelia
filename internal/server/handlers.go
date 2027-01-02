@@ -144,6 +144,7 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 	optsTemplatedFile := NewTemplatedFileOptions(config)
 
 	serveIndexHandler := ServeTemplatedFile(providers.Templates.GetAssetIndexTemplate(), optsTemplatedFile)
+	servePortalRootHandler := handlers.FederationPortalRootGET(serveIndexHandler)
 	serveOpenAPIHandler := ServeTemplatedOpenAPI(providers.Templates.GetAssetOpenAPIIndexTemplate(), optsTemplatedFile)
 	serveOpenAPISpecHandler := ETagRootURL(ServeTemplatedOpenAPI(providers.Templates.GetAssetOpenAPISpecTemplate(), optsTemplatedFile))
 
@@ -174,8 +175,8 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 
 	r = router.New()
 
-	r.HEAD("/", bridge(serveIndexHandler))
-	r.GET("/", bridge(serveIndexHandler))
+	r.HEAD("/", bridge(servePortalRootHandler))
+	r.GET("/", bridge(servePortalRootHandler))
 
 	for _, f := range filesRoot {
 		r.HEAD("/"+f, handlerPublicHTML)
@@ -254,6 +255,11 @@ func newRouterMain(config *schema.Configuration, providers middlewares.Providers
 	r.GET("/api/configuration/password-policy", middlewareAPI(handlers.PasswordPolicyConfigurationGET))
 
 	metricsVRMW := middlewares.NewMetricsAuthzRequest(providers.Metrics)
+
+	r.GET("/api/authz/federation/start", middlewareAPI(handlers.FederationStartGET))
+	r.GET("/api/authz/federation/authorize", middlewareAPI(handlers.FederationAuthorizeGET))
+
+	r.GET("/api/authz/federation/callback", middlewareAPI(handlers.FederationCallbackGET))
 
 	for name, endpoint := range config.Server.Endpoints.Authz {
 		uri := path.Join(pathAuthz, name)

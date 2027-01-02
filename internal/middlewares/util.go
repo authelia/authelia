@@ -18,6 +18,7 @@ import (
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
 	"github.com/authelia/authelia/v4/internal/duo"
 	"github.com/authelia/authelia/v4/internal/expression"
+	"github.com/authelia/authelia/v4/internal/federation"
 	"github.com/authelia/authelia/v4/internal/identity"
 	"github.com/authelia/authelia/v4/internal/metrics"
 	"github.com/authelia/authelia/v4/internal/notification"
@@ -130,6 +131,7 @@ func NewProvidersBasic() Providers {
 		GarbageCollector: NewGarbageCollector(),
 		Clock:            clock.New(),
 		Random:           random.New(),
+		Federation:       federation.NewMemoryStore(),
 	}
 }
 

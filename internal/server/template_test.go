@@ -917,49 +917,82 @@ func TestNewTemplatedFileOptionsTOTPApps(t *testing.T) {
 
 func TestTemplatedFileOptionsCommonData(t *testing.T) {
 	testCases := []struct {
-		name           string
-		rememberMe     string
-		passkeyLogin   string
-		csrfCookieName string
-		expectedRM     string
-		expectedPL     string
-		expectedCSRF   string
+		name                   string
+		rememberMe             string
+		passkeyLogin           string
+		csrfCookieName         string
+		federationLogin        string
+		federationUpstreamHost string
+		expectedRM             string
+		expectedPL             string
+		expectedCSRF           string
+		expectedFedLogin       string
+		expectedFedHost        string
 	}{
 		{
 			"ShouldReturnDefaults",
 			"",
 			"",
 			"",
+			"",
+			"",
 			"true",
 			"false",
 			"__Host-authelia_session_csrf",
+			"false",
+			"",
 		},
 		{
 			"ShouldOverrideRememberMe",
 			"false",
 			"",
 			"",
+			"",
+			"",
 			"false",
 			"false",
 			"__Host-authelia_session_csrf",
+			"false",
+			"",
 		},
 		{
 			"ShouldOverridePasskeyLogin",
 			"",
 			"true",
 			"",
+			"",
+			"",
 			"true",
 			"true",
 			"__Host-authelia_session_csrf",
+			"false",
+			"",
 		},
 		{
 			"ShouldOverrideCSRFCookieName",
 			"",
 			"",
 			"example2_session_csrf",
+			"",
+			"",
 			"true",
 			"false",
 			"example2_session_csrf",
+			"false",
+			"",
+		},
+		{
+			"ShouldOverrideFederation",
+			"",
+			"",
+			"",
+			"true",
+			"auth.example.com",
+			"true",
+			"false",
+			"__Host-authelia_session_csrf",
+			"true",
+			"auth.example.com",
 		},
 	}
 
@@ -973,7 +1006,10 @@ func TestTemplatedFileOptionsCommonData(t *testing.T) {
 				},
 			})
 
-			data := opts.CommonData("/", "/", "example.com", "nonce123", "en", "", tc.rememberMe, tc.passkeyLogin, tc.csrfCookieName)
+			data := opts.CommonData(
+				"/", "/", "example.com", "nonce123", "en", "", tc.rememberMe, tc.passkeyLogin,
+				tc.csrfCookieName, tc.federationLogin, tc.federationUpstreamHost,
+			)
 
 			assert.Equal(t, "/", data.Base)
 			assert.Equal(t, "example.com", data.Domain)
@@ -983,6 +1019,8 @@ func TestTemplatedFileOptionsCommonData(t *testing.T) {
 			assert.Equal(t, tc.expectedPL, data.PasskeyLogin)
 			assert.Equal(t, opts.ExternalIdentityLogin, data.ExternalIdentityLogin)
 			assert.Equal(t, tc.expectedCSRF, data.CSRFCookieName)
+			assert.Equal(t, tc.expectedFedLogin, data.FederationLogin)
+			assert.Equal(t, tc.expectedFedHost, data.FederationUpstreamHost)
 		})
 	}
 }

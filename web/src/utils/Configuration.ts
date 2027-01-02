@@ -47,6 +47,14 @@ export function getExternalIdentityLogin() {
     return getEmbeddedVariable("externalidentitylogin") === "true";
 }
 
+export function getFederationLogin() {
+    return getEmbeddedVariable("federationlogin") === "true";
+}
+
+export function getFederationUpstreamHost() {
+    return getEmbeddedVariable("federationupstreamhost");
+}
+
 export function getResetPasswordCustomURL() {
     return getEmbeddedVariable("resetpasswordcustomurl");
 }

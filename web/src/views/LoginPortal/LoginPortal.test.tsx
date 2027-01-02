@@ -156,6 +156,8 @@ let mockQueryParams: Record<string, string | undefined> = {};
 const defaultProps = {
     duoSelfEnrollment: false,
     externalIdentityLogin: false,
+    federationLogin: false,
+    federationUpstreamHost: "",
     passkeyLogin: false,
     registrationURL: "",
     rememberMe: true,

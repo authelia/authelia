@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -420,6 +421,12 @@ func validateServerEndpointsAuthzEndpoint(config *schema.Configuration, name str
 
 	if !reAuthzEndpointName.MatchString(name) {
 		validator.Push(fmt.Errorf(errFmtServerEndpointsAuthzInvalidName, name))
+	}
+
+	uri := path.Join("/api/authz", name)
+	switch uri {
+	case "/api/authz/federation/start", "/api/authz/federation/authorize", schema.SessionCookieFederationCallbackPath:
+		validator.Push(fmt.Errorf(errFmtServerEndpointsAuthzReservedRoute, name, uri))
 	}
 
 	// NOTE: With exclusion of the implementation set any options below this line.
