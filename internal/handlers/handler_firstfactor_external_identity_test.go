@@ -246,6 +246,7 @@ func TestFirstFactorExternalIdentityPOSTShouldRequireANewAuthentication(t *testi
 		{name: "ShouldAskWithAMaximumAge", flowID: id, form: "client_id=a&max_age=300", load: true, expected: "login"},
 		{name: "ShouldAskWithPromptLogin", flowID: id, form: "client_id=a&prompt=login", load: true, expected: "login"},
 		{name: "ShouldNotAskWithoutEither", flowID: id, form: "client_id=a&prompt=consent", load: true},
+		{name: "ShouldNotAskWhenOnlyTheTimeIsEssential", flowID: id, form: "client_id=a&claims=%7B%22id_token%22%3A%7B%22auth_time%22%3A%7B%22essential%22%3Atrue%7D%7D%7D", load: true},
 		{name: "ShouldAskWhenTheRequestCanNotBeLoaded", flowID: id, err: errors.New("connection refused"), load: true, expected: "login"},
 		{name: "ShouldAskWhenTheRequestIsOfAnotherBrowser", flowID: id, form: "client_id=a", binding: "other", load: true, expected: "login"},
 		{name: "ShouldAskWhenTheFlowIDIsInvalid", flowID: "abc", expected: "login"},

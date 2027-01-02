@@ -2345,7 +2345,7 @@ func TestOAuth2TokenPOSTTokenExchangeShouldRejectUserInfoJWTAsIDToken(t *testing
 	validated, err := strategy.ValidateIDToken(mock.Ctx, requester, idToken)
 
 	require.NoError(t, err)
-	assert.Contains(t, validated, oidc.ClaimAuthenticationTime)
+	assert.Contains(t, validated, oidc.ClaimAuthorizedParty)
 
 	_, err = (&openid.DefaultIDTokenValidationStrategy{Strategy: mock.Ctx.Providers.OpenIDConnect.GetJWTStrategy(mock.Ctx)}).ValidateIDToken(mock.Ctx, requester, token)
 
@@ -2410,7 +2410,7 @@ func TestOIDCIDTokenDistinguishingClaims(t *testing.T) {
 	idClaims := mustDecodeTestJWTClaims(t, idToken)
 	userinfoClaims := mustDecodeTestJWTClaims(t, rw.Body.String())
 
-	for _, claim := range []string{oidc.ClaimAuthenticationTime} {
+	for _, claim := range []string{oidc.ClaimAuthorizedParty, oidc.ClaimExpirationTime} {
 		assert.Contains(t, idClaims, claim)
 		assert.NotContains(t, userinfoClaims, claim)
 	}

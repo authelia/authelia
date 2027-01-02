@@ -192,7 +192,7 @@
 	"Register {{item}}": "Register {{item}}",
 	"Relying Party ID": "Relying Party ID",
 	"Remove": "Remove",
-	"Remove the link to your {{name}} account": "Remove the link to your {{name}} account",
+	"Remove the link to your {{name}} account and sign out any other session which was started by signing in with it": "Remove the link to your {{name}} account and sign out any other session which was started by signing in with it",
 	"Remove this {{item}}": "Remove this {{item}}",
 	"Remove {{item}}": "Remove {{item}}",
 	"Repeat New Password": "Repeat New Password",

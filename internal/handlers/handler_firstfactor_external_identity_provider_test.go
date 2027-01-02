@@ -42,7 +42,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 			},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "stub", "https://discord.com", "80351110224678912").
 					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
 
 				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
@@ -52,6 +52,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 					GetDetails("john").
 					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
 
+				expectTestExternalIdentitySessionRecord(t, mock)
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
 			},
@@ -75,7 +76,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				mock.Ctx.Configuration.Administration.Enabled = false
 
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "stub", "https://discord.com", "80351110224678912").
 					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
 
 				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
@@ -86,6 +87,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
 
 				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(gomock.Any(), gomock.Any(), gomock.Any()).Times(0)
+				expectTestExternalIdentitySessionRecord(t, mock)
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
 			},
@@ -106,7 +108,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				mock.Ctx.Configuration.Administration.Enabled = true
 
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "stub", "https://discord.com", "80351110224678912").
 					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
 
 				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
@@ -117,6 +119,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
 
 				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, "john", gomock.Any()).Return(nil)
+				expectTestExternalIdentitySessionRecord(t, mock)
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
 			},
@@ -137,7 +140,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 				mock.Ctx.Configuration.Administration.Enabled = true
 
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "stub", "https://discord.com", "80351110224678912").
 					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
 
 				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
@@ -148,6 +151,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
 
 				mock.StorageMock.EXPECT().UpdateUserSignInDateByUsername(mock.Ctx, "john", gomock.Any()).Return(errors.New("metadata failed"))
+				expectTestExternalIdentitySessionRecord(t, mock)
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
 			},
@@ -180,7 +184,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 			},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "stub", "https://discord.com", "80351110224678912").
 					Return(&model.ExternalIdentityLink{ID: 7, Provider: "discord", Issuer: "https://discord.com", Subject: "80351110224678912", Username: "john"}, nil)
 
 				mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
@@ -190,6 +194,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 					GetDetails("john").
 					Return(&authentication.UserDetails{Username: "john", DisplayName: "John Smith", Emails: []string{"john@example.com"}}, nil)
 
+				expectTestExternalIdentitySessionRecord(t, mock)
 				mock.StorageMock.EXPECT().UpdateExternalIdentityLinkSignIn(mock.Ctx, 7, gomock.Any()).Return(nil)
 				mock.StorageMock.EXPECT().AppendAuthenticationLog(mock.Ctx, gomock.Any()).Return(nil)
 			},
@@ -210,7 +215,7 @@ func TestFirstFactorExternalIdentityCallbackProviderTypes(t *testing.T) {
 			},
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
 				mock.StorageMock.EXPECT().
-					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "https://discord.com", "80351110224678912").
+					LoadExternalIdentityLinkBySubject(mock.Ctx, "stub", "stub", "https://discord.com", "80351110224678912").
 					Return(nil, storage.ErrNoExternalIdentityLink)
 			},
 			Assert: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
@@ -315,6 +320,10 @@ func (p *stubExternalIdentityProvider) LogoURI() string {
 	return p.logoURI
 }
 
+func (p *stubExternalIdentityProvider) Protocol() string {
+	return "stub"
+}
+
 func (p *stubExternalIdentityProvider) Type() string {
 	return "stub"
 }
@@ -343,4 +352,20 @@ func (p *stubExternalIdentityProvider) Complete(_ context.Context, request ident
 	p.requests = append(p.requests, request)
 
 	return p.complete(request)
+}
+
+func expectTestExternalIdentitySessionRecord(t *testing.T, mock *mocks.MockAutheliaCtx) {
+	t.Helper()
+
+	mock.StorageMock.EXPECT().SaveExternalIdentitySession(mock.Ctx, gomock.Any()).DoAndReturn(func(_ context.Context, record model.ExternalIdentitySession) error {
+		assert.Equal(t, "discord", record.Provider)
+		assert.Equal(t, "https://discord.com", record.Issuer)
+		assert.Equal(t, "80351110224678912", record.Subject)
+		assert.NotEmpty(t, record.PublicID)
+		assert.NotEmpty(t, record.SubjectSignature)
+		assert.Empty(t, record.IDToken)
+
+		return nil
+	})
+	mock.StorageMock.EXPECT().LoadExternalIdentityLogoutsBySession(mock.Ctx, gomock.Any()).Return(nil, nil)
 }

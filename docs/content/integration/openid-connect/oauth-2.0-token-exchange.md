@@ -68,7 +68,7 @@ as the `subject_token` is only accepted when its `azp` is the client performing 
 only ever be exchanged by the client it was issued to, even when its audience includes other clients, and a cross-client
 exchange of an ID Token is not possible.
 
-An ID Token presented as the `subject_token` must be a genuine ID Token, i.e. it must carry the `auth_time` claim; the
+An ID Token presented as the `subject_token` must be a genuine ID Token, i.e. it must carry the `azp` claim; the
 signed UserInfo response and other JWTs issued by Authelia are refused, with the client only seeing the generic
 `Unable to parse the id_token` error. The specific reason is only available in the debug logs.
 

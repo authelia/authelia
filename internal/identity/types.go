@@ -23,6 +23,19 @@ type IdentityClaims struct {
 	// AuthenticatedAt is when the user authenticated at the provider, which is the zero time when the provider didn't say.
 	AuthenticatedAt time.Time
 
+	// ClientID is the identifier Authelia is registered with the provider with. Like the other values of the session at
+	// the provider it's only set by an OpenID Connect 1.0 Provider.
+	ClientID string
+
+	// SessionID is the 'sid' claim of the ID Token, which is empty when it has none.
+	SessionID string
+
+	// SessionState is the 'session_state' of the authorization response, which is empty when it has none.
+	SessionState string
+
+	// IDToken is the ID Token as it was issued.
+	IDToken string
+
 	// RawIDToken is the claims of the ID Token, which only the claims mapping expressions consume.
 	RawIDToken map[string]any
 
@@ -45,6 +58,9 @@ type Provider interface {
 
 	// LogoURI returns the URL of the logo displayed on the sign in button of the provider, which may be empty.
 	LogoURI() string
+
+	// Protocol returns the protocol the provider uses, which is the name of the option it's configured with.
+	Protocol() string
 
 	// Type returns the type of the provider.
 	Type() string

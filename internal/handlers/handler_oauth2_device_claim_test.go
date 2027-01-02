@@ -5,6 +5,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -109,18 +110,27 @@ func TestOAuth2ConsentUserCodePOSTShouldOnlyAcceptUserCodeOnce(t *testing.T) {
 
 func TestOAuth2DeviceAuthorizationShouldCompleteTheUserCodeFlow(t *testing.T) {
 	testCases := []struct {
-		name    string
-		consent bool
-		status  int
+		name       string
+		unverified bool
+		consent    bool
+		status     int
 	}{
-		{"ShouldApprove", true, http.StatusOK},
-		{"ShouldNotApproveAfterRejection", false, http.StatusBadRequest},
+		{"ShouldApprove", false, true, http.StatusOK},
+		{"ShouldApproveWithoutTheTimeWhenItIsUnknown", true, true, http.StatusOK},
+		{"ShouldNotApproveAfterRejection", false, false, http.StatusBadRequest},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := newTestOIDCDeviceCodeConsentMock(t, 1, nil)
 			defer mock.Close()
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+
+			userSession.FirstFactorAuthnUnverified = tc.unverified
+
+			require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 			userCode := mustGetTestOIDCUserCode(t, mock)
 
@@ -157,6 +167,11 @@ func TestOAuth2DeviceAuthorizationShouldCompleteTheUserCodeFlow(t *testing.T) {
 				require.NoError(t, err)
 
 				assert.True(t, consent.Granted)
+
+				authorized := oidc.NewSession()
+
+				require.NoError(t, json.Unmarshal(device.Session, authorized))
+				assert.Equal(t, tc.unverified, authorized.Claims.AuthTime == nil)
 			} else {
 				assert.Equal(t, model.OAuth2DeviceCodeStatusDenied, device.Status)
 			}

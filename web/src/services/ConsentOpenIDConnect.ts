@@ -6,6 +6,7 @@ import axios from "axios";
 
 import { ScopeDescription } from "@components/OpenIDConnect";
 import { FlowID, SubFlow, UserCode } from "@constants/SearchParams";
+import { ExternalIdentityProvider } from "@models/ExternalIdentity";
 import {
     OpenIDConnectConsentPath,
     OpenIDConnectConsentUserCodePath,
@@ -44,6 +45,7 @@ export interface ConsentGetResponseBody {
     claims: string[];
     essential_claims: string[];
     require_login: boolean;
+    reauthentication_provider?: ExternalIdentityProvider;
     pre_configuration_lifespan?: number;
     access_mode?: ConsentAccessMode;
     access_lifespan?: number;

@@ -298,6 +298,8 @@ const (
 const (
 	timeoutExternalIdentityFlow    = time.Minute * 3
 	timeoutExternalIdentityPending = time.Minute * 15
+
+	lifespanExternalIdentityLogout = time.Minute * 5
 )
 
 const (
@@ -370,10 +372,11 @@ const (
 )
 
 const (
-	logoutTriggerUser           = "user"
-	logoutTriggerClient         = "client"
-	logoutTriggerPasswordChange = "password_change"
-	logoutTriggerPasswordReset  = "password_reset"
+	logoutTriggerUser                     = "user"
+	logoutTriggerClient                   = "client"
+	logoutTriggerPasswordChange           = "password_change"
+	logoutTriggerPasswordReset            = "password_reset"
+	logoutTriggerExternalIdentityUnlinked = "external_identity_unlinked"
 )
 
 var (

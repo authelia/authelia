@@ -180,8 +180,9 @@ func isOAuth2ConsentReauthenticationRequired(ctx *middlewares.AutheliaCtx, id st
 		return false, fmt.Errorf("error parsing the form of the consent session: %w", err)
 	}
 
-	// Only a request which limits the time of the authentication requires a login from a user who never authenticated.
-	return oidc.RequestFormRequiresLogin(form, consent.RequestedAt, time.Time{}, ctx.GetClock().Now()), nil
+	// Only a request which limits the time of the authentication requires a login from a user who never authenticated. One
+	// which only has to be told the time doesn't, as the provider is asked for it without being asked for a new login.
+	return oidc.RequestFormRequiresRecentLogin(form, consent.RequestedAt, time.Time{}, ctx.GetClock().Now()), nil
 }
 
 func validateExternalIdentityStartFlow(body *bodyPOSTExternalIdentityStart) (err error) {

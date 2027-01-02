@@ -264,11 +264,7 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, parameters url
 	// flow is left in progress so that the response of the external provider can still complete it.
 	matches := flow != nil && flow.Provider == id && ok && provider.IsResponseTo(flow.Handle, parameters)
 
-	failure := pathExternalIdentityError
-
-	if !userSession.IsAnonymous() {
-		failure = externalIdentityLinkingErrorLocation(id)
-	}
+	failure := externalIdentityCallbackErrorLocation(&userSession, flow, id, matches)
 
 	// The flow state is single use. It is taken from the session and persisted as absent before anything else about the
 	// response is validated so a replayed callback cannot reuse it.
@@ -363,9 +359,11 @@ func handleExternalIdentityCallback(ctx *middlewares.AutheliaCtx, parameters url
 
 	// The account link is looked up by the provider type, issuer, and subject alone. The 'email' claim is not verified by Authelia
 	// and must never be used to find, match, or link an account.
-	link, err := ctx.Providers.StorageProvider.LoadExternalIdentityLinkBySubject(ctx, provider.Type(), claims.Issuer, claims.Subject)
+	link, err := ctx.Providers.StorageProvider.LoadExternalIdentityLinkBySubject(ctx, provider.Protocol(), provider.Type(), claims.Issuer, claims.Subject)
 
 	switch {
+	case (err == nil || errors.Is(err, storage.ErrNoExternalIdentityLink)) && isExternalIdentityReauthentication(&userSession, flow):
+		handleExternalIdentityCallbackReauthenticate(ctx, provider, &userSession, flow, claims, link, failure)
 	case err == nil && !userSession.IsAnonymous():
 		handleExternalIdentityCallbackLinkedAuthenticated(ctx, provider, userSession.Username, link.Username)
 	case err == nil:
@@ -449,19 +447,7 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 	}
 
 	if required {
-		userSession := setPasswordChangeRequiredSession(ctx, sessionProvider, details.Username)
-
-		if err = ctx.SaveSession(&userSession); err != nil {
-			log.WithError(err).Errorf("%s: %s", logFmtErrExternalIdentityCallback, errStrUserSessionDataSave)
-
-			externalIdentityRedirect(ctx, pathExternalIdentityError)
-
-			return
-		}
-
-		doMarkAuthenticationAttemptWithRequest(ctx, true, regulation.NewBan(regulation.BanTypeNone, username, nil), regulation.AuthType1FA, flow.TargetURL, flow.RequestMethod, nil)
-
-		externalIdentityRedirect(ctx, pathRoot)
+		handleExternalIdentityCallbackPasswordChangeRequired(ctx, log, sessionProvider, flow, details.Username, username)
 
 		return
 	}
@@ -495,6 +481,12 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 		return
 	}
 
+	if !retainExternalIdentitySession(ctx, log, sessionProvider, provider, claims, userSession.PublicID, flow) {
+		externalIdentityRedirect(ctx, pathExternalIdentityError)
+
+		return
+	}
+
 	recordUserSignIn(ctx, userSession.Username)
 
 	if err = ctx.Providers.StorageProvider.UpdateExternalIdentityLinkSignIn(ctx, id, ctx.GetClock().Now()); err != nil {
@@ -510,6 +502,37 @@ func handleExternalIdentityCallbackLinked(ctx *middlewares.AutheliaCtx, provider
 	}
 
 	Handle1FARedirect(ctx, flow.TargetURL, flow.RequestMethod, userSession.Username, details.Groups)
+}
+
+func handleExternalIdentityCallbackPasswordChangeRequired(ctx *middlewares.AutheliaCtx, log *logrus.Entry, strategy session.Strategy, flow *session.ExternalIdentityFlow, username, linked string) {
+	userSession := setPasswordChangeRequiredSession(ctx, strategy, username)
+
+	if err := ctx.SaveSession(&userSession); err != nil {
+		log.WithError(err).Errorf("%s: %s", logFmtErrExternalIdentityCallback, errStrUserSessionDataSave)
+
+		externalIdentityRedirect(ctx, pathExternalIdentityError)
+
+		return
+	}
+
+	doMarkAuthenticationAttemptWithRequest(ctx, true, regulation.NewBan(regulation.BanTypeNone, linked, nil), regulation.AuthType1FA, flow.TargetURL, flow.RequestMethod, nil)
+
+	externalIdentityRedirect(ctx, pathRoot)
+}
+
+func retainExternalIdentitySession(ctx *middlewares.AutheliaCtx, log *logrus.Entry, strategy session.Strategy, provider identity.Provider, claims *identity.IdentityClaims, publicID string, flow *session.ExternalIdentityFlow) (retained bool) {
+	err := recordExternalIdentitySession(ctx, strategy, provider, claims, publicID, flow.Expires.Add(-timeoutExternalIdentityFlow))
+	if err == nil {
+		return true
+	}
+
+	log.WithError(err).Errorf("%s: the session can't be retained as a logout at the external provider or removing the link couldn't end it", logFmtErrExternalIdentityCallback)
+
+	if err = strategy.Destroy(ctx); err != nil {
+		log.WithError(err).Errorf("%s: error occurred destroying the session", logFmtErrExternalIdentityCallback)
+	}
+
+	return false
 }
 
 func handleExternalIdentityFlowRedirect(ctx *middlewares.AutheliaCtx, userSession *session.UserSession, details *authentication.UserDetails, id, flow, subflow, userCode string) {
@@ -598,6 +621,7 @@ func handleExternalIdentityCallbackUnlinked(ctx *middlewares.AutheliaCtx, provid
 	// an account.
 	userSession.ExternalIdentityPending = &session.ExternalIdentityPending{
 		Provider:       provider.ID(),
+		Protocol:       provider.Protocol(),
 		Type:           provider.Type(),
 		Issuer:         claims.Issuer,
 		Subject:        claims.Subject,

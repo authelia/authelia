@@ -37,7 +37,10 @@ func TestIDTokenSubjectValidationStrategy(t *testing.T) {
 		Expected string
 		Hint     string
 	}{
-		{Name: "ShouldAcceptIDTokenClaims", Claims: fjwt.MapClaims{"sub": "a", "iat": 1, "exp": 2, "auth_time": 1}},
+		{Name: "ShouldAcceptIDTokenClaims", Claims: fjwt.MapClaims{"sub": "a", "iat": 1, "exp": 2, "azp": "c", "auth_time": 1}},
+		{Name: "ShouldAcceptIDTokenClaimsWithoutTheAuthenticationTime", Claims: fjwt.MapClaims{"sub": "a", "iat": 1, "exp": 2, "azp": "c"}},
+		{Name: "ShouldRejectAnEmptyAuthorizedParty", Claims: fjwt.MapClaims{"sub": "a", "iat": 1, "exp": 2, "azp": ""}, Hint: "The token is not an ID Token issued by this authorization server."},
+		{Name: "ShouldRejectAnAuthorizedPartyWhichIsNotAString", Claims: fjwt.MapClaims{"sub": "a", "iat": 1, "exp": 2, "azp": 1}, Hint: "The token is not an ID Token issued by this authorization server."},
 		{Name: "ShouldRejectUserInfoClaims", Claims: fjwt.MapClaims{"sub": "a", "iat": 1, "exp": 2, "jti": "b"}, Hint: "The token is not an ID Token issued by this authorization server."},
 		{Name: "ShouldRejectNilClaims", Hint: "The token is not an ID Token issued by this authorization server."},
 		{Name: "ShouldPropagateUnderlyingError", Err: errUnderlying, Expected: "underlying failure"},

@@ -94,6 +94,40 @@ func TestProvisionOAuth2SessionIDCollector(t *testing.T) {
 	}
 }
 
+func TestProvisionExternalIdentitySessionCollector(t *testing.T) {
+	mockStorage := mocks.NewMockStorage(gomock.NewController(t))
+
+	testCases := []struct {
+		name       string
+		repository session.Repository
+		storage    storage.Provider
+		expected   bool
+	}{
+		{"ShouldProvisionWithoutAnyExternalIdentityProvider", &testSessionRepository{}, mockStorage, true},
+		{"ShouldNotProvisionWithoutRepository", nil, mockStorage, false},
+		{"ShouldNotProvisionWithoutStorage", &testSessionRepository{}, nil, false},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := newMockServiceCtx()
+			ctx.providers.SessionRepository = tc.repository
+			ctx.providers.StorageProvider = tc.storage
+
+			service, err := ProvisionExternalIdentitySessionCollector(ctx)
+			require.NoError(t, err)
+
+			if tc.expected {
+				require.NotNil(t, service)
+				assert.Equal(t, serviceTypeCollector, service.ServiceType())
+				assert.Equal(t, "external_identity_session", service.ServiceName())
+			} else {
+				assert.Nil(t, service)
+			}
+		})
+	}
+}
+
 func TestProvisionOAuth2SessionLogoutTaskCollector(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockStorage := mocks.NewMockStorage(ctrl)

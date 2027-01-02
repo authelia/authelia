@@ -166,6 +166,21 @@ func (mr *MockStorageMockRecorder) Commit(ctx any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Commit", reflect.TypeOf((*MockStorage)(nil).Commit), ctx)
 }
 
+// ConsumeExternalIdentityEndSession mocks base method.
+func (m *MockStorage) ConsumeExternalIdentityEndSession(ctx context.Context, signature string) (*model.ExternalIdentityEndSession, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ConsumeExternalIdentityEndSession", ctx, signature)
+	ret0, _ := ret[0].(*model.ExternalIdentityEndSession)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ConsumeExternalIdentityEndSession indicates an expected call of ConsumeExternalIdentityEndSession.
+func (mr *MockStorageMockRecorder) ConsumeExternalIdentityEndSession(ctx, signature any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ConsumeExternalIdentityEndSession", reflect.TypeOf((*MockStorage)(nil).ConsumeExternalIdentityEndSession), ctx, signature)
+}
+
 // ConsumeIdentityVerification mocks base method.
 func (m *MockStorage) ConsumeIdentityVerification(ctx context.Context, jti string, ip model.NullIP) error {
 	m.ctrl.T.Helper()
@@ -367,6 +382,34 @@ func (mr *MockStorageMockRecorder) DeleteCachedData(ctx, name any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCachedData", reflect.TypeOf((*MockStorage)(nil).DeleteCachedData), ctx, name)
 }
 
+// DeleteExpiredExternalIdentityEndSessions mocks base method.
+func (m *MockStorage) DeleteExpiredExternalIdentityEndSessions(ctx context.Context, now time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredExternalIdentityEndSessions", ctx, now)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredExternalIdentityEndSessions indicates an expected call of DeleteExpiredExternalIdentityEndSessions.
+func (mr *MockStorageMockRecorder) DeleteExpiredExternalIdentityEndSessions(ctx, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredExternalIdentityEndSessions", reflect.TypeOf((*MockStorage)(nil).DeleteExpiredExternalIdentityEndSessions), ctx, now)
+}
+
+// DeleteExpiredExternalIdentityLogouts mocks base method.
+func (m *MockStorage) DeleteExpiredExternalIdentityLogouts(ctx context.Context, now time.Time) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExpiredExternalIdentityLogouts", ctx, now)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExpiredExternalIdentityLogouts indicates an expected call of DeleteExpiredExternalIdentityLogouts.
+func (mr *MockStorageMockRecorder) DeleteExpiredExternalIdentityLogouts(ctx, now any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExpiredExternalIdentityLogouts", reflect.TypeOf((*MockStorage)(nil).DeleteExpiredExternalIdentityLogouts), ctx, now)
+}
+
 // DeleteExpiredOAuth2BlacklistedIssuerJTIs mocks base method.
 func (m *MockStorage) DeleteExpiredOAuth2BlacklistedIssuerJTIs(ctx context.Context, now time.Time) error {
 	m.ctrl.T.Helper()
@@ -491,6 +534,20 @@ func (m *MockStorage) DeleteExternalIdentityLink(ctx context.Context, username s
 func (mr *MockStorageMockRecorder) DeleteExternalIdentityLink(ctx, username, id any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExternalIdentityLink", reflect.TypeOf((*MockStorage)(nil).DeleteExternalIdentityLink), ctx, username, id)
+}
+
+// DeleteExternalIdentitySession mocks base method.
+func (m *MockStorage) DeleteExternalIdentitySession(ctx context.Context, id int) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeleteExternalIdentitySession", ctx, id)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// DeleteExternalIdentitySession indicates an expected call of DeleteExternalIdentitySession.
+func (mr *MockStorageMockRecorder) DeleteExternalIdentitySession(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteExternalIdentitySession", reflect.TypeOf((*MockStorage)(nil).DeleteExternalIdentitySession), ctx, id)
 }
 
 // DeleteIdentityVerificationsByUsername mocks base method.
@@ -905,18 +962,18 @@ func (mr *MockStorageMockRecorder) LoadExternalIdentityLinkByID(ctx, id any) *go
 }
 
 // LoadExternalIdentityLinkBySubject mocks base method.
-func (m *MockStorage) LoadExternalIdentityLinkBySubject(ctx context.Context, providerType, issuer, subject string) (*model.ExternalIdentityLink, error) {
+func (m *MockStorage) LoadExternalIdentityLinkBySubject(ctx context.Context, protocol, providerType, issuer, subject string) (*model.ExternalIdentityLink, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "LoadExternalIdentityLinkBySubject", ctx, providerType, issuer, subject)
+	ret := m.ctrl.Call(m, "LoadExternalIdentityLinkBySubject", ctx, protocol, providerType, issuer, subject)
 	ret0, _ := ret[0].(*model.ExternalIdentityLink)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // LoadExternalIdentityLinkBySubject indicates an expected call of LoadExternalIdentityLinkBySubject.
-func (mr *MockStorageMockRecorder) LoadExternalIdentityLinkBySubject(ctx, providerType, issuer, subject any) *gomock.Call {
+func (mr *MockStorageMockRecorder) LoadExternalIdentityLinkBySubject(ctx, protocol, providerType, issuer, subject any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentityLinkBySubject", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentityLinkBySubject), ctx, providerType, issuer, subject)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentityLinkBySubject", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentityLinkBySubject), ctx, protocol, providerType, issuer, subject)
 }
 
 // LoadExternalIdentityLinksByUsername mocks base method.
@@ -932,6 +989,66 @@ func (m *MockStorage) LoadExternalIdentityLinksByUsername(ctx context.Context, u
 func (mr *MockStorageMockRecorder) LoadExternalIdentityLinksByUsername(ctx, username any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentityLinksByUsername", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentityLinksByUsername), ctx, username)
+}
+
+// LoadExternalIdentityLogoutsBySession mocks base method.
+func (m *MockStorage) LoadExternalIdentityLogoutsBySession(ctx context.Context, arg1 model.ExternalIdentitySession) ([]model.ExternalIdentityLogout, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadExternalIdentityLogoutsBySession", ctx, arg1)
+	ret0, _ := ret[0].([]model.ExternalIdentityLogout)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadExternalIdentityLogoutsBySession indicates an expected call of LoadExternalIdentityLogoutsBySession.
+func (mr *MockStorageMockRecorder) LoadExternalIdentityLogoutsBySession(ctx, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentityLogoutsBySession", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentityLogoutsBySession), ctx, arg1)
+}
+
+// LoadExternalIdentitySession mocks base method.
+func (m *MockStorage) LoadExternalIdentitySession(ctx context.Context, sessionIssuer, publicID string) (*model.ExternalIdentitySession, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadExternalIdentitySession", ctx, sessionIssuer, publicID)
+	ret0, _ := ret[0].(*model.ExternalIdentitySession)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadExternalIdentitySession indicates an expected call of LoadExternalIdentitySession.
+func (mr *MockStorageMockRecorder) LoadExternalIdentitySession(ctx, sessionIssuer, publicID any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentitySession", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentitySession), ctx, sessionIssuer, publicID)
+}
+
+// LoadExternalIdentitySessions mocks base method.
+func (m *MockStorage) LoadExternalIdentitySessions(ctx context.Context, after, limit int) ([]model.ExternalIdentitySession, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadExternalIdentitySessions", ctx, after, limit)
+	ret0, _ := ret[0].([]model.ExternalIdentitySession)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadExternalIdentitySessions indicates an expected call of LoadExternalIdentitySessions.
+func (mr *MockStorageMockRecorder) LoadExternalIdentitySessions(ctx, after, limit any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentitySessions", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentitySessions), ctx, after, limit)
+}
+
+// LoadExternalIdentitySessionsByLogout mocks base method.
+func (m *MockStorage) LoadExternalIdentitySessionsByLogout(ctx context.Context, logout model.ExternalIdentityLogout) ([]model.ExternalIdentitySession, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "LoadExternalIdentitySessionsByLogout", ctx, logout)
+	ret0, _ := ret[0].([]model.ExternalIdentitySession)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// LoadExternalIdentitySessionsByLogout indicates an expected call of LoadExternalIdentitySessionsByLogout.
+func (mr *MockStorageMockRecorder) LoadExternalIdentitySessionsByLogout(ctx, logout any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "LoadExternalIdentitySessionsByLogout", reflect.TypeOf((*MockStorage)(nil).LoadExternalIdentitySessionsByLogout), ctx, logout)
 }
 
 // LoadHMACKey mocks base method.
@@ -1907,6 +2024,20 @@ func (mr *MockStorageMockRecorder) SaveCachedData(ctx, data any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveCachedData", reflect.TypeOf((*MockStorage)(nil).SaveCachedData), ctx, data)
 }
 
+// SaveExternalIdentityEndSession mocks base method.
+func (m *MockStorage) SaveExternalIdentityEndSession(ctx context.Context, arg1 model.ExternalIdentityEndSession) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveExternalIdentityEndSession", ctx, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveExternalIdentityEndSession indicates an expected call of SaveExternalIdentityEndSession.
+func (mr *MockStorageMockRecorder) SaveExternalIdentityEndSession(ctx, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveExternalIdentityEndSession", reflect.TypeOf((*MockStorage)(nil).SaveExternalIdentityEndSession), ctx, arg1)
+}
+
 // SaveExternalIdentityLink mocks base method.
 func (m *MockStorage) SaveExternalIdentityLink(ctx context.Context, link model.ExternalIdentityLink) error {
 	m.ctrl.T.Helper()
@@ -1919,6 +2050,34 @@ func (m *MockStorage) SaveExternalIdentityLink(ctx context.Context, link model.E
 func (mr *MockStorageMockRecorder) SaveExternalIdentityLink(ctx, link any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveExternalIdentityLink", reflect.TypeOf((*MockStorage)(nil).SaveExternalIdentityLink), ctx, link)
+}
+
+// SaveExternalIdentityLogout mocks base method.
+func (m *MockStorage) SaveExternalIdentityLogout(ctx context.Context, logout model.ExternalIdentityLogout) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveExternalIdentityLogout", ctx, logout)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveExternalIdentityLogout indicates an expected call of SaveExternalIdentityLogout.
+func (mr *MockStorageMockRecorder) SaveExternalIdentityLogout(ctx, logout any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveExternalIdentityLogout", reflect.TypeOf((*MockStorage)(nil).SaveExternalIdentityLogout), ctx, logout)
+}
+
+// SaveExternalIdentitySession mocks base method.
+func (m *MockStorage) SaveExternalIdentitySession(ctx context.Context, arg1 model.ExternalIdentitySession) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "SaveExternalIdentitySession", ctx, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// SaveExternalIdentitySession indicates an expected call of SaveExternalIdentitySession.
+func (mr *MockStorageMockRecorder) SaveExternalIdentitySession(ctx, arg1 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SaveExternalIdentitySession", reflect.TypeOf((*MockStorage)(nil).SaveExternalIdentitySession), ctx, arg1)
 }
 
 // SaveIdentityVerification mocks base method.

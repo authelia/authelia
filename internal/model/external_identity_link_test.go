@@ -30,13 +30,14 @@ func TestExternalIdentityLinkMarshalJSON(t *testing.T) {
 			model.ExternalIdentityLink{
 				ID:        1,
 				CreatedAt: createdAt,
+				Protocol:  "oauth2",
 				Type:      "openid_connect",
 				Provider:  "example",
 				Issuer:    "https://op.example.com",
 				Subject:   "abc123",
 				Username:  "confidential-john",
 			},
-			`{"id":1,"created_at":"2026-01-01T00:00:00Z","type":"openid_connect","provider":"example","issuer":"https://op.example.com","subject":"abc123"}`,
+			`{"id":1,"created_at":"2026-01-01T00:00:00Z","protocol":"oauth2","type":"openid_connect","provider":"example","issuer":"https://op.example.com","subject":"abc123"}`,
 		},
 		{
 			"ShouldIncludeLastUsedAtRemoteUsernameAndEmailWhenSet",
@@ -44,6 +45,7 @@ func TestExternalIdentityLinkMarshalJSON(t *testing.T) {
 				ID:             1,
 				CreatedAt:      createdAt,
 				LastUsedAt:     sql.NullTime{Valid: true, Time: lastUsedAt},
+				Protocol:       "oauth2",
 				Type:           "openid_connect",
 				Provider:       "example",
 				Issuer:         "https://op.example.com",
@@ -52,7 +54,7 @@ func TestExternalIdentityLinkMarshalJSON(t *testing.T) {
 				RemoteUsername: sql.NullString{Valid: true, String: "john@idp.example"},
 				Email:          sql.NullString{Valid: true, String: "john@idp.example"},
 			},
-			`{"id":1,"created_at":"2026-01-01T00:00:00Z","last_used_at":"2026-02-01T00:00:00Z","type":"openid_connect","provider":"example","issuer":"https://op.example.com","subject":"abc123","remote_username":"john@idp.example","email":"john@idp.example"}`,
+			`{"id":1,"created_at":"2026-01-01T00:00:00Z","last_used_at":"2026-02-01T00:00:00Z","protocol":"oauth2","type":"openid_connect","provider":"example","issuer":"https://op.example.com","subject":"abc123","remote_username":"john@idp.example","email":"john@idp.example"}`,
 		},
 	}
 

@@ -7,6 +7,8 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rpadovani/sqlx-v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -552,6 +555,11 @@ func TestSchemaEncryptionChangeKeyWithAllData(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte("cache-value"), cached.Value)
 
+	external, err := provider.LoadExternalIdentitySession(ctx, "issuer", "public-id")
+	require.NoError(t, err)
+	require.NotNil(t, external)
+	assert.Equal(t, []byte("the.id.token"), external.IDToken)
+
 	require.NoError(t, provider.Close())
 }
 
@@ -949,6 +957,17 @@ func seedAllEncryptedData(t *testing.T, provider *SQLiteProvider, ctx context.Co
 		Value:     []byte("cache-value"),
 		Encrypted: true,
 	}))
+
+	require.NoError(t, provider.SaveExternalIdentitySession(ctx, model.NewExternalIdentitySession(model.ExternalIdentitySession{
+		Protocol: "oauth2", SessionIssuer: "issuer",
+		PublicID:  "public-id",
+		Provider:  "example",
+		ClientID:  "client",
+		Issuer:    "https://op.example.com",
+		Subject:   "abc123",
+		IDToken:   []byte("the.id.token"),
+		CreatedAt: time.Now().Truncate(time.Second),
+	})))
 }
 
 func newTestSQLiteProviderWithEncryption(t *testing.T) *SQLiteProvider {
@@ -970,3 +989,38 @@ func newTestSQLiteProviderWithEncryption(t *testing.T) *SQLiteProvider {
 
 	return provider
 }
+
+func TestSchemaEncryptionCheckKeyExternalIdentitySessionShouldReturnIterationError(t *testing.T) {
+	db := sqlx.NewDb(sql.OpenDB(testFailingRows{}), providerSQLite)
+
+	defer db.Close()
+
+	table, result := schemaEncryptionCheckKeyExternalIdentitySession(t.Context(), &SQLProvider{db: &SQLXWrapDB{DB: db}}, nil)
+
+	assert.Equal(t, tableExternalIdentitySession, table)
+	assert.EqualError(t, result.Error, "error iterating external identity sessions: connection lost")
+}
+
+type testFailingRows struct{}
+
+func (d testFailingRows) Open(string) (driver.Conn, error) { return d, nil }
+
+func (d testFailingRows) Connect(context.Context) (driver.Conn, error) { return d, nil }
+
+func (d testFailingRows) Driver() driver.Driver { return d }
+
+func (d testFailingRows) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("not supported")
+}
+
+func (d testFailingRows) Begin() (driver.Tx, error) { return nil, errors.New("not supported") }
+
+func (d testFailingRows) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
+	return d, nil
+}
+
+func (d testFailingRows) Columns() []string { return []string{"id"} }
+
+func (d testFailingRows) Close() error { return nil }
+
+func (d testFailingRows) Next([]driver.Value) error { return errors.New("connection lost") }

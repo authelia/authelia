@@ -405,11 +405,20 @@ func TestUserExternalIdentityLinkDELETE(t *testing.T) {
 			Name: "ShouldDeleteScopedToTheUser",
 			ID:   "1",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, storage.ErrNoExternalIdentityLink)
 				mock.StorageMock.EXPECT().
 					DeleteExternalIdentityLink(mock.Ctx, "john", 1).
 					Return(nil)
 			},
 			Expected: `{"status":"OK"}`,
+		},
+		{
+			Name: "ShouldNotDeleteWhenTheLinkCanNotBeLoaded",
+			ID:   "1",
+			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, errors.New("connection refused"))
+			},
+			Expected: `{"status":"KO","code":"external_identity_unlink_failed","message":"Unable to remove the external account link."}`,
 		},
 		{
 			Name:     "ShouldRejectNonNumericID",
@@ -421,6 +430,7 @@ func TestUserExternalIdentityLinkDELETE(t *testing.T) {
 			Name: "ShouldRejectWhenLinkBelongsToAnotherUser",
 			ID:   "2",
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, storage.ErrNoExternalIdentityLink)
 				mock.StorageMock.EXPECT().
 					DeleteExternalIdentityLink(mock.Ctx, "john", 2).
 					Return(storage.ErrNoExternalIdentityLink)
@@ -477,6 +487,7 @@ func TestUserExternalIdentityLinkDELETERequiresElevatedSession(t *testing.T) {
 			Name:     "ShouldAllowElevatedSession",
 			Elevated: true,
 			Setup: func(t *testing.T, mock *mocks.MockAutheliaCtx) {
+				mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return(nil, storage.ErrNoExternalIdentityLink)
 				mock.StorageMock.EXPECT().
 					DeleteExternalIdentityLink(mock.Ctx, "john", 1).
 					Return(nil)
@@ -527,6 +538,109 @@ func TestUserExternalIdentityLinkDELETERequiresElevatedSession(t *testing.T) {
 
 			if tc.Assert != nil {
 				tc.Assert(t, mock)
+			}
+		})
+	}
+}
+
+func TestUserExternalIdentityLinkDELETEShouldEndTheSessions(t *testing.T) {
+	const (
+		issuer     = "https://discord.com"
+		subject    = "80351110224678912"
+		incomplete = `{"status":"OK","code":"user_sessions_logout_incomplete","message":"Some sessions could not be signed out."}`
+	)
+
+	refused := errors.New("connection refused")
+
+	testCases := []struct {
+		name          string
+		invalid       bool
+		save          error
+		load          error
+		remove        error
+		expectedCode  int
+		expectedBody  string
+		expectedEnded bool
+	}{
+		{name: "ShouldEndTheOtherSessions", expectedCode: fasthttp.StatusOK, expectedBody: `{"status":"OK"}`, expectedEnded: true},
+		{name: "ShouldEndTheOtherSessionsWhenTheLogoutCanNotBeRecorded", save: refused, expectedCode: fasthttp.StatusMultiStatus, expectedBody: incomplete, expectedEnded: true},
+		{name: "ShouldWarnWhenTheSessionsCanNotBeLoaded", load: refused, expectedCode: fasthttp.StatusMultiStatus, expectedBody: incomplete},
+		{name: "ShouldWarnWhenTheRecordCanNotBeDeleted", remove: refused, expectedCode: fasthttp.StatusMultiStatus, expectedBody: incomplete, expectedEnded: true},
+		{name: "ShouldNotTrustALinkWithAnInvalidSignature", invalid: true, expectedCode: fasthttp.StatusMultiStatus, expectedBody: incomplete},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			mock := mocks.NewMockAutheliaCtx(t)
+
+			defer mock.Close()
+
+			strategy, err := mock.Ctx.GetSessionProvider()
+			require.NoError(t, err)
+
+			create := func() (publicID string) {
+				mock.Ctx.Request.Header.DelAllCookies()
+				mock.Ctx.Response.Header.DelAllCookies()
+
+				userSession := strategy.New("john")
+				userSession.AuthenticationMethodRefs.FederatedIdentity = true
+
+				require.NoError(t, strategy.Save(mock.Ctx, &userSession))
+				require.NotEmpty(t, userSession.PublicID)
+
+				return userSession.PublicID
+			}
+
+			stolen, password, current := create(), create(), create()
+
+			userSession, err := mock.Ctx.GetSession()
+			require.NoError(t, err)
+			require.Equal(t, current, userSession.PublicID)
+
+			record := func(id int, publicID string) model.ExternalIdentitySession {
+				return model.NewExternalIdentitySession(model.ExternalIdentitySession{Protocol: "oauth2", ID: id, SessionIssuer: strategy.GetIssuer(), PublicID: publicID, Provider: "discord", Issuer: issuer, Subject: subject})
+			}
+
+			calls := []any{
+				mock.StorageMock.EXPECT().LoadExternalIdentityLinksByUsername(mock.Ctx, "john").Return([]model.ExternalIdentityLink{
+					{ID: 1, Provider: "github", Issuer: "https://github.com", Subject: "1", Username: "john", SignatureValid: true},
+					{ID: 2, Protocol: "oauth2", Provider: "discord", Issuer: issuer, Subject: subject, Username: "john", SignatureValid: !tc.invalid},
+				}, nil),
+				mock.StorageMock.EXPECT().DeleteExternalIdentityLink(mock.Ctx, "john", 2).Return(nil),
+			}
+
+			if !tc.invalid {
+				calls = append(calls,
+					mock.StorageMock.EXPECT().SaveExternalIdentityLogout(mock.Ctx, gomock.Any()).DoAndReturn(func(_ context.Context, logout model.ExternalIdentityLogout) error {
+						now := mock.Ctx.GetClock().Now()
+
+						assert.True(t, logout.IncludesSignIn(record(0, "other"), now.Add(-time.Minute), now), "a sign in which is in progress must be refused")
+						assert.False(t, logout.IncludesSignIn(record(0, "other"), now.Add(time.Minute), now.Add(time.Minute)), "the user must be able to link the account again and use it")
+
+						return tc.save
+					}),
+					mock.StorageMock.EXPECT().LoadExternalIdentitySessionsByLogout(mock.Ctx, gomock.Any()).
+						Return([]model.ExternalIdentitySession{record(5, current), record(6, stolen)}, tc.load),
+				)
+			}
+
+			if tc.expectedEnded {
+				calls = append(calls, mock.StorageMock.EXPECT().DeleteExternalIdentitySession(mock.Ctx, 6).Return(tc.remove))
+			}
+
+			gomock.InOrder(calls...)
+
+			mock.Ctx.SetUserValue("linkID", "2")
+
+			UserExternalIdentityLinkDELETE(mock.Ctx)
+
+			assert.Equal(t, tc.expectedCode, mock.Ctx.Response.StatusCode())
+			assert.Equal(t, tc.expectedBody, string(mock.Ctx.Response.Body()))
+
+			for publicID, expected := range map[string]bool{stolen: !tc.expectedEnded, password: true, current: true} {
+				exists, err := strategy.Exists(mock.Ctx, publicID)
+				require.NoError(t, err)
+				assert.Equal(t, expected, exists)
 			}
 		})
 	}

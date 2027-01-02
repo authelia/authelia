@@ -157,6 +157,7 @@ type ExternalIdentityFlow struct {
 // holds no tokens.
 type ExternalIdentityPending struct {
 	Provider       string    `msg:"p"`
+	Protocol       string    `msg:"pro"`
 	Type           string    `msg:"typ"`
 	Issuer         string    `msg:"iss"`
 	Subject        string    `msg:"sub"`

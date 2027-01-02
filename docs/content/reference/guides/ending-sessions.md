@@ -54,8 +54,12 @@ this.
 | Reset your password, without a second factor method |    No change    |                     Signed out                      |              **Lose access**              |
 |  Reset your password, with a second factor method   |    No change    | Stay signed in, see [below](#resetting-a-password)  | Keep access until you sign out everywhere |
 |        Add or remove a second factor method         | Stays signed in | Stay signed in, and you're offered to sign them out |                Keep access                |
+|          Remove a linked external account           | Stays signed in |   Signed out if they signed in with that account    |                Keep access                |
 
 You can find Sign Out Other Sessions and Sign Out Everywhere by opening the settings and selecting Security.
+
+If you see a warning about signing out your other sessions after removing a linked external account, some of them may still
+be signed in. Use Sign Out Other Sessions to end them.
 
 When Authelia is configured for more than one domain, each domain has its own session in the same browser. Signing out
 only ends the session for the domain you sign out of, and counts the others as other sessions.

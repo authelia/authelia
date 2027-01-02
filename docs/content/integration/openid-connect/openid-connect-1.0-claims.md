@@ -216,7 +216,7 @@ the [OpenID Connect 1.0](https://openid.net/connect/) specification.
 |    aud    | array[string] |       _N/A_        |    [ID Token]    |                          Audience                           |
 |    exp    |    number     |       _N/A_        |    [ID Token]    |                           Expires                           |
 |    iat    |    number     |       _N/A_        |    [ID Token]    |             The time when the token was minted              |
-| auth_time |    number     |       _N/A_        |    [ID Token]    |        The time the user authenticated with Authelia        |
+| auth_time |    number     |       _N/A_        |    [ID Token]    |  When the user authenticated with Authelia, if it's known   |
 |   nonce   |    string     |       _N/A_        |    [ID Token]    |        The time the user authenticated with Authelia        |
 |    amr    | array[string] |       _N/A_        |    [ID Token]    | An [RFC8176] list of authentication method reference values |
 |    azp    |    string     |    id (client)     |    [ID Token]    |                    The authorized party                     |

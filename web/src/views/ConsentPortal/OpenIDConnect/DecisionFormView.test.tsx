@@ -10,6 +10,7 @@ import {
     postConsentResponseReject,
     putDeviceCodeFlowUserCode,
 } from "@services/ConsentOpenIDConnect";
+import { postExternalIdentityStart } from "@services/ExternalIdentity";
 import { postFirstFactorReauthenticate } from "@services/Password";
 import { AuthenticationLevel } from "@services/State";
 import DecisionFormView from "@views/ConsentPortal/OpenIDConnect/DecisionFormView";
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
     flow: { flow: "openid-connect", id: null as null | string, subflow: null as null | string },
     layoutProps: { current: null as any },
     navigate: vi.fn(),
+    query: { current: {} as Record<string, string> },
     redirect: vi.fn(),
     resetNotification: vi.fn(),
     userCode: { current: null as null | string },
@@ -43,6 +45,10 @@ vi.mock("@hooks/Flow", () => ({
 
 vi.mock("@hooks/OpenIDConnect", () => ({
     useUserCode: () => mocks.userCode.current,
+}));
+
+vi.mock("@hooks/QueryParam", () => ({
+    useQueryParam: (name: string) => mocks.query.current[name],
 }));
 
 vi.mock("@hooks/Redirector", () => ({
@@ -71,6 +77,10 @@ vi.mock("@services/ConsentOpenIDConnect", () => ({
     postConsentResponseAccept: vi.fn(),
     postConsentResponseReject: vi.fn(),
     putDeviceCodeFlowUserCode: vi.fn(),
+}));
+
+vi.mock("@services/ExternalIdentity", () => ({
+    postExternalIdentityStart: vi.fn(),
 }));
 
 vi.mock("@services/Password", () => ({
@@ -111,6 +121,8 @@ const response = (overrides: Partial<any> = {}) => ({
     scopes: ["openid", "profile"],
     ...overrides,
 });
+
+const provider = { id: "example", name: "Example", type: "openid_connect" };
 
 const completionQuery = (decision: string) => ({
     decision,
@@ -154,6 +166,7 @@ beforeEach(() => {
     mocks.flow.id = "flow-1";
     mocks.flow.subflow = null;
     mocks.userCode.current = null;
+    mocks.query.current = {};
     mocks.layoutProps.current = null;
 
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -594,6 +607,68 @@ it("reauthenticates and then accepts when the password is submitted", async () =
     );
     expect(postConsentResponseAccept).toHaveBeenCalledWith(false, "test-client", [], "flow-1", null);
     expect(mocks.redirect).toHaveBeenCalledWith("https://app.example.com/callback");
+});
+
+it("only offers the password when there is no provider to confirm with", async () => {
+    await renderLoaded(response({ require_login: true }));
+
+    await acceptToReauthentication();
+
+    expect(document.getElementById("openid-consent-authenticate-provider")).not.toBeInTheDocument();
+});
+
+it("does not offer the provider before the request is accepted", async () => {
+    await renderLoaded(response({ reauthentication_provider: provider, require_login: true }));
+
+    expect(document.getElementById("openid-consent-authenticate-provider")).not.toBeInTheDocument();
+});
+
+it("sends the user to the provider they signed in with", async () => {
+    vi.mocked(postExternalIdentityStart).mockResolvedValue({ authorization_url: "https://op.example.com/authorize" });
+
+    await renderLoaded(response({ reauthentication_provider: provider, require_login: true }));
+
+    await acceptToReauthentication();
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("openid-consent-authenticate-provider")!);
+    });
+
+    expect(postExternalIdentityStart).toHaveBeenCalledWith("example", {
+        flow: "openid-connect",
+        flowID: "flow-1",
+        keepMeLoggedIn: false,
+    });
+    expect(mocks.redirect).toHaveBeenCalledWith("https://op.example.com/authorize");
+    expect(postConsentResponseAccept).not.toHaveBeenCalled();
+    expect(postFirstFactorReauthenticate).not.toHaveBeenCalled();
+});
+
+it("reports when the sign in with the provider can not be started", async () => {
+    vi.mocked(postExternalIdentityStart).mockRejectedValue(new Error("network"));
+
+    await renderLoaded(response({ reauthentication_provider: provider, require_login: true }));
+
+    await acceptToReauthentication();
+
+    await act(async () => {
+        fireEvent.click(document.getElementById("openid-consent-authenticate-provider")!);
+    });
+
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+        "There was an issue signing in with the external provider",
+    );
+});
+
+it("reports a sign in with the provider which failed", async () => {
+    mocks.query.current = { external_identity_error: "true" };
+
+    await renderLoaded(response({ require_login: true }));
+
+    expect(mocks.createErrorNotification).toHaveBeenCalledWith(
+        "There was an issue signing in with the external provider",
+    );
 });
 
 it("reports an incorrect password inline and allows another attempt", async () => {

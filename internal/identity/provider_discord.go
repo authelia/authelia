@@ -65,6 +65,11 @@ func (p *DiscordProvider) LogoURI() string {
 	return p.logoURI
 }
 
+// Protocol implements Provider.
+func (p *DiscordProvider) Protocol() string {
+	return ProtocolOAuth2
+}
+
 // Type implements Provider.
 func (p *DiscordProvider) Type() string {
 	return ProviderTypeDiscord

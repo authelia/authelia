@@ -12,9 +12,10 @@ import (
 	fjwt "authelia.com/provider/oauth2/token/jwt"
 )
 
-// IDTokenSubjectValidationStrategy wraps an openid.TokenValidationStrategy and additionally requires the claims that
-// Authelia issues in ID Tokens and never in the other JWTs it signs with the same keys (such as signed UserInfo
-// responses), so that only genuine ID Tokens are accepted as RFC 8693 subject tokens.
+// IDTokenSubjectValidationStrategy wraps an openid.TokenValidationStrategy and additionally requires the 'azp' claim, so
+// that only genuine ID Tokens are accepted as RFC 8693 subject tokens. Authelia issues it in every ID Token, and doesn't
+// issue it alongside the 'exp' claim, which the wrapped strategy requires, in the other JWTs it signs with the same keys
+// such as signed UserInfo responses. The 'auth_time' claim isn't required as it's absent when the time is unknown.
 type IDTokenSubjectValidationStrategy struct {
 	openid.TokenValidationStrategy
 }
@@ -25,7 +26,7 @@ func (s *IDTokenSubjectValidationStrategy) ValidateIDToken(ctx context.Context, 
 		return nil, err
 	}
 
-	if _, ok := claims[ClaimAuthenticationTime]; !ok {
+	if azp, _ := claims[ClaimAuthorizedParty].(string); azp == "" {
 		return nil, oauthelia2.ErrInvalidRequest.WithHint("The token is not an ID Token issued by this authorization server.")
 	}
 

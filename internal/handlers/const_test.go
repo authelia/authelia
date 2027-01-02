@@ -110,3 +110,7 @@ var (
 	regexpOAuth2AuthorizationBounceRefresh = regexp.MustCompile(`<meta http-equiv="refresh" content="([^"]*)">`)
 	regexpOAuth2AuthorizationBounceLink    = regexp.MustCompile(`<a href="([^"]*)">`)
 )
+
+const (
+	testExternalIdentityIssuer = "https://op.example.com"
+)

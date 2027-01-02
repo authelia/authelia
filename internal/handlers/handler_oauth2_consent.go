@@ -106,6 +106,10 @@ func handleOAuth2ConsentFlowIDGET(ctx *middlewares.AutheliaCtx, raw []byte, devi
 
 	body := client.GetConsentResponseBody(consent, form, userSession.LastVerifiedAuthenticatedTime(), ctx.GetClock().Now(), deviceAuthorization)
 
+	if body.RequireLogin && !deviceAuthorization {
+		body.ReauthenticationProvider = externalIdentityReauthenticationProvider(ctx, &userSession)
+	}
+
 	if body.PreConfiguration {
 		body.PreConfigurationLifespan = int64(client.GetConsentPolicy().Duration.Seconds())
 	}

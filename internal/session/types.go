@@ -90,6 +90,10 @@ type Provider interface {
 	// domain, except the sessions with one of the excluded public identifiers, attempting every domain and returning
 	// the failures joined.
 	DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error)
+
+	// DestroyByPublicID removes the persisted session with the given public identifier of the Strategy with the given
+	// issuer. It succeeds when there is no such session, and returns an error when there is no such Strategy.
+	DestroyByPublicID(ctx context.Context, issuer, pid string) (username string, err error)
 }
 
 // The Strategy is the main interface consumers of this API should be using. This allows inspecting the session config,
@@ -180,6 +184,10 @@ type Strategy interface {
 	// except the sessions with one of the excluded public identifiers, attempting every session and returning the
 	// failures joined. It doesn't affect the cookies of any request.
 	DestroyByUsername(ctx context.Context, username string, exclude ...string) (err error)
+
+	// DestroyByPublicID removes the persisted session with the given public identifier. It succeeds when there is no such
+	// session, and doesn't affect the cookies of any request.
+	DestroyByPublicID(ctx context.Context, pid string) (username string, err error)
 }
 
 // The AuthzStrategy is the restricted view of a Strategy for the authorization endpoints. It resolves the session from

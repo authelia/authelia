@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { useNotifications } from "@contexts/NotificationsContext";
 import { ExternalIdentityLink } from "@models/ExternalIdentity";
+import { translateErrorCode } from "@services/ErrorCode";
 import { deleteExternalIdentityLink } from "@services/ExternalIdentity";
 import DeleteDialog from "@views/Settings/TwoFactorAuthentication/DeleteDialog";
 
@@ -16,8 +17,8 @@ interface Props {
 }
 
 const ExternalIdentityLinkDeleteDialog = function (props: Props) {
-    const { t: translate } = useTranslation("settings");
-    const { createErrorNotification, createSuccessNotification } = useNotifications();
+    const { t: translate } = useTranslation(["settings", "portal"]);
+    const { createErrorNotification, createSuccessNotification, createWarnNotification } = useNotifications();
 
     const handleCancel = () => {
         props.handleClose();
@@ -30,8 +31,10 @@ const ExternalIdentityLinkDeleteDialog = function (props: Props) {
 
         const item = translate("{{name}} account", { name: props.link.provider_name });
 
+        let warning: string | undefined;
+
         try {
-            await deleteExternalIdentityLink(props.link.id);
+            ({ warning } = await deleteExternalIdentityLink(props.link.id));
         } catch (err) {
             console.error(err);
 
@@ -52,6 +55,12 @@ const ExternalIdentityLinkDeleteDialog = function (props: Props) {
             }),
         );
 
+        if (warning) {
+            createWarnNotification(
+                translateErrorCode(translate, warning, translate("There was an issue signing out your other sessions")),
+            );
+        }
+
         props.handleClose();
     };
 
@@ -65,7 +74,10 @@ const ExternalIdentityLinkDeleteDialog = function (props: Props) {
                     ? translate("{{name}} account", { name: props.link.provider_name })
                     : translate("Linked Accounts"),
             })}
-            text={translate("Remove the link to your {{name}} account", { name: props.link?.provider_name })}
+            text={translate(
+                "Remove the link to your {{name}} account and sign out any other session which was started by signing in with it",
+                { name: props.link?.provider_name },
+            )}
         />
     );
 };

@@ -386,6 +386,10 @@ type ConsentGetResponseBody struct {
 	EssentialClaims   []string `json:"essential_claims"`
 	RequireLogin      bool     `json:"require_login"`
 
+	// ReauthenticationProvider is the external identity provider the user may perform the required login with instead of
+	// their password. It's absent when there is none.
+	ReauthenticationProvider *ConsentReauthenticationProvider `json:"reauthentication_provider,omitzero"`
+
 	// PreConfigurationLifespan is the number of seconds the consent is remembered for when the user chooses to.
 	PreConfigurationLifespan int64 `json:"pre_configuration_lifespan,omitzero"`
 
@@ -395,6 +399,14 @@ type ConsentGetResponseBody struct {
 
 	// AccessLifespan is the number of seconds which applies to the access mode. It's absent when the access has no limit.
 	AccessLifespan int64 `json:"access_lifespan,omitzero"`
+}
+
+// ConsentReauthenticationProvider schema of the external identity provider in the response body of the consent GET endpoint.
+type ConsentReauthenticationProvider struct {
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Name    string `json:"name"`
+	LogoURI string `json:"logo_uri,omitempty"`
 }
 
 // ConsentPostRequestBody schema of the request body of the consent POST endpoint.

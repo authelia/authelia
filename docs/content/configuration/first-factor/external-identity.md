@@ -1044,8 +1044,8 @@ one name produces more than one Redirect URI, and each must be registered with t
 
 ## Linking
 
-External identities are anchored to local accounts on the type of the provider, which is its [type](#type), together with
-the issuer and the subject. The following table lists the attribute each type of provider takes each value from. Only
+External identities are anchored to local accounts on the protocol of the provider, which is always `oauth2`, and its
+[type](#type), together with the issuer and the subject. The following table lists the attribute each type of provider takes each value from. Only
 the issuer and the subject identify the account; the username, display name, and email are only displayed.
 
 | Type             | Issuer                           | Subject              | Username                       | Display Name                                 | Email                                                                       |
@@ -1062,8 +1062,8 @@ those of the user returned by Discord's current user endpoint, and of a `github`
 GitHub's authenticated user endpoint and its user emails endpoint. The GitHub `id` is a number, and is recorded as its
 decimal representation.
 
-A link is only ever matched when all three are the same, so an identity from a provider of one type never signs in with
-a link made through a provider of another type, even if the issuer and subject are the same. All three are covered by
+A link is only ever matched when all four are the same, so an identity from a provider of one type never signs in with
+a link made through a provider of another type, even if the issuer and subject are the same. All four are covered by
 the signature every link is stored with.
 
 Neither the email address nor the username participates in finding, matching, or creating a link; they are stored for
@@ -1144,6 +1144,15 @@ Users manage their links from the _Linked Accounts_ page in their settings, whic
 when the link was created and when it was last used to sign in. Only one link per provider per user is permitted, so a
 provider which is already linked is not offered again.
 
+Removing a link ends the sessions which were started by signing in with that external account, in case somebody else has
+access to it. The applications which used those sessions are also asked to sign the user out. The session the link is removed
+from doesn't end, and neither does a session where the user signed in with their password. A sign in with the external
+account which is in progress at the time is refused. Applications with offline access keep it, see
+[Ending Sessions](../../reference/guides/ending-sessions.md).
+
+The link is removed even when Authelia can't end all of these sessions, which is always the case for a link that's marked as
+not verified. The user is then shown a warning, and should use _Sign Out Other Sessions_ in their security settings.
+
 A link whose signature cannot be verified, for example because its values were altered in the database, is never used
 to sign in. It is still listed, marked as not verified, so the user is able to remove it and link the provider again.
 
@@ -1194,7 +1203,7 @@ value of that claim rather than the time the user returned to Authelia:
 | :-------------------------------------------: | :--------------------------------------------------------------------------------------------------------: |
 |   Was asked to authenticate the user again    | The sign in is rejected when the claim is from more than 1 minute before the user was sent to the provider |
 | Was not asked to authenticate the user again  |                 The time of the claim is used, which may be long before the user returned                  |
-| Doesn't include the claim, or can't issue one |       The time the user returned to Authelia is used, which never satisfies a `max_age` or `prompt`        |
+| Doesn't include the claim, or can't issue one |          The time is unknown, so it isn't reported and it never satisfies a `max_age` or `prompt`          |
 
 A sign in is also rejected when the claim is in the future or isn't a number, unless
 [allow_invalid_auth_time](#allow_invalid_auth_time) is enabled.
@@ -1210,18 +1219,23 @@ user couldn't satisfy the application otherwise. In that case Authelia also send
 provider to include the `auth_time` claim, and the sign in is rejected without it.
 
 {{< callout context="caution" title="Important Note" icon="outline/alert-triangle" >}}
-Authelia can't tell how old the authentication is when the external provider doesn't include the `auth_time` claim. If the
-provider lets the user through with a session it already has, the time Authelia reports is more recent than the
-authentication. This is always the case for the `discord` and `github` providers, which don't have the claim and may not ask
-the user to authenticate.
+Authelia can't tell how old the authentication is when the external provider doesn't include the `auth_time` claim, as the
+provider may let the user through with a session it already has. This is always the case for the `discord` and
+`github` providers, which don't have the claim and may not ask the user to authenticate.
 
-An application which includes `max_age` or a `prompt` of `login` in its request is never satisfied by such a sign in. The user
-is asked for their Authelia password before they return to the application. An application which doesn't include either is
-still given the time the user returned to Authelia.
+An application which includes `max_age` or a `prompt` of `login` in its request, or which requests the `auth_time` claim as an
+essential claim, is never satisfied by such a sign in. The user is asked for their Authelia password before they return to the
+application. An application which doesn't include any of them is given an ID Token without the `auth_time` claim, until the user
+performs a second factor or enters their Authelia password. An application which always needs the claim should request it as
+an essential claim.
 
 To rule this out for every application configure the `max_age` [authorization parameter](#authorization_parameters) of an
 `openid_connect` provider, which always requires the provider to include the claim. A sign in without it is then rejected.
 {{< /callout >}}
+
+When an application requires a user who is already signed in to authenticate again, they can enter their Authelia password. If
+they signed in with an `openid_connect` provider they can choose to authenticate with that provider instead. The provider must
+then show with the `auth_time` claim that they did.
 
 The time is also what decides whether the user has to authenticate again when that's configured for an
 [elevated session](../identity-validation/elevated-session.md).
@@ -1239,6 +1253,11 @@ Signing out of Authelia only ends the user's session with Authelia and the appli
 [OpenID Connect 1.0 Sessions](../../integration/openid-connect/openid-connect-1.0-sessions.md). It doesn't sign the user
 out of the external provider, and signing out of the external provider or having the account disabled there doesn't end
 the user's session with Authelia.
+
+So that removing a link can end these sessions, Authelia records each sign in with an external provider. A check every 15
+minutes removes the records of sessions which have ended, and keeps a record while it can't determine if the session has.
+For an `openid_connect` provider the record includes the ID Token, which is
+[encrypted](../../overview/security/measures.md#protection-against-storage-exfiltration-and-manipulation).
 
 As a result a user who signs out of Authelia, but who is still signed in to the external provider, may be able to sign
 in again by selecting the provider's button without entering a password. OpenID Connect 1.0 providers are asked to

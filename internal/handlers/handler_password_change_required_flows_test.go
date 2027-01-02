@@ -371,7 +371,7 @@ func TestFirstFactorExternalIdentityCallbackGETShouldHoldAUserWhoMustChangeTheir
 	require.NoError(t, mock.Ctx.SaveSession(&userSession))
 
 	mock.StorageMock.EXPECT().
-		LoadExternalIdentityLinkBySubject(mock.Ctx, "openid_connect", "https://op.example.com", "abc123").
+		LoadExternalIdentityLinkBySubject(mock.Ctx, "oauth2", "openid_connect", "https://op.example.com", "abc123").
 		Return(&model.ExternalIdentityLink{ID: 1, Provider: "example", Issuer: "https://op.example.com", Subject: "abc123", Username: "john"}, nil)
 	mock.StorageMock.EXPECT().LoadBannedIP(mock.Ctx, model.NewIP(mock.Ctx.RemoteIP())).Return(nil, nil)
 	mock.StorageMock.EXPECT().LoadBannedUser(mock.Ctx, "john").Return(nil, nil)
