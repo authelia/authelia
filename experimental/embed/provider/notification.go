@@ -24,5 +24,5 @@ func NewNotificationSMTP(config *schema.Configuration, caCertPool *x509.CertPool
 //
 // Warning: This method may panic if the provided configuration isn't validated.
 func NewNotificationFile(config *schema.Configuration, caCertPool *x509.CertPool) notification.Notifier {
-	return notification.NewSMTPNotifier(config.Notifier.SMTP, caCertPool)
+	return notification.NewFileNotifier(*config.Notifier.FileSystem)
 }
