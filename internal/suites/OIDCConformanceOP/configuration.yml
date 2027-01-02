@@ -12,16 +12,6 @@ server:
   tls:
     certificate: '/pki/public.backend.crt'
     key: '/pki/private.backend.pem'
-  endpoints:
-    rate_limits:
-      external_identity_start:
-        buckets:
-          - period: '1 minute'
-            requests: 1000
-      external_identity_callback:
-        buckets:
-          - period: '1 minute'
-            requests: 1000
 
 log:
   level: 'debug'
@@ -46,7 +36,7 @@ identity_validation:
 
 # Every plan in this suite authenticates as the same user against this one Authelia, concurrently, and a module which
 # leaves the sign in form on screen has its credentials resubmitted. Three failures within the default two minute
-# window would ban the account for the default five minutes, failing unrelated modules in the other six plans with
+# window would ban the account for the default five minutes, failing unrelated modules in the other plans with
 # errors which point nowhere near the cause. Regulation is not what this suite tests, so it is disabled outright.
 regulation:
   max_retries: 0

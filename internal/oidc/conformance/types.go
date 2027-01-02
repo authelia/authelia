@@ -87,17 +87,23 @@ type PlanServer struct {
 
 // PlanClient represents a client registered with a Plan.
 type PlanClient struct {
-	ID                   string              `json:"client_id,omitempty"`
-	Secret               string              `json:"client_secret,omitempty"`
-	RedirectURI          string              `json:"redirect_uri,omitempty"`
-	Name                 string              `json:"client_name,omitempty"`
-	Scope                string              `json:"scope,omitempty"`
-	SecretJWTAlgorithm   string              `json:"client_secret_jwt_alg,omitempty"`
-	DPOPSigningAlgorithm string              `json:"dpop_signing_alg,omitempty"`
-	InitialAccessToken   string              `json:"initial_access_token,omitempty"`
-	HintType             string              `json:"hint_type,omitempty"`
-	HintValue            string              `json:"hint_value,omitempty"`
-	JWKS                 *jose.JSONWebKeySet `json:"jwks,omitempty"`
+	ID                                string              `json:"client_id,omitempty"`
+	Secret                            string              `json:"client_secret,omitempty"`
+	RedirectURI                       string              `json:"redirect_uri,omitempty"`
+	BackChannelLogoutURI              string              `json:"backchannel_logout_uri,omitempty"`
+	FrontChannelLogoutURI             string              `json:"frontchannel_logout_uri,omitempty"`
+	FrontChannelLogoutSessionRequired bool                `json:"frontchannel_logout_session_required,omitempty"`
+	InitiateLoginURI                  string              `json:"initiate_login_uri,omitempty"`
+	Name                              string              `json:"client_name,omitempty"`
+	Scope                             string              `json:"scope,omitempty"`
+	SecretJWTAlgorithm                string              `json:"client_secret_jwt_alg,omitempty"`
+	DPOPSigningAlgorithm              string              `json:"dpop_signing_alg,omitempty"`
+	InitialAccessToken                string              `json:"initial_access_token,omitempty"`
+	HintType                          string              `json:"hint_type,omitempty"`
+	HintValue                         string              `json:"hint_value,omitempty"`
+	JWKS                              *jose.JSONWebKeySet `json:"jwks,omitempty"`
+
+	PostLogoutRedirectURIs []string `json:"post_logout_redirect_uris,omitempty"`
 }
 
 // PlanMutualTLS represents the Mutual TLS details of a Plan. Each value is PEM encoded, and the certificate authority is

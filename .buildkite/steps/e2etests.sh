@@ -15,12 +15,14 @@ declare -A SUITE_AGENTS=(
 
 declare -A SUITE_TIMEOUTS=(
   [Kubernetes]="30"
-  [OIDCConformance]="120"
+  [OIDCConformanceOP]="120"
+  [OIDCConformanceRP]="120"
   [OIDCConformanceFAPI]="120"
 )
 
 declare -A SUITE_NO_FAILFAST=(
-  [OIDCConformance]="true"
+  [OIDCConformanceOP]="true"
+  [OIDCConformanceRP]="true"
   [OIDCConformanceFAPI]="true"
 )
 
@@ -35,7 +37,8 @@ depends_on_integration() {
 depends_on_integration ActiveDirectory "${BUILD_SAMBA:-false}" "integration-samba"
 depends_on_integration DuoPush "${BUILD_DUO:-false}" "integration-duo"
 depends_on_integration HAProxy "${BUILD_HAPROXY:-false}" "integration-haproxy"
-depends_on_integration OIDCConformance "${BUILD_OIDCCONFORMANCE:-false}" "integration-oidcconformance"
+depends_on_integration OIDCConformanceOP "${BUILD_OIDCCONFORMANCE:-false}" "integration-oidcconformance"
+depends_on_integration OIDCConformanceRP "${BUILD_OIDCCONFORMANCE:-false}" "integration-oidcconformance"
 depends_on_integration OIDCConformanceFAPI "${BUILD_OIDCCONFORMANCE:-false}" "integration-oidcconformance"
 
 DEBUG_REGEX='\[(debug test|test debug)\]'

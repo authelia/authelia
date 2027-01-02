@@ -23,7 +23,7 @@ services:
     cpus: 4
     mem_limit: 4g
     environment:
-      BASE_URL: 'https://conformance.example.com:8443'
+      BASE_URL: 'https://conformance.oidf.fake:8443'
       MONGODB_HOST: '${SUITE_OIDC_CONFORMANCE_MONGODB_HOST:-conformance-mongodb}'
       JAVA_EXTRA_ARGS: '-Dfintechlabs.devmode=true'
     depends_on:

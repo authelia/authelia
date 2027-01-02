@@ -15,8 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ConformanceSuite is the reusable base of the OpenID Foundation conformance suites. It creates each plan and drives its
-// runner during setup, and asserts the outcome of a plan for the suites that embed it. It has no test methods itself.
 type ConformanceSuite struct {
 	*RodSuite
 
@@ -27,10 +25,10 @@ type ConformanceSuite struct {
 	browsers         []*ConformanceBrowser
 	outcomes         map[string]<-chan ConformanceOutcome
 	planIDs          map[string]string
+
+	observer conformanceRelyingPartyObserver
 }
 
-// NewConformanceSuite returns a new *ConformanceSuite which reads its plans from the given generated plans file and
-// accepts a WARNING result from the modules in the given map.
 func NewConformanceSuite(name, plansFile string, acceptedWarnings map[string]string) *ConformanceSuite {
 	return &ConformanceSuite{
 		RodSuite:         NewRodSuite(name),
@@ -41,7 +39,6 @@ func NewConformanceSuite(name, plansFile string, acceptedWarnings map[string]str
 	}
 }
 
-// SetupSuite creates every plan and starts a runner per plan.
 func (s *ConformanceSuite) SetupSuite() {
 	s.BaseSuite.SetupSuite()
 
@@ -85,12 +82,17 @@ func (s *ConformanceSuite) SetupSuite() {
 			s.Require().Truef(slices.ContainsFunc(created.Modules, func(m ConformancePlanModule) bool { return m.TestModule == module }), "the '%s' plan has no '%s' module", plan.Name, module)
 		}
 
+		modules := conformanceModulesForResponseType(created.Modules, plan.ResponseType)
+
+		s.Require().NotEmptyf(modules, "the '%s' plan has no modules for the '%s' response type", plan.Name, plan.ResponseType)
+
 		var runner *ConformanceRunner
 
 		if plan.Provider != "" {
-			runner = NewConformanceRelyingPartyRunner(s.client, browser, created.ID, created.Modules, plan.Provider, plan.ModuleProviders)
+			runner = NewConformanceRelyingPartyRunner(s.client, browser, created.ID, modules, plan.Provider, plan.ModuleProviders, plan.ResponseType)
+			runner.relyingParty.observer = s.observer
 		} else {
-			runner = NewConformanceRunner(s.client, browser, created.ID, created.Modules)
+			runner = NewConformanceRunner(s.client, browser, created.ID, modules)
 		}
 
 		runner.debug = suiteDebug()
@@ -140,8 +142,6 @@ func (s *ConformanceSuite) drainRunners() {
 	}
 }
 
-// TearDownSuite exports each plan's log for the CI artifacts, then releases the runners, browser contexts and rod
-// session via release.
 func (s *ConformanceSuite) TearDownSuite() {
 	emitBuildkiteMarker(buildkiteGroup("OIDC Conformance Finalization: teardown"))
 

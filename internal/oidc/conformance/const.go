@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package conformance provides the OpenID Connect 1.0 conformance suite plan and client definitions Authelia is
-// certified against. It is shared by the authelia-gen conformance generator and the OIDCConformance integration suite
+// certified against. It is shared by the authelia-gen conformance generator and the OIDCConformance integration suites
 // so that a plan's client identifiers, secrets and redirect URIs cannot drift from the clients Authelia is configured
 // with.
 package conformance
@@ -39,6 +39,40 @@ const (
 	// NameRelyingPartyConfig is the builder name of the Config RP profile.
 	NameRelyingPartyConfig = "rp-config"
 
+	// NameRelyingPartyImplicitIDToken is the builder name of the Implicit RP profile's modules for the 'id_token' response
+	// type. The provider id is derived from the name, so the names of these profiles are short enough for it to be valid.
+	NameRelyingPartyImplicitIDToken = "rp-implicit-idt" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyImplicitIDTokenToken is the builder name of the Implicit RP profile's modules for the 'id_token token'
+	// response type.
+	NameRelyingPartyImplicitIDTokenToken = "rp-implicit-idt-at" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyHybridIDToken is the builder name of the Hybrid RP profile's modules for the 'code id_token' response
+	// type.
+	NameRelyingPartyHybridIDToken = "rp-hybrid-idt" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyHybridToken is the builder name of the Hybrid RP profile's modules for the 'code token' response type.
+	NameRelyingPartyHybridToken = "rp-hybrid-at" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyHybridIDTokenToken is the builder name of the Hybrid RP profile's modules for the 'code id_token token'
+	// response type.
+	NameRelyingPartyHybridIDTokenToken = "rp-hybrid-idt-at" //nolint:gosec // Not a credential.
+
+	// NameRelyingPartyBackChannelLogout is the builder name of the Back-Channel RP profile.
+	NameRelyingPartyBackChannelLogout = "rp-backchannel"
+
+	// NameRelyingPartyFrontChannelLogout is the builder name of the Front-Channel RP profile.
+	NameRelyingPartyFrontChannelLogout = "rp-frontchannel"
+
+	// NameRelyingPartyRPInitiatedLogout is the builder name of the RP-Initiated RP profile.
+	NameRelyingPartyRPInitiatedLogout = "rp-rpinitiated"
+
+	// NameRelyingPartyInitiateLogin is the builder name of the 3rd Party-Init RP profile.
+	NameRelyingPartyInitiateLogin = "rp-initiate-login"
+
+	// NameRelyingPartyDynamic is the builder name of the Dynamic RP profile.
+	NameRelyingPartyDynamic = "rp-dynamic"
+
 	// NameRPInitiatedLogout is the builder name of the RP-Initiated Logout OP profile.
 	NameRPInitiatedLogout = "rp-initiated-logout"
 
@@ -60,6 +94,35 @@ var (
 		{Suffix: "jwks", Name: "oidcc-client-test-discovery-jwks-uri-keys"},
 		{Suffix: "issuer", Name: "oidcc-client-test-discovery-issuer-mismatch"},
 	}
+
+	// RelyingPartyDynamicModules are the modules of the Dynamic RP profile. The conformance suite only knows a client in the
+	// module it registered with, so each of them needs a provider of its own, and all of them need the request object to be
+	// sent with the 'request_uri' parameter.
+	RelyingPartyDynamicModules = []RelyingPartyModule{
+		// These find the issuer with WebFinger, from 'acct:<alias>.<module>@<host>' and 'https://<host>/<alias>/<module>', and
+		// fail when there is any request after the discovery document.
+		{Suffix: "acct", Name: "oidcc-client-test-discovery-webfinger-acct"},
+		{Suffix: "url", Name: "oidcc-client-test-discovery-webfinger-url"},
+
+		// This fails when there is any request after the discovery document.
+		{Suffix: "discovery", Name: "oidcc-client-test-discovery-openid-config"},
+		{Suffix: "jwks", Name: "oidcc-client-test-discovery-jwks-uri-keys"},
+		{Suffix: "issuer", Name: "oidcc-client-test-discovery-issuer-mismatch"},
+
+		// This fails when there is any request after the registration.
+		{Suffix: "reg", Name: "oidcc-client-test-dynamic-registration"},
+		{Suffix: "req-rs256", Name: "oidcc-client-test-request-uri-signed-rs256"},
+
+		// This needs a request object without a signature.
+		{Suffix: "req-none", Name: "oidcc-client-test-request-uri-signed-none"},
+
+		// This registers the client with the 'id_token_signed_response_alg' value 'none', and is only skipped rather than never
+		// finishing when the client still signs in and then refuses the ID Token.
+		{Suffix: "idt-none", Name: "oidcc-client-test-idtoken-sig-none"},
+		{Suffix: "rot-pre", Name: "oidcc-client-test-signing-key-rotation-just-before-signing"},
+		{Suffix: "rot", Name: "oidcc-client-test-signing-key-rotation"},
+		{Suffix: "userinfo", Name: "oidcc-client-test-userinfo-signed"},
+	}
 )
 
 const (
@@ -76,6 +139,14 @@ const (
 	// NameFAPI2MessageSigningMTLS is the builder name of the FAPI 2.0 Message Signing profile using mutual TLS client
 	// authentication and certificate-bound tokens.
 	NameFAPI2MessageSigningMTLS = "fapi2-message-signing-mtls"
+
+	// NameFAPI2SecurityProfileJWTMTLS is the builder name of the FAPI 2.0 Security Profile using private_key_jwt client
+	// authentication and certificate-bound tokens.
+	NameFAPI2SecurityProfileJWTMTLS = "fapi2-security-profile-jwt-mtls"
+
+	// NameFAPI2SecurityProfileMTLSDPoP is the builder name of the FAPI 2.0 Security Profile using mutual TLS client
+	// authentication and DPoP sender-constrained tokens.
+	NameFAPI2SecurityProfileMTLSDPoP = "fapi2-security-profile-mtls-dpop"
 )
 
 const (

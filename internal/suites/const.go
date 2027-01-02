@@ -7,6 +7,7 @@ package suites
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"time"
 
 	"github.com/authelia/authelia/v4/internal/configuration/schema"
@@ -135,4 +136,34 @@ var (
 			},
 		},
 	}
+)
+
+const (
+	conformanceSessionIDLength = 35
+)
+
+var (
+	reConformancePercentEncoded = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
+	reConformanceSessionID      = regexp.MustCompile(`^[A-Za-z]{20}[0-9]{10}`)
+)
+
+const (
+	oidcConformanceCertificateFile = "conformance.crt"
+	oidcConformancePrivateKeyFile  = "conformance.pem"
+)
+
+const (
+	conformanceDownstreamClientID     = "conformance-downstream"
+	conformanceDownstreamClientSecret = "conformance-downstream-secret"
+	conformanceDownstreamPort         = "18080"
+	conformanceDownstreamRedirectURI  = "https://home.example.com:8080/"
+	conformanceDownstreamTimeout      = 20 * time.Second
+	conformanceDownstreamQuiet        = 2 * time.Second
+)
+
+const (
+	conformanceRelyingPartyKeysInterval        = 11 * time.Second
+	conformanceRelyingPartyInitiateLoginModule = "oidcc-client-test-3rd-party-init-login"
+
+	conformanceRelyingPartyFirstModule = "oidcc-client-test-kid-absent-single-jwks"
 )

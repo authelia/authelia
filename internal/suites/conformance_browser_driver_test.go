@@ -5,8 +5,13 @@
 package suites
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -268,6 +274,102 @@ func TestConformanceRunner_VisitURLsDrivesEachLeg(t *testing.T) {
 		_, err := NewConformanceRunner(client, driver, "plan1", nil).visitURLs(context.Background(), "m1", ConformanceOverride{}, legs, []string{"http://127.0.0.1:1/"})
 
 		assert.ErrorContains(t, err, "error navigating")
+	})
+}
+
+func TestConformanceBrowser_Screenshot(t *testing.T) {
+	driver := newConformanceTestBrowser(t)
+
+	capture := func(t *testing.T, body string) image.Image {
+		t.Helper()
+
+		require.NoError(t, driver.page.SetDocumentContent("<!DOCTYPE html><html><body style='margin:0'>"+body+"</body></html>"))
+
+		_, encoded, found := strings.Cut(driver.screenshot(), ",")
+		require.True(t, found)
+
+		data, err := base64.StdEncoding.DecodeString(encoded)
+		require.NoError(t, err)
+
+		decoded, err := png.Decode(bytes.NewReader(data))
+		require.NoError(t, err)
+
+		return decoded
+	}
+
+	t.Run("ShouldCaptureThePartOfThePageBelowTheWindow", func(t *testing.T) {
+		captured := capture(t, `<div style="height:3000px;background:#f00"></div><div style="height:100px;background:#00f"></div>`)
+
+		require.Equal(t, 3100, captured.Bounds().Dy())
+		assert.Equal(t, color.NRGBA{B: 255, A: 255}, color.NRGBAModel.Convert(captured.At(10, 3050)))
+	})
+
+	t.Run("ShouldCaptureThePageOnceItStopsMoving", func(t *testing.T) {
+		captured := capture(t, `<style>@keyframes appear { from { opacity: 0 } to { opacity: 1 } }</style>
+<div style="height:100px;background:#00f;animation:appear 1s linear"></div>`)
+
+		assert.Equal(t, color.NRGBA{B: 255, A: 255}, color.NRGBAModel.Convert(captured.At(10, 50)))
+	})
+
+	t.Run("ShouldNotWaitForAnimationsWhichNeverEnd", func(t *testing.T) {
+		started := time.Now()
+
+		capture(t, `<style>@keyframes spin { to { transform: rotate(360deg) } }</style>
+<div style="height:100px;width:100px;background:#00f;animation:spin 1s linear infinite"></div>`)
+
+		assert.Less(t, time.Since(started), conformanceStillTimeout)
+	})
+}
+
+func TestConformanceBrowser_RecoverLostPages(t *testing.T) {
+	driver := newConformanceTestBrowser(t)
+
+	load := func(t *testing.T, page string) (leg ConformanceLeg, documents int32, err error) {
+		t.Helper()
+
+		var count atomic.Int32
+
+		mux := http.NewServeMux()
+
+		mux.HandleFunc("/{$}", func(w http.ResponseWriter, _ *http.Request) {
+			count.Add(1)
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = fmt.Fprint(w, page)
+		})
+
+		mux.HandleFunc("/index.js", func(w http.ResponseWriter, _ *http.Request) {
+			if count.Load() == 1 {
+				panic(http.ErrAbortHandler)
+			}
+
+			w.Header().Set("Content-Type", "text/javascript")
+			_, _ = fmt.Fprint(w, `document.getElementById('root').innerHTML = '<div id="first-factor-stage"></div>';`)
+		})
+
+		server := httptest.NewServer(mux)
+		t.Cleanup(server.Close)
+
+		ctx, cancel := context.WithTimeout(context.Background(), pageRenderTimeout+time.Second*5)
+		defer cancel()
+
+		leg, err = driver.Load(ctx, 0, server.URL+"/")
+
+		return leg, count.Load(), err
+	}
+
+	t.Run("ShouldReloadAPageWhichRenderedNothing", func(t *testing.T) {
+		leg, documents, err := load(t, `<!DOCTYPE html><html><body><div id="root"></div><script type="module" src="/index.js"></script></body></html>`)
+
+		require.NoError(t, err)
+		assert.True(t, leg.FirstFactor)
+		assert.Equal(t, int32(2), documents, "the page is reloaded once")
+	})
+
+	t.Run("ShouldNotReloadAPageWhichRendered", func(t *testing.T) {
+		_, documents, err := load(t, `<!DOCTYPE html><html><body><div id="root">You're being signed out</div><script type="module" src="/index.js"></script></body></html>`)
+
+		assert.ErrorContains(t, err, "was not recognized")
+		assert.Equal(t, int32(1), documents, "a page the driver has no action for isn't a blank one")
 	})
 }
 

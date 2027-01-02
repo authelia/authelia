@@ -21,8 +21,6 @@ const (
 	oidcConformanceFAPIPlansFile   = "conformance-fapi-plans.json"
 	oidcConformanceFAPIClientsFile = "conformance-fapi-clients.yml"
 
-	// oidcConformanceFAPIMutualTLSURL is the base URL of the mutual TLS endpoint aliases, which is served by a listener
-	// requesting the client certificate.
 	oidcConformanceFAPIMutualTLSURL = "https://mtls.example.com:8080"
 )
 
@@ -87,6 +85,10 @@ func oidcConformanceFAPIGenerate() (err error) {
 
 	if len(trustAnchors) != 0 {
 		clients.IdentityProviders.OIDC.MTLS = &oidcConformanceMTLS{TrustAnchors: strings.Join(trustAnchors, "")}
+	}
+
+	if err = oidcConformanceGenerateCertificate(suiteURL.Hostname()); err != nil {
+		return err
 	}
 
 	if err = oidcConformanceWriteYAML(SuiteTmpPath(oidcConformanceFAPIClientsFile), clients); err != nil {

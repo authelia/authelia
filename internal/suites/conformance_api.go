@@ -130,7 +130,6 @@ type conformanceUnexpectedStatusError struct {
 	Status   int
 }
 
-// Error implements the error interface.
 func (e *conformanceUnexpectedStatusError) Error() string {
 	return fmt.Sprintf("%s %s: expected status %d but got %d: %s", e.Method, e.URI, e.Expected, e.Status, e.Body)
 }

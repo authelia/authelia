@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Authelia
+#
+# SPDX-License-Identifier: Apache-2.0
+
+---
+services:
+  authelia-backend:
+    environment:
+      X_AUTHELIA_CONFIG_FILTERS: 'template'
+      X_AUTHELIA_CONFIG: '/config/configuration.yml,/tmp/conformance-clients.yml'
+      AUTHELIA_IDENTITY_PROVIDERS_OIDC_SPECIAL_USE_ADDRESS_GUARD_ALLOWED_NETWORKS: '${SUITE_SUBNET:-192.168.240}.100/32'
+    volumes:
+      - './OIDCConformanceOP/configuration.yml:/config/configuration.yml'
+      - './OIDCConformanceOP/users.yml:/config/users.yml'
+      - './common/pki:/pki'
+      - './common/pki/public.crt:/certs/public.crt'
+      - './common/pki/ca.public.crt:/certs/ca.public.crt'
+      - '${SUITE_TMP:-/tmp}:/tmp'
+
+  conformance-server:
+    image: 'authelia/integration-oidcconformance'
+    pull_policy: '${SUITE_PULL_POLICY:-missing}'
+    cpus: 4
+    mem_limit: 4g
+    environment:
+      BASE_URL: 'https://conformance.oidf.fake:8443'
+      MONGODB_HOST: '${SUITE_OIDC_CONFORMANCE_MONGODB_HOST:-conformance-mongodb}'
+      JAVA_EXTRA_ARGS: '-Dfintechlabs.devmode=true'
+    depends_on:
+      - 'authelia-backend'
+    expose:
+      - 8080
+    networks:
+      authelianet: {}
+
+...

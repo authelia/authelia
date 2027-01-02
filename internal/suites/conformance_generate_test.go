@@ -16,15 +16,15 @@ import (
 func TestOIDCConformanceGenerateReportsAFileItCannotWrite(t *testing.T) {
 	t.Setenv("SUITE_TMP_PATH", filepath.Join(t.TempDir(), "missing"))
 
-	assert.Error(t, oidcConformanceGenerate())
-	assert.Error(t, oidcConformanceWriteJSON(SuiteTmpPath(oidcConformancePlansFile), []OIDCConformancePlanFile{}))
+	assert.Error(t, oidcConformanceOPGenerate())
+	assert.Error(t, oidcConformanceWriteJSON(SuiteTmpPath(oidcConformanceOPPlansFile), []OIDCConformancePlanFile{}))
 }
 
 func TestOIDCConformanceReadPlans(t *testing.T) {
 	t.Run("ShouldReportPlansWhichWereNeverGenerated", func(t *testing.T) {
 		t.Setenv("SUITE_TMP_PATH", t.TempDir())
 
-		_, err := oidcConformanceReadPlans(oidcConformancePlansFile)
+		_, err := oidcConformanceReadPlans(oidcConformanceOPPlansFile)
 
 		assert.ErrorContains(t, err, "error reading the generated conformance plans, was the suite set up?")
 	})
@@ -34,9 +34,9 @@ func TestOIDCConformanceReadPlans(t *testing.T) {
 
 		t.Setenv("SUITE_TMP_PATH", dir)
 
-		require.NoError(t, os.WriteFile(filepath.Join(dir, oidcConformancePlansFile), []byte("{"), 0600))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, oidcConformanceOPPlansFile), []byte("{"), 0600))
 
-		_, err := oidcConformanceReadPlans(oidcConformancePlansFile)
+		_, err := oidcConformanceReadPlans(oidcConformanceOPPlansFile)
 
 		assert.Error(t, err)
 	})
