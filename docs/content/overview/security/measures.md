@@ -61,7 +61,7 @@ removing unnecessary components from our architecture.
 
 Specifically we've developed our own docker base container. This base container is specifically designed to have a low
 attack surface only having the minimum binaries required to support the container. You can verify the benefits of this
-proactive measure by using tools like [trivy](https://trivy.dev/latest/) on various containers. An example running it
+proactive measure by using tools like [trivy](https://trivy.dev/docs/latest/guide/) on various containers. An example running it
 on Authelia is shown below:
 
 ```shell
