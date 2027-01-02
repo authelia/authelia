@@ -80,6 +80,16 @@ optional, and is enabled by configuring the
 [Post Logout Redirect URI](../../configuration/first-factor/external-identity.md#post-logout-redirect-uri) reference for the
 URI to register.
 
+### Initiate Login URI
+
+An OpenID Connect 1.0 provider can also start a sign in to Authelia, for example when a user selects Authelia from a list
+of applications. This is optional and disabled by default. See the
+[Initiate Login URI](../../configuration/first-factor/external-identity.md#initiate-login-uri) reference for details.
+
+Some of the values presented in these guides can automatically be replaced with documentation variables.
+
+{{< sitevar-preferences >}}
+
 ### Linking Accounts
 
 Once the provider is configured, each user links their external account to their Authelia account:

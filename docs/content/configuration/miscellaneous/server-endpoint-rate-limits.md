@@ -230,6 +230,16 @@ server:
             requests: 1500
           - period: '1 hour'
             requests: 5000
+      openid_connect_initiate_login:
+        enable: true
+        ipv6_mask: 64
+        buckets:
+          - period: '1 minute'
+            requests: 10
+          - period: '10 minutes'
+            requests: 30
+          - period: '1 hour'
+            requests: 60
       openid_connect_user_code:
         enable: true
         ipv6_mask: 64
@@ -435,6 +445,14 @@ See [Common Options](#common-options) for the individual options for this sectio
 
 Configures the rate limiter which applies to the
 [Front-Channel Logout URI](../first-factor/external-identity.md#front-channel-logout-uri).
+
+See [Common Options](#common-options) for the individual options for this section.
+
+### openid_connect_initiate_login
+
+Configures the rate limiter which applies to the
+[Initiate Login URI](../first-factor/external-identity.md#initiate-login-uri). Each login uses two of the
+permitted requests, as Authelia relays the first.
 
 See [Common Options](#common-options) for the individual options for this section.
 

@@ -1209,6 +1209,11 @@
           "title": "Discovery",
           "description": "Configures OpenID Connect Discovery 1.0 behavior for this provider."
         },
+        "initiate_login": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin",
+          "title": "Initiate Login",
+          "description": "Configures if a third party may initiate a login with this provider."
+        },
         "endpoints": {
           "$ref": "#/$defs/AuthenticationBackendIdentityProvidersClientOAuth2Endpoints",
           "title": "Endpoints",
@@ -1353,6 +1358,24 @@
       "type": "object",
       "description": "AuthenticationBackendIdentityProvidersClientOAuth2Endpoints represents explicit endpoints for an OAuth 2.0 provider."
     },
+    "AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin": {
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "title": "Enable",
+          "description": "Permits a third party to initiate a login with this provider. This has no effect unless it is also enabled for all providers.",
+          "default": false
+        },
+        "id": {
+          "type": "string",
+          "title": "ID",
+          "description": "The last part of the path of the endpoint a third party uses to initiate a login with this provider. The default is the key of the client."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersClientOAuth2InitiateLogin represents if and how a third party may initiate a login with an OpenID Connect 1.0 provider."
+    },
     "AuthenticationBackendIdentityProvidersClientOAuth2PKCE": {
       "properties": {
         "challenge_method": {
@@ -1424,6 +1447,11 @@
     },
     "AuthenticationBackendIdentityProvidersOpenIDConnect": {
       "properties": {
+        "initiate_login": {
+          "$ref": "#/$defs/AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin",
+          "title": "Initiate Login",
+          "description": "Configures if a third party may initiate a login with an external provider as described by OpenID Connect Core 1.0 Section 4."
+        },
         "frontchannel_logout": {
           "$ref": "#/$defs/AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout",
           "title": "Front-Channel Logout",
@@ -1446,6 +1474,19 @@
       "additionalProperties": false,
       "type": "object",
       "description": "AuthenticationBackendIdentityProvidersOpenIDConnectFrontChannelLogout represents if the providers can sign users out with a Front-Channel Logout."
+    },
+    "AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin": {
+      "properties": {
+        "enable": {
+          "type": "boolean",
+          "title": "Enable",
+          "description": "Enables the endpoint a third party uses to initiate a login. Each client must also enable it.",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "AuthenticationBackendIdentityProvidersOpenIDConnectInitiateLogin represents if a third party may initiate a login."
     },
     "AuthenticationBackendLDAP": {
       "properties": {
@@ -6520,6 +6561,11 @@
           "$ref": "#/$defs/ServerEndpointRateLimit",
           "title": "OpenID Connect Front-Channel Logout",
           "description": "Configures the rate limiter which applies to the endpoint an external identity provider uses to sign users out with a Front-Channel Logout."
+        },
+        "openid_connect_initiate_login": {
+          "$ref": "#/$defs/ServerEndpointRateLimit",
+          "title": "OpenID Connect Initiate Login",
+          "description": "Configures the rate limiter which applies to the endpoint a third party uses to initiate a login with an external identity provider."
         },
         "external_identity_start": {
           "$ref": "#/$defs/ServerEndpointRateLimit",

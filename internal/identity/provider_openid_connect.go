@@ -134,6 +134,10 @@ func (p *OpenIDConnectProvider) AuthorizationRequest(ctx context.Context, option
 		opts = append(opts, oauth2.WithUILocales(options.Language))
 	}
 
+	if options.LoginHint != "" {
+		opts = append(opts, oauth2.WithLoginHint(options.LoginHint))
+	}
+
 	switch p.responseType {
 	case "", ResponseTypeCode:
 		break
@@ -153,13 +157,9 @@ func (p *OpenIDConnectProvider) AuthorizationRequest(ctx context.Context, option
 }
 
 func (p *OpenIDConnectProvider) parameterOptions(options AuthorizationRequestOptions) (opts []oauth2.AuthorizeOption) {
-	opts = make([]oauth2.AuthorizeOption, 0, len(p.parameters)+4)
+	opts = make([]oauth2.AuthorizeOption, 0, len(p.parameters)+5)
 
-	prompt := p.parameters[parameterPrompt]
-
-	if options.Reauthenticate && !isPromptLogin(prompt) {
-		prompt = string(oauth2.PromptLogin)
-	}
+	prompt := p.prompt(options)
 
 	if prompt != "" {
 		opts = append(opts, oauth2.WithParameter(parameterPrompt, prompt))
@@ -181,6 +181,11 @@ func (p *OpenIDConnectProvider) parameterOptions(options AuthorizationRequestOpt
 	}
 
 	for name, value := range p.parameters {
+		// The hint for this request takes precedence over the one which is configured for every request.
+		if name == "login_hint" && options.LoginHint != "" {
+			continue
+		}
+
 		if name == parameterMaxAge && reauthenticate {
 			continue
 		}
@@ -247,6 +252,16 @@ func displayClaim(name string, sources ...oauth2.Claims) string {
 	return ""
 }
 
+func (p *OpenIDConnectProvider) prompt(options AuthorizationRequestOptions) string {
+	prompt := p.parameters[parameterPrompt]
+
+	if (options.Interactive && !isPromptInteractive(prompt)) || (options.Reauthenticate && !isPromptLogin(prompt)) {
+		return string(oauth2.PromptLogin)
+	}
+
+	return prompt
+}
+
 func isPromptLogin(prompt string) bool {
 	return slices.Contains(strings.Fields(prompt), string(oauth2.PromptLogin))
 }
@@ -257,4 +272,17 @@ func responseTypeHasCode(responseType string) bool {
 
 func responseTypeHasToken(responseType string) bool {
 	return responseType != "" && responseType != ResponseTypeCode
+}
+
+func isPromptInteractive(prompt string) bool {
+	values := strings.Fields(prompt)
+
+	return len(values) != 0 && !slices.ContainsFunc(values, func(value string) bool {
+		switch oauth2.Prompt(value) {
+		case oauth2.PromptLogin, oauth2.PromptConsent, oauth2.PromptSelectAccount:
+			return false
+		default:
+			return true
+		}
+	})
 }

@@ -199,6 +199,8 @@ const (
 
 	logFmtErrExternalIdentityCallback = "Error occurred handling an external identity callback"
 
+	logFmtErrExternalIdentityInitiateLogin = "Error occurred handling a login which was initiated by a third party"
+
 	logFmtErrExternalIdentityFrontChannelLogout = "Error occurred handling an external identity front-channel logout"
 	logFmtErrExternalIdentityBackChannelLogout  = "Error occurred handling a Back-Channel Logout request of an external identity provider"
 )
@@ -306,13 +308,14 @@ const (
 )
 
 const (
-	pathRoot                           = "/"
-	pathExternalIdentityLinkedAccounts = "/settings/external-identity"
-	pathExternalIdentityLink           = "/external-identity/link"
-	pathExternalIdentityError          = pathRoot + "?" + queryArgExternalIdentityError + "=true"
-	pathExternalIdentitySharedCallback = "/api/identity/callback"
-	pathFmtExternalIdentityCallback    = "/api/identity/%s/callback"
-	pathExternalIdentityPostLogout     = "/api/oidc/post-logout"
+	pathRoot                             = "/"
+	pathExternalIdentityLinkedAccounts   = "/settings/external-identity"
+	pathExternalIdentityLink             = "/external-identity/link"
+	pathExternalIdentityError            = pathRoot + "?" + queryArgExternalIdentityError + "=true"
+	pathExternalIdentitySharedCallback   = "/api/identity/callback"
+	pathExternalIdentityPostLogout       = "/api/oidc/post-logout"
+	pathFmtExternalIdentityInitiateLogin = "/api/oidc/initiate-login/%s"
+	pathFmtExternalIdentityCallback      = "/api/identity/%s/callback"
 )
 
 var (
